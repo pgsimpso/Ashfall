@@ -15,7 +15,7 @@ function stance(t: number): Pose {
 
 const windup: Pose = {
   height: 1.161, torso: [0.13, -0.805, 0.204], head: [-0.26, 0.77, -0.177],
-  right: [0.579, 1.467, 0.281], grip: [0.26, 1.39, 1.09], left: [-0.18, 0.694, -1.22],
+  right: [0.579, 1.467, 0.281], grip: [0.26, 1.39, 1.09], left: [-0.57, 0.643, -0.83],
 }
 const slam: Pose = {
   height: 0.972, torso: [-0.824, 0.36, -0.13], head: [0.274, -0.27, 0.034],

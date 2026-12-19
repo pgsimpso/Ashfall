@@ -19,6 +19,10 @@ const cock: Pose = {
   height: 0.867, torso: [-0.18, -0.88, -0.16], head: [0.1, 0.68, 0],
   left: [-0.33, 0.32, -0.64], right: [0.74, 0.66, 0.18], grip: [0.21, -0.74, -0.91],
 }
+const ready: Pose = {
+  height: 0.942, torso: [-0.083, -0.673, 0.036], head: [0.043, -0.737, -0.071],
+  left: [-0.47, 0.144, -0.49], right: [0.506, 0.148, 0.124], grip: [0.018, 1.49, -0.795],
+}
 const slash: Pose = {
   height: 0.808, torso: [-0.37, 0.46, 0.08], head: [0.26, -0.45, 0],
   left: [-0.72, 0.19, 0.23], right: [0.09, 0.538, -0.978], grip: [-0.19, 1.55, -1.39],
@@ -59,9 +63,11 @@ export class HeroMotion {
   update(model: Investigator, duel: Duel, t: number, dt: number, endTime: number) {
     const h = duel.hero
     const active = h.action
-    const idle = stance(t)
     const gait = this.gait
     gait.update(h, !active && !duel.result, dt)
+    // Raise the axe for the opening line. Any input blends straight into play.
+    const turn = ramp(0.03, 0.45, duel.elapsed) * (1 - ramp(0.72, 1.25, duel.elapsed))
+    const idle = blend(stance(t), ready, turn * (1 - gait.amount))
     gait.walk(idle)
     model.root.position.set(h.x, 0, h.z)
     model.root.rotation.y = -h.yaw
