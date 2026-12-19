@@ -8,6 +8,12 @@ const mime = {
 }
 const read = path => readFileSync(path, 'utf8')
 const files = readdirSync('dist/assets')
+for (const file of files) {
+  const ext = extname(file)
+  if (!mime[ext] && ext !== '.css' && ext !== '.js') {
+    throw new Error('Unknown portable asset type for ' + file)
+  }
+}
 function single(extension) {
   const matching = files.filter(name => extname(name) === extension)
   if (matching.length !== 1) throw new Error('Expected one ' + extension + ' bundle')
@@ -30,7 +36,8 @@ function embed(bundle) {
 
 const css = embed(single('.css'))
 const js = embed(single('.js')).replaceAll('</script', '<\\/script')
-const licenses = ['three', '@fontsource/cinzel'].map(pkg => read('node_modules/' + pkg + '/LICENSE')).join('\n')
+const licenses = ['three', '@fontsource/cinzel'].map(pkg => pkg + '\n\n' + read('node_modules/' + pkg + '/LICENSE')).join('\n')
+writeFileSync('dist/THIRD-PARTY-NOTICES.txt', licenses)
 const standalone = read('dist/index.html')
   .replace(/<script [^>]*src="[^"]+\.js"><\/script>/, () => '<script type="module">' + js + '</script>')
   .replace(/<link [^>]*href="[^"]+\.css">/, () => '<style>' + css + '</style>')

@@ -2,6 +2,8 @@
 
 The encounter, investigator, fiend and church are original real-time 3D builds based on the provided clip and three design sheets. The game samples the audio of the supplied `gemini_generated_video_1e71a765.mp4` via `src/assets/encounter.mp3`. The video itself is neither bundled nor played.
 
+The build includes the license texts for Three.js and the Cinzel typeface in `dist/THIRD-PARTY-NOTICES.txt`. The portable HTML also contains those notices.
+
 ## Surface materials
 
 The following [Poly Haven materials are CC0](https://polyhaven.com/license). Local WebP versions under `src/assets/` use the listed base name, with `-n` for OpenGL normal maps and `-height` for displacement.
