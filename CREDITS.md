@@ -1,0 +1,46 @@
+# Ashfall asset notes
+
+The encounter, investigator, fiend and church are original real-time 3D builds based on the provided clip and three design sheets. The game samples the audio of the supplied `gemini_generated_video_1e71a765.mp4` via `src/assets/encounter.mp3`. The video itself is neither bundled nor played.
+
+## Surface materials
+
+The following [Poly Haven materials are CC0](https://polyhaven.com/license). Local WebP versions under `src/assets/` use the listed base name, with `-n` for OpenGL normal maps and `-height` for displacement.
+
+| Files | Source | Artist |
+| --- | --- | --- |
+| flagstone | [Stone Pavers](https://polyhaven.com/a/stone_pavers) | Amal Kumar |
+| slate | [Pavement 01](https://polyhaven.com/a/pavement_01) | Rob Tuytel |
+| ashlar | [Stone Brick Wall 001](https://polyhaven.com/a/stone_brick_wall_001) | Dimitrios Savva and Rico Cilliers |
+| iron | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) | Rob Tuytel |
+| basalt | [Dark Rock](https://polyhaven.com/a/dark_rock) | Amal Kumar |
+| grain-n | [Leather Red 02](https://polyhaven.com/a/leather_red_02) | Rob Tuytel |
+
+## Artwork
+
+The four local WebP images below were created with the built-in imagegen tool. These are the full generation prompts.
+
+### `src/assets/sky.webp`
+
+stylized-concept
+wide 16:9 environment matte painting projected on a far sky plane in a realistic dark fantasy 3D videogame.
+Paint an immersive gothic city lost in a blue moonlit thunderstorm. View from high up, facing outward from a distant cathedral. The central 35 percent of the image is filled with luminous icy silver pale blue storm clouds breaking around a hazy full moon at x=50%, y=30%. The moon is small and nearly hidden by the edges of ragged moving clouds backlit in brilliant white with soft silver edges. Rays through deep swirling blue-grey clouds and bands of drifting fog. Bottom half: a deep chasm filled with cold mist between two masses of ominous neo-gothic towers and ornate cathedral spires, silhouettes very finely detailed, needle pointed towers, flying buttresses and steep roofs in layers of atmospheric perspective. Some distant pointed towers reach the center third, visible through mist against luminous sky. Cloudy white-blue mist in the center at 70 percent height for a silhouette to stand out against. Dark blue black outer edges. A handful of warm golden window pinpoints in the towers. Ground completely shrouded in fog. Gorgeous atmospheric texture, painterly photoreal, cinematic film, dramatic dynamic range, rich steel blue, stormy cyan cast, utterly immersive. Edge to edge art, no foreground, no figures, no borders, no interior or arch or framing, no writing or UI.
+
+### `src/assets/angel.webp`
+
+stylized-concept
+very tall vertical aspect ratio 1:2 flat diffuse and emissive texture sheet for a backlit stained glass window in a ruined gothic church. The entire rectangular image is edge-to-edge glass, NO wall, architecture, frame or surroundings. Perfectly frontal orthographic view. One unified symmetrical medieval mosaic of slender radiant winged archangel in flowing lapis and garnet robes holding a long flaming sword vertically, massive fanning white and gold wings behind. In the upper third is a luminous thin gold halo of sunbeams around a bowed head. Hands clasped at chest. Countless tiny sapphire, teal, ruby, gold and frosted ivory cathedral stained glass shards outlined by dark lead lines. Deep saturated blues dominate, touches of carmine red, brilliant icy pearl light in center. A blue and red floral mosaic border at each edge. Vivid luminous light transmitted straight through aged mottled imperfect glass. The art continues to every edge without white space or an outside frame. No text or labels.
+
+### `src/assets/equipment.webp`
+
+stylized-concept
+square RPG equipment icon texture atlas, four richly painted inventory icons. Exactly 2 columns and 2 rows equally spaced, each on the same pure solid pitch black background. NO dividers, corners, lettering or frame. Each object fits fully in its own 50% x 50% quadrant with ample identical black padding on all sides. Center each object in its quadrant. Use about 78 percent of each square's diameter.
+TOP LEFT: heroic antique fire department badge, in the shape of a firefighter's Maltese cross, aged solid gold beveled bright trim around dark gunmetal inset, little fine etchings and rivets, a single prominent golden flame in raised relief on a black round centerpiece. Perfectly frontal, symmetrical. No writing.
+TOP RIGHT: One squat rounded scarlet red glowing glass potion flask containing bright crimson liquid with a metal antique brass crown stopper, a delicate gold filigree harness and a tiny gothic gold cross across the front, faint red embers. Upright.
+BOTTOM LEFT: One gothic dark iron hexagonal handheld hanging lantern with a ring on top, holding brilliant ethereal ice BLUE glowing ghost flame, blue wisps, silver trim, slight tilt.
+BOTTOM RIGHT: One blazing battle-worn firefighter pick-head axe with an orange hot blade at upper right, spike behind, diagonal leather wrapped dark wooden haft to lower left. Beautiful curling bright tangerine yellow flames streak upward from its hot blade.
+Unified painterly realism, highly legible iconic silhouettes at small size. Fine aged metal detail with deep shadows and very bright edge highlights, crisp hand painted gothic dark fantasy action RPG art. NO borders, no text or symbols outside the objects, no overlap.
+
+### `src/assets/print.webp`
+
+logo-brand
+square distressed print decal texture for back of a black jacket in a dark fantasy video game. An authentic vintage fire brigade turnout gear insignia. Pure flat art filling the square, isolated on solid pitch black. Strictly single-color warm cream ink screen printed on pure solid black field. No lighting, no cloth folds, no gradients. The design is centered, VERY bold, solemn, symmetrical and legible at small size. Scuffed weathered ink, clean outer edges and deep black negative spaces. Top third: the word "HOUSTON" in large arched, very bold slightly condensed block college lettering. The slightly smaller text "FIRE DEPT" just below, also arched. In the middle a glorious iconic wide spread eagle with wings outstretched behind two crossed firefighter pickhead axes and a small fire service Maltese cross with a five-pointed star in it. Engraved vintage tattoo style, clean woodcut lines, condensed, not too complex. Bottom third has the word "ARSON" in a very bold straight horizontal line and "INVESTIGATOR" in a slightly smaller bold block condensed sans serif line beneath filling the whole width. No additional words, no outer frame, no enclosing circle, no rounded badge shape, just the four lines of text and the center artwork. Spelling must be perfect.

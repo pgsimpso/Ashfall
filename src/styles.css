@@ -1,0 +1,4 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #0b1014; color: #ecdbb7; overflow: hidden }
+#game { width: 100vw; height: 100dvh; display: block }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; letter-spacing: 0.16em; text-transform: uppercase }
