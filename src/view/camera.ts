@@ -1,4 +1,4 @@
-import type { PerspectiveCamera } from 'three'
+import { Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import { angleDelta, bearing, clamp, distance, lerp, offset, ramp } from '../game/math.ts'
 import { attacks } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
@@ -12,6 +12,10 @@ export class ChaseCamera {
   private rise = 0
   private last: Duel | undefined
   private shake = 0
+  private locked = true
+  private transition = 0
+  private readonly from = new Vector3()
+  private readonly rotation = new Quaternion()
   reducedMotion = false
 
   kick(size: number) {
@@ -21,13 +25,53 @@ export class ChaseCamera {
   update(camera: PerspectiveCamera, duel: Duel, dt: number, t: number, endTime: number) {
     const h = duel.hero, f = duel.fiend
     const target = bearing(h, f)
-    const d = distance(h, f)
     if (this.last !== duel) {
       this.last = duel
       this.shake = 0
       this.yaw = target
       this.close = this.combat = this.rise = 0
+      this.locked = duel.locked
+      this.transition = 0
     }
+    if (this.locked !== duel.locked) {
+      this.locked = duel.locked
+      this.from.copy(camera.position)
+      this.rotation.copy(camera.quaternion)
+      this.transition = this.reducedMotion ? 0 : 0.26
+      this.yaw = target
+    }
+    if (duel.locked) this.follow(camera, duel, dt, t, endTime)
+    else this.free(camera, duel, t)
+    if (this.transition > 0) {
+      this.transition -= dt
+      const weight = ramp(0, 0.26, this.transition)
+      camera.position.lerp(this.from, weight)
+      camera.quaternion.slerp(this.rotation, weight)
+    }
+    this.shake *= Math.exp(-dt * 13)
+    // Clear the exterior wall if the shoulder camera travels outside the nave.
+    const over = camera.position
+    camera.near = Math.max(0.065, (Math.abs(over.x) - 8.3) * 1.4, (Math.abs(over.z) - 10.54) * 1.4)
+    camera.updateProjectionMatrix()
+  }
+
+  private free(camera: PerspectiveCamera, duel: Duel, t: number) {
+    const { hero, viewYaw, viewPitch } = duel
+    const narrow = 1 - ramp(0.45, 1.35, camera.aspect)
+    const back = 3.38 + narrow * 0.86
+    const focus = offset(hero, viewYaw + Math.PI / 2, 0.56 - narrow * 0.33)
+    const over = offset(focus, viewYaw, -back * Math.cos(viewPitch))
+    const trauma = this.reducedMotion ? 0 : this.shake
+    const height = Math.max(0.42, 1.34 + back * Math.sin(viewPitch))
+    camera.fov = 58 + 10 * narrow + trauma * 18
+    camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
+    camera.rotation.set(-viewPitch + trauma * 0.43 * Math.cos(t * 119), -viewYaw, 0, 'YXZ')
+  }
+
+  private follow(camera: PerspectiveCamera, duel: Duel, dt: number, t: number, endTime: number) {
+    const h = duel.hero, f = duel.fiend
+    const target = bearing(h, f)
+    const d = distance(h, f)
     const damp = 1 - Math.exp(-dt * 8.6)
     this.yaw += angleDelta(this.yaw, target) * damp
     this.close = lerp(this.close, ramp(5.1, 1.26, d), damp)
@@ -55,12 +99,8 @@ export class ChaseCamera {
     const fiendPitch = Math.atan2(height - 1.554 - rise * 0.68, distance(over, f))
     const pitch = lerp(0.022 + narrow * 0.092, lerp(heroPitch, fiendPitch, 0.56) + 0.005, combat)
     const trauma = this.reducedMotion ? 0 : this.shake
-    this.shake *= Math.exp(-dt * 13)
     camera.fov = lerp(46, 53 + 5.5 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21 + rise * 5
     camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
     camera.rotation.set(-pitch + trauma * 0.51 * Math.cos(t * 119), -yaw + trauma * 0.27 * Math.sin(t * 92), 0, 'YXZ')
-    // Clear the exterior wall if the shoulder camera travels outside the nave.
-    camera.near = Math.max(0.065, (Math.abs(over.x) - 8.3) * 1.4, (Math.abs(over.z) - 10.54) * 1.4)
-    camera.updateProjectionMatrix()
   }
 }

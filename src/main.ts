@@ -15,7 +15,7 @@ async function main() {
   let active = false, paused = false, finished = false
   let time = 0, endTime = 0, remaining = 0, previous = 0
   let redraw = true
-  const input = controls(canvas, dispatch)
+  const input = controls(canvas, dispatch, () => duel.locked)
   const ui = hud(dispatch, input.analog)
 
   function dispatch(action: Request) {
@@ -45,6 +45,12 @@ async function main() {
 
   function request(action: Request) {
     switch (action) {
+      case 'lock':
+        if (paused || duel.result) return
+        if (duel.locked) stage.unlock(duel)
+        else duel.locked = true
+        ui.message(duel.locked ? 'Target locked' : 'Free camera', time, 0.8)
+        return
       case 'fullscreen': {
         const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
         change.catch(() => ui.message('Fullscreen unavailable', time))
@@ -105,6 +111,8 @@ async function main() {
     previous = now
     if (!paused && !finished) {
       time += dt
+      const aim = input.look(dt)
+      duel.look(aim.yaw, aim.pitch)
       if (duel.result) endTime += dt
       if (active && !duel.result) {
         remaining += dt
@@ -116,7 +124,7 @@ async function main() {
       }
       const steps = stage.draw(duel, time, dt, endTime)
       if (active) audio.update(duel, steps.hero, steps.fiend)
-      ui.update(duel, time, active, pad)
+      ui.update(duel, time, active, pad, steps.target)
       duel.events.length = 0
       if (endTime >= (duel.result === 'win' ? 2.41 : 1.68)) {
         finished = true

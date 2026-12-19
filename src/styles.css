@@ -160,6 +160,16 @@ button svg {
   display: flex; align-items: center; gap: .68em; color: #ead9bd;
 }
 .menu button { min-width: 2.38em; min-height: 2.38em }
+.menu [aria-pressed="false"] .pupil { visibility: hidden }
+.menu [aria-pressed="true"] { color: #ffe1a6 }
+#target {
+  position: absolute; pointer-events: none; width: .63em; height: .63em;
+  border: 1px solid #fff7d6; transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: 0 0 3px #040408, inset 0 0 3px #040408, 0 0 .34em #ffe7b8cc;
+}
+#target::after {
+  content: ''; position: absolute; inset: 25%; background: white; box-shadow: 0 0 .4em white;
+}
 .guide-link { gap: .59em; padding-right: 1.25em; position: relative }
 .guide-link span { font: 500 .872em var(--serif); letter-spacing: .057em }
 .guide-link::after {

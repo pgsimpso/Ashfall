@@ -44,3 +44,29 @@ test('restarting clears the old arena angle, impact shake and combat zoom', () =
   assert.ok(camera.quaternion.equals(original.quaternion))
   assert.ok(camera.projectionMatrix.equals(original.projectionMatrix))
 })
+
+test('free camera rotates independently, movement follows it, and locking reacquires the enemy', () => {
+  const camera = new PerspectiveCamera(46, 16 / 9, 0.065, 92)
+  const chase = new ChaseCamera()
+  const d = new Duel()
+  chase.update(camera, d, 0, 0, 0)
+  d.locked = false
+  d.look(Math.PI / 2, 10)
+  assert.ok(d.viewPitch < Math.PI / 2)
+  d.look(0, -0.73)
+  const start = { ...d.hero }
+  for (let i = 0; i < 65; i++) {
+    d.step({ forward: 1, right: 0, sprint: false })
+    chase.update(camera, d, tick, i * tick, 0)
+  }
+  assert.ok(d.hero.x > start.x + 1)
+  assert.equal(d.hero.z, start.z)
+  assert.ok(camera.getWorldDirection(new Vector3()).x > 0.94)
+  d.locked = true
+  d.look(1, 0)
+  assert.equal(d.viewYaw, Math.PI / 2)
+  for (let i = 0; i < 44; i++) chase.update(camera, d, tick, i * tick, 0)
+  camera.updateMatrixWorld()
+  const marker = new Vector3(d.fiend.x, 1.6, d.fiend.z).project(camera)
+  assert.ok(Math.abs(marker.x) < 0.6 && Math.abs(marker.y) < 0.6)
+})

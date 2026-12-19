@@ -38,8 +38,10 @@
         </div>
       </div>
       <div class="location"><span>St. Jude Parish</span></div>
+      <i id="target" aria-hidden="true" hidden></i>
       <nav class="menu" aria-label="Game options">
         <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg><use href="#keyboard"/></svg><span>Controls</span></button>
+        <button data-action="lock" title="Unlock camera (T)" aria-label="Target lock" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle class="pupil" cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/></svg></button>
         <button data-action="mute" title="Mute (M)" aria-label="Mute sound"><svg><use href="#sound-on"/></svg></button>
         <button data-action="fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen"><svg><use href="#full"/></svg></button>
         <button data-action="pause" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
@@ -91,9 +93,11 @@
             <div>Healing flask <span><kbd>F</kbd></span></div>
             <div>Lantern burst <span><kbd>Q</kbd></span></div>
             <div>Pause <span><kbd>Esc</kbd></span></div>
+            <div>Target lock <span>Middle click <kbd>T</kbd></span></div>
+            <div>Free look <span>Drag or arrows</span></div>
           </div>
-          <p class="touch-help">Move with the left stick. Tap the axe to strike, the flask to heal, or the lantern for a burst.</p>
-          <p class="pad-help">Move with the left stick and hold it down to sprint. Use RB and RT to attack, B to dodge, X to heal and Y to fire the lantern. Press Menu to pause. Use the D-pad and A to choose.</p>
+          <p class="touch-help">Move with the left stick. Tap the axe to strike, the flask to heal, or the lantern for a burst. Tap the crosshair to toggle lock. Drag the view when free.</p>
+          <p class="pad-help">Move with the left stick and hold it down to sprint. Use RB and RT to attack, B to dodge, X to heal and Y to fire the lantern. Look with the right stick and click it to toggle lock. Press Menu to pause. Use the D-pad and A to choose.</p>
           <p class="tip">Roll as the mace flares. Strike while the fiend recovers. Axe hits and well-timed dodges recharge your lantern.</p>
           <div class="settings">
             <button data-action="mute">Sound <em>On</em></button>

@@ -8,12 +8,14 @@ A third-person boss fight built with Three.js and TypeScript. Play a Houston ars
 
 Open **`dist/Ashfall.html`** in a browser with WebGL 2 and hardware acceleration. The single file works offline and can be copied on its own. If you have a source checkout, follow the build steps below to create it.
 
-Press **Enter** to engage. You can also start by moving or attacking. The camera stays locked on the fiend. Left and right circle it, forward closes the gap, and back retreats.
+Press **Enter** to engage. You can also start by moving or attacking. With the diamond on the fiend, left and right circle it, forward closes the gap, and back retreats. Use **T** or middle click to unlock. Then movement follows the camera and your attacks follow the investigator’s facing.
 
 | Action | Keyboard and mouse | Standard gamepad |
 | --- | --- | --- |
 | Engage or confirm | Enter | A |
-| Move | WASD or arrows | Left stick |
+| Move | WASD or arrows while locked | Left stick |
+| Toggle lock | T or middle click | Right stick click |
+| Look around while unlocked | Drag or arrows | Right stick |
 | Sprint | Hold Shift | Hold left stick button |
 | Dodge | Space | B |
 | Light attack | Left click or J | RB |
@@ -25,7 +27,7 @@ Press **Enter** to engage. You can also start by moving or attacking. The camera
 
 **H** opens the guide, **M** toggles sound and **R** retries from a pause or result screen. The top-right buttons include fullscreen where supported. If a browser requires interaction for gamepad audio, click or press a key once.
 
-On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint. Tap the axe for a light attack, use **Heavy** and **Dodge** on the right, and tap the flask or lantern on the left. Landscape gives the widest view of incoming swings.
+On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint. Tap the crosshair to toggle lock and drag the screen to look around. Tap the axe for a light attack, use **Heavy** and **Dodge** on the right, and tap the flask or lantern on the left. Landscape gives the widest view of incoming swings.
 
 ## Survive the first Vigil
 

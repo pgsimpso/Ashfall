@@ -37,6 +37,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   const health = meter('health'), stamina = meter('stamina'), focus = meter('focus'), boss = meter('boss-health')
   const notice = find('#notice'), damage = find('#damage'), bossName = find('.boss-heading h1')
   const sound = find('.menu [data-action=mute]'), fullscreen = find('.menu [data-action=fullscreen]')
+  const lock = find('.menu [data-action=lock]'), target = find('#target')
   const starting = find('.engage')
   const stick = find('#stick')
   const vigils = find('#vigils')
@@ -89,7 +90,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
     }
   }
 
-  function update(duel: Duel, time: number, active: boolean, hasPad: boolean) {
+  function update(duel: Duel, time: number, active: boolean, hasPad: boolean, aim: { x: number; y: number; z: number }) {
     if (prevDuel !== duel) {
       prevDuel = duel
       resultTime = undefined
@@ -111,6 +112,13 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
       }
     }
     ui.classList.toggle('playing', active)
+    lock.setAttribute('aria-pressed', String(duel.locked))
+    lock.title = duel.locked ? 'Unlock camera (T)' : 'Lock on (T)'
+    target.hidden = !active || !duel.locked || !!duel.result || Math.abs(aim.z) > 1
+    if (!target.hidden) {
+      target.style.left = (aim.x * 50 + 50) + '%'
+      target.style.top = (50 - aim.y * 50) + '%'
+    }
     starting.tabIndex = active ? -1 : 0
     const h = duel.hero
     health(h.health)

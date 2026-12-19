@@ -1,6 +1,6 @@
 import {
   Color, FogExp2, PCFShadowMap, PerspectiveCamera,
-  Scene, WebGLRenderer,
+  Scene, Vector3, WebGLRenderer,
 } from 'three'
 import { makeChapel } from '../art/chapel.ts'
 import { investigator } from '../art/investigator.ts'
@@ -27,6 +27,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
   scene.fog = new FogExp2(0x2d4050, 0.029)
   const camera = new PerspectiveCamera(46, 1, 0.065, 92)
   const chase = new ChaseCamera()
+  const target = new Vector3()
 
   const moon = illuminate(renderer, scene, hdr)
 
@@ -88,7 +89,13 @@ export async function createStage(canvas: HTMLCanvasElement) {
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)
     film.finish(renderer, time, hurt, flash)
-    return { hero: heroMotion.gait.step, fiend: fiendMotion.gait.step }
+    demon.chest.localToWorld(target.set(0, 0.48, -0.24)).project(camera)
+    return { hero: heroMotion.gait.step, fiend: fiendMotion.gait.step, target }
   }
-  return { draw, resize }
+  function unlock(duel: Duel) {
+    duel.viewYaw = -camera.rotation.y
+    duel.viewPitch = -camera.rotation.x
+    duel.locked = false
+  }
+  return { draw, resize, unlock }
 }

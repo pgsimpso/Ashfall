@@ -32,6 +32,22 @@ test('an idle player loses and simulation stops exactly at the lethal hit', () =
   assert.equal(d.hero.health, 0)
 })
 
+test('an unlocked strike cannot hit an opponent behind the investigator', () => {
+  const d = nearby()
+  d.locked = false
+  d.hero.yaw = Math.PI
+  d.fiend.cooldown = 10
+  for (const attack of ['light', 'burst']) {
+    d.command(attack)
+    advance(d, 1)
+  }
+  assert.equal(d.stats.hits, 0)
+  d.locked = true
+  d.command('heavy')
+  advance(d, 1)
+  assert.equal(d.stats.hits, 1)
+})
+
 test('walking into a stationary fiend keeps both fighters planted at contact', () => {
   const d = nearby()
   d.fiend.cooldown = 10

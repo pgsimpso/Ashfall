@@ -1,26 +1,30 @@
 import { still, type Move } from './duel.ts'
 import type { Command } from './moves.ts'
 
-export type Request = Command | 'start' | 'move' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen' | 'quality' | 'motion'
+export type Request = Command | 'start' | 'move' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen' | 'quality' | 'motion' | 'lock'
 const keys: Record<string, Request> = {
-  KeyJ: 'light', KeyK: 'heavy', KeyQ: 'burst', KeyF: 'heal', Space: 'roll',
+  KeyJ: 'light', KeyK: 'heavy', KeyQ: 'burst', KeyF: 'heal', Space: 'roll', KeyT: 'lock',
   Enter: 'start', Escape: 'pause', KeyP: 'pause', KeyM: 'mute', KeyH: 'help', KeyR: 'retry',
 }
 const directions = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight'])
 const padActions: [number, Request][] = [
-  [0, 'start'], [1, 'roll'], [2, 'heal'], [3, 'burst'], [4, 'burst'], [5, 'light'], [7, 'heavy'], [9, 'pause'],
+  [0, 'start'], [1, 'roll'], [2, 'heal'], [3, 'burst'], [4, 'burst'], [5, 'light'], [7, 'heavy'], [9, 'pause'], [11, 'lock'],
 ]
 
-export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request) => void) {
+export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request) => void, locked: () => boolean = () => true) {
   const down = new Set<string>()
   const panel = document.querySelector<HTMLDialogElement>('#panel')!
   const analog = { ...still }
   let gamepad: Move = { ...still }
   let lastButtons: boolean[] = []
   let canPoll = !!navigator.getGamepads
+  let drag: { id: number; x: number; y: number; click: boolean } | null = null
+  let pan = 0, tilt = 0, stickX = 0, stickY = 0
 
   function clear() {
     down.clear()
+    drag = null
+    pan = tilt = stickX = stickY = 0
     Object.assign(analog, still)
     gamepad = { ...still }
   }
@@ -43,21 +47,52 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
     if (keys[code]) dispatch(keys[code])
     else {
       down.add(code)
-      if (!code.startsWith('Shift')) dispatch('move')
+      if (!code.startsWith('Shift') && (locked() || !code.startsWith('Arrow'))) dispatch('move')
     }
   })
   window.addEventListener('keyup', e => down.delete(e.code))
   window.addEventListener('blur', clear)
   canvas.addEventListener('contextmenu', event => event.preventDefault())
   canvas.addEventListener('pointerdown', event => {
+    if (event.button === 1) {
+      event.preventDefault()
+      dispatch('lock')
+      return
+    }
+    if (!locked() && event.button === 0 && !drag) {
+      event.preventDefault()
+      canvas.setPointerCapture(event.pointerId)
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, click: event.pointerType !== 'touch' }
+      return
+    }
     if (event.pointerType === 'touch') return
     if (event.button === 0 || event.button === 2) {
       event.preventDefault()
       dispatch(event.button === 0 ? 'light' : 'heavy')
     }
   })
+  canvas.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return
+    const x = event.clientX - drag.x, y = event.clientY - drag.y
+    if (drag.click && Math.hypot(x, y) < 5) return
+    drag.click = false
+    const sensitivity = event.pointerType === 'touch' ? 4 / Math.max(380, innerWidth) : 0.005
+    pan += x * sensitivity
+    tilt += y * sensitivity
+    drag.x = event.clientX
+    drag.y = event.clientY
+  })
+  canvas.addEventListener('pointerup', event => {
+    if (drag?.id !== event.pointerId) return
+    if (drag.click) dispatch('light')
+    drag = null
+  })
+  canvas.addEventListener('lostpointercapture', event => {
+    if (drag?.id === event.pointerId) drag = null
+  })
 
   function poll(active: boolean) {
+    stickX = stickY = 0
     if (!canPoll) return false
     let pad: Gamepad | null | undefined
     try { pad = navigator.getGamepads().find(pad => pad?.mapping === 'standard') }
@@ -76,9 +111,12 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
     const hit = (i: number) => pressed[i] && !lastButtons[i]
     const focused = document.hasFocus()
     const steering = focused && !panel.open
+    const axis = (i: number) => steering && Math.abs(pad.axes[i]) > 0.18 ? pad.axes[i] : 0
+    stickX = axis(2)
+    stickY = axis(3)
     gamepad = {
-      right: steering && Math.abs(pad.axes[0]) > 0.18 ? pad.axes[0] : 0,
-      forward: steering && Math.abs(pad.axes[1]) > 0.18 ? -pad.axes[1] : 0,
+      right: axis(0),
+      forward: -axis(1) || 0,
       sprint: steering && pressed[10],
     }
     if (focused) {
@@ -97,12 +135,18 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
   }
 
   function move(): Move {
-    const key = (a: string, b: string) => +(down.has(a) || down.has(b))
+    const key = (a: string, b: string) => +(down.has(a) || (locked() && down.has(b)))
     return {
       right: key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + analog.right + gamepad.right,
       forward: key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') + analog.forward + gamepad.forward,
-      sprint: !!key('ShiftLeft', 'ShiftRight') || analog.sprint || gamepad.sprint,
+      sprint: down.has('ShiftLeft') || down.has('ShiftRight') || analog.sprint || gamepad.sprint,
     }
   }
-  return { clear, move, analog, poll }
+  function look(dt: number) {
+    const yaw = pan + (stickX + +down.has('ArrowRight') - +down.has('ArrowLeft')) * dt * 2.54
+    const pitch = tilt + (stickY + +down.has('ArrowDown') - +down.has('ArrowUp')) * dt * 1.53
+    pan = tilt = 0
+    return { yaw, pitch }
+  }
+  return { clear, move, analog, poll, look }
 }

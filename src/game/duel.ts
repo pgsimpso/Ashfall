@@ -80,6 +80,9 @@ export class Duel {
   readonly events: Cue[] = []
   readonly stats = { dodges: 0, damageTaken: 0, hits: 0, bursts: 0 }
   readonly level: number
+  locked = true
+  viewYaw = 0
+  viewPitch = 0.19
   elapsed = 0
   hitStop = 0
   result: 'win' | 'lose' | null = null
@@ -88,6 +91,12 @@ export class Duel {
   constructor(level = 1) {
     this.level = level
     this.fiend.health = this.fiend.maxHealth = 680 + (level - 1) * 145
+  }
+
+  look(yaw: number, pitch: number) {
+    if (this.locked || this.result) return
+    this.viewYaw += yaw
+    this.viewPitch = clamp(this.viewPitch + pitch, -0.56, 0.92)
   }
 
   command(command: Command) {
@@ -157,7 +166,8 @@ export class Duel {
     }
     if (cmd === 'roll') {
       const moving = Math.hypot(input.right, input.forward) > 0.1
-      h.rollYaw = bearing(h, this.fiend) + (moving ? Math.atan2(input.right, input.forward) : Math.PI)
+      const dir = this.locked ? bearing(h, this.fiend) : this.viewYaw
+      h.rollYaw = dir + (moving ? Math.atan2(input.right, input.forward) : Math.PI)
     }
     h.action = action
     h.time = 0
@@ -175,7 +185,7 @@ export class Duel {
     h.regenDelay -= tick
     if (h.regenDelay <= 0) h.stamina = Math.min(100, h.stamina + 31 * tick)
     this.startCommand(input)
-    if (h.action !== 'roll' || h.time > 0.46) face(h, f, 10)
+    if (this.locked && (h.action !== 'roll' || h.time > 0.46)) face(h, f, 10)
     if (h.action) {
       const a = actions[h.action]
       const prev = h.time
@@ -198,8 +208,10 @@ export class Duel {
       h.stamina = Math.max(0, h.stamina - 11 * tick)
       h.regenDelay = 0.36
     }
-    const speed = running ? 5.35 : input.forward < 0 ? 2.5 : 3.18
-    move(h, bearing(h, f) + Math.atan2(input.right, input.forward), speed * mag * tick)
+    const speed = running ? 5.35 : this.locked && input.forward < 0 ? 2.5 : 3.18
+    const yaw = (this.locked ? bearing(h, f) : this.viewYaw) + Math.atan2(input.right, input.forward)
+    if (!this.locked) h.yaw += clamp(angleDelta(h.yaw, yaw), -14 * tick, 14 * tick)
+    move(h, yaw, speed * mag * tick)
   }
 
   private resolveAction(action: Action) {
@@ -217,7 +229,8 @@ export class Duel {
       this.stats.bursts++
       this.events.push({ kind: 'burst', at: position(h) })
     }
-    if (distance(h, f) > a.reach || (!burst && Math.abs(angleDelta(h.yaw, bearing(h, f))) > 1.25)) {
+    const offTarget = Math.abs(angleDelta(h.yaw, bearing(h, f))) > (burst ? 0.76 : 1.25)
+    if (distance(h, f) > a.reach || (offTarget && !(burst && this.locked))) {
       this.events.push({ kind: 'miss', at: position(h) })
       return
     }

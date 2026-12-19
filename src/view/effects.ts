@@ -91,7 +91,8 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
         burstX = x
         burstZ = z
         blue = 0
-        const target = duel.fiend
+        const target = duel.locked || duel.events.some(e => e.kind === 'strike' && e.action === 'burst')
+          ? duel.fiend : { x: x + Math.sin(duel.hero.yaw) * actions.burst.reach, z: z - Math.cos(duel.hero.yaw) * actions.burst.reach }
         const dir = blank.set(target.x - x, 0, target.z - z)
         const range = Math.min(dir.length(), actions.burst.reach)
         dir.normalize()
