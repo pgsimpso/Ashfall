@@ -101,7 +101,7 @@ async function main() {
   window.addEventListener('resize', () => { redraw = true })
 
   function frame(now: number) {
-    const pad = input.poll(active && !paused)
+    ui.device(input.poll(active && !paused))
     // Keep high refresh rates for the duel, but spare the GPU on the opening shot.
     if (!active && !redraw && now - previous < 15.5) {
       requestAnimationFrame(frame)
@@ -124,7 +124,7 @@ async function main() {
       }
       const steps = stage.draw(duel, time, dt, endTime)
       if (active) audio.update(duel, steps.hero, steps.fiend)
-      ui.update(duel, time, active, pad, steps.target)
+      ui.update(duel, time, active, steps.target)
       duel.events.length = 0
       if (endTime >= (duel.result === 'win' ? 2.41 : 1.68)) {
         finished = true

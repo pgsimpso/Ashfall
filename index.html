@@ -40,20 +40,20 @@
       <div class="location"><span>St. Jude Parish</span></div>
       <i id="target" aria-hidden="true" hidden></i>
       <nav class="menu" aria-label="Game options">
-        <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg><use href="#keyboard"/></svg><span>Controls</span></button>
+        <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg class="keys-icon"><use href="#keyboard"/></svg><svg class="pad-icon" viewBox="0 0 30 22"><path d="M8 4h14q3 0 4 4l2 9q-1 6-8-1H10q-7 7-8 1l2-9q1-4 4-4Z"/><path d="M7 10h6m-3-3v6m9-2h1m2-3h1"/></svg><span>Controls</span></button>
         <button data-action="lock" title="Unlock camera (T)" aria-label="Target lock" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle class="pupil" cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/></svg></button>
         <button data-action="mute" title="Mute (M)" aria-label="Mute sound"><svg><use href="#sound-on"/></svg></button>
         <button data-action="fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen"><svg><use href="#full"/></svg></button>
         <button data-action="pause" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
       </nav>
       <section class="items" aria-label="Equipment">
-        <button data-action="heal" class="item heal" aria-label="Healing flask" aria-describedby="flasks" title="Healing flask (F)"><span class="frame"><i class="sprite"></i><b id="flasks">3</b></span><kbd>F</kbd></button>
-        <button data-action="burst" class="item burst" aria-label="Lantern burst" aria-describedby="charges" title="Lantern burst (Q)"><span class="frame"><i class="sprite"></i><b id="charges">2</b></span><kbd>Q</kbd></button>
+        <button data-action="heal" class="item heal" aria-label="Healing flask" aria-describedby="flasks" title="Healing flask (F)"><span class="frame"><i class="sprite"></i><b id="flasks">3</b></span><kbd data-bind="heal">F</kbd></button>
+        <button data-action="burst" class="item burst" aria-label="Lantern burst" aria-describedby="charges" title="Lantern burst (Q)"><span class="frame"><i class="sprite"></i><b id="charges">2</b></span><kbd data-bind="burst">Q</kbd></button>
       </section>
       <section class="weapon" aria-label="Halligan axe">
         <div class="attack-list">
-          <button data-action="light" title="Light attack (J)"><span>Light attack</span><svg><use href="#mouse"/></svg><kbd>J</kbd></button>
-          <button data-action="heavy" title="Heavy attack (K)"><span>Heavy attack</span><svg><use href="#mouse"/></svg><kbd>K</kbd></button>
+          <button data-action="light" title="Light attack (J)"><span>Light attack</span><svg><use href="#mouse"/></svg><kbd data-bind="light">J</kbd></button>
+          <button data-action="heavy" title="Heavy attack (K)"><span>Heavy attack</span><svg><use href="#mouse"/></svg><kbd data-bind="heavy">K</kbd></button>
         </div>
         <button class="item axe" data-action="light" aria-label="Swing axe" title="Ember-forged Halligan axe"><span class="frame"><i class="sprite"></i></span></button>
       </section>
@@ -68,9 +68,10 @@
         </div>
         <div class="instructions">
           <span class="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
-          <button data-action="roll"><kbd>Space</kbd> Dodge</button>
-          <button class="engage" data-action="start"><kbd>Enter</kbd><span>Tap to</span> Engage</button>
+          <button data-action="roll"><kbd data-bind="roll">Space</kbd> Dodge</button>
+          <button class="engage" data-action="start"><kbd data-bind="start">Enter</kbd><span>Tap to</span> Engage</button>
         </div>
+        <div class="combat-hints"><kbd data-bind="roll"></kbd> Dodge <kbd data-bind="lock"></kbd> <span id="lock-label">Unlock</span></div>
       </section>
       <section class="touch" aria-label="Touch controls">
         <div id="stick" aria-label="Move"><span></span></div>
@@ -97,7 +98,21 @@
             <div>Free look <span>Drag or arrows</span></div>
           </div>
           <p class="touch-help">Move with the left stick. Tap the axe to strike, the flask to heal, or the lantern for a burst. Tap the crosshair to toggle lock. Drag the view when free.</p>
-          <p class="pad-help">Move with the left stick and hold it down to sprint. Use RB and RT to attack, B to dodge, X to heal and Y to fire the lantern. Look with the right stick and click it to toggle lock. Press Menu to pause. Use the D-pad and A to choose.</p>
+          <div class="pad-help">
+            <div class="pad-heading"><span id="pad-name"></span> controller</div>
+            <div class="pairs">
+              <div>Move <span>Left stick</span></div>
+              <div>Look <span>Right stick</span></div>
+              <div>Sprint <span>Hold <kbd data-bind="sprint"></kbd></span></div>
+              <div>Target lock <kbd data-bind="lock"></kbd></div>
+              <div>Light attack <kbd data-bind="light"></kbd></div>
+              <div>Heavy attack <kbd data-bind="heavy"></kbd></div>
+              <div>Dodge <kbd data-bind="roll"></kbd></div>
+              <div>Healing flask <kbd data-bind="heal"></kbd></div>
+              <div>Lantern burst <span><kbd data-bind="burst"></kbd> or <kbd data-bind="alt"></kbd></span></div>
+              <div>Pause <kbd data-bind="pause"></kbd></div>
+            </div>
+          </div>
           <p class="tip">Roll as the mace flares. Strike while the fiend recovers. Axe hits and well-timed dodges recharge your lantern.</p>
           <div class="settings">
             <button data-action="mute">Sound <em>On</em></button>
@@ -124,6 +139,7 @@
           <button id="primary" class="primary" data-action="start">Resume</button>
           <button id="restart" data-action="retry">Restart</button>
         </div>
+        <div class="pad-nav">D-pad to move <kbd data-bind="start"></kbd> Confirm <span><kbd data-bind="roll"></kbd> Back</span></div>
       </div>
     </dialog>
     <div id="loading" role="status"><div class="crest"></div><span>Entering St. Jude Parish</span></div>

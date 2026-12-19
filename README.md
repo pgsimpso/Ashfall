@@ -27,6 +27,8 @@ Press **Enter** to engage. You can also start by moving or attacking. With the d
 
 **H** opens the guide, **M** toggles sound and **R** retries from a pause or result screen. The top-right buttons include fullscreen where supported. If a browser requires interaction for gamepad audio, click or press a key once.
 
+Prompts follow the last keyboard, mouse, touchscreen or controller input, including while paused. Standard controllers use [physical button positions](https://www.w3.org/TR/gamepad/#remapping). The game recognizes common PlayStation and Nintendo identifiers and uses Xbox labels by default. On Nintendo pads, the bottom button **B** confirms and the right button **A** dodges.
+
 On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint. Tap the crosshair to toggle lock and drag the screen to look around. Tap the axe for a light attack, use **Heavy** and **Dodge** on the right, and tap the flask or lantern on the left. Landscape gives the widest view of incoming swings.
 
 ## Survive the first Vigil

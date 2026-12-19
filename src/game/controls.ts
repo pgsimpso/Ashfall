@@ -1,5 +1,6 @@
 import { still, type Move } from './duel.ts'
 import type { Command } from './moves.ts'
+import { Devices } from './devices.ts'
 
 export type Request = Command | 'start' | 'move' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen' | 'quality' | 'motion' | 'lock'
 const keys: Record<string, Request> = {
@@ -16,7 +17,7 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
   const panel = document.querySelector<HTMLDialogElement>('#panel')!
   const analog = { ...still }
   let gamepad: Move = { ...still }
-  let lastButtons: boolean[] = []
+  const devices = new Devices(globalThis.matchMedia?.('(pointer: coarse)').matches)
   let canPoll = !!navigator.getGamepads
   let drag: { id: number; x: number; y: number; click: boolean } | null = null
   let pan = 0, tilt = 0, stickX = 0, stickY = 0
@@ -35,6 +36,7 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
   }
   window.addEventListener('keydown', event => {
     if (event.altKey || event.metaKey || event.ctrlKey) return
+    devices.use('keyboard')
     if (event.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(event.code)) return
     const code = event.code
     if (!keys[code] && !directions.has(code)) return
@@ -52,6 +54,10 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
   })
   window.addEventListener('keyup', e => down.delete(e.code))
   window.addEventListener('blur', clear)
+  window.addEventListener('pointerdown', e => devices.use(e.pointerType === 'touch' ? 'touch' : 'keyboard'), true)
+  window.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && Math.hypot(e.movementX, e.movementY) > 4) devices.use('keyboard')
+  })
   canvas.addEventListener('contextmenu', event => event.preventDefault())
   canvas.addEventListener('pointerdown', event => {
     if (event.button === 1) {
@@ -93,23 +99,20 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
 
   function poll(active: boolean) {
     stickX = stickY = 0
-    if (!canPoll) return false
-    let pad: Gamepad | null | undefined
-    try { pad = navigator.getGamepads().find(pad => pad?.mapping === 'standard') }
+    if (!canPoll) return devices.current
+    const focused = document.hasFocus()
+    let sample
+    try { sample = devices.sample(navigator.getGamepads(), focused) }
     catch {
       // Sandboxed frames can expose the API but deny access to it.
       canPoll = false
-      gamepad = { ...still }
-      return false
+      devices.sample([], false)
     }
-    if (!pad) {
+    if (!sample) {
       gamepad = { ...still }
-      lastButtons = []
-      return false
+      return devices.current
     }
-    const pressed = pad.buttons.map(b => b.pressed)
-    const hit = (i: number) => pressed[i] && !lastButtons[i]
-    const focused = document.hasFocus()
+    const { pad, hit } = sample
     const steering = focused && !panel.open
     const axis = (i: number) => steering && Math.abs(pad.axes[i]) > 0.18 ? pad.axes[i] : 0
     stickX = axis(2)
@@ -117,7 +120,7 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
     gamepad = {
       right: axis(0),
       forward: -axis(1) || 0,
-      sprint: steering && pressed[10],
+      sprint: steering && !!pad.buttons[10]?.pressed,
     }
     if (focused) {
       if (panel.open) {
@@ -130,8 +133,7 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
         for (const [i, action] of padActions) if (hit(i)) dispatch(action)
       }
     }
-    lastButtons = pressed
-    return true
+    return devices.current
   }
 
   function move(): Move {

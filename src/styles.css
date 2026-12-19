@@ -354,9 +354,41 @@ h2 {
 .record { display: flex; justify-content: center; gap: 2.35em }
 .record div { font: 500 .81em var(--serif); letter-spacing: .071em; color: #ccb994 }
 .record strong { display: block; font: 400 1.79em/1.68 Georgia; color: #fff1d9; white-space: nowrap }
-.pad .pad-help { display: block }
-.pad .pairs, .pad .instructions .move, .pad .attack-list svg { display: none }
+.pad-icon, .combat-hints, .pad-nav { display: none }
+.pad .pad-icon, .pad .pad-help { display: block }
+.pad .keys-icon, .pad #guide > .pairs, .pad .instructions .move, .pad .attack-list svg { display: none }
 .pad .attack-list kbd { display: inline-flex }
+.pad .playing .instructions { display: none }
+.pad .playing .boss { bottom: 1.55em }
+.pad .combat-hints, .pad .pad-nav {
+  justify-content: center; gap: .52em; align-items: center; margin-top: .93em;
+  font: .91em Georgia, serif; color: #eee2cb; white-space: nowrap;
+}
+.pad .playing .combat-hints, .pad .pad-nav { display: flex }
+.pad .pad-nav span { display: inline-flex; gap: .44em; align-items: center }
+#result:not([hidden]) ~ .pad-nav span { display: none }
+.combat-hints kbd:nth-child(2), .pad-nav > kbd, .pad-nav span { margin-left: 1em }
+.pad .pad-help { margin: .67em auto; max-width: none }
+.pad-heading { color: var(--gold); font: 500 .94em var(--serif); margin-bottom: .6em }
+.pad kbd[data-bind] {
+  font: bold .89em/1 Arial, sans-serif; min-width: 2.1em; min-height: 1.58em; padding: .22em .49em;
+  color: #f3e3cc; border: 1px solid #d6c8af; border-radius: .48em; background: #151515ec;
+  box-shadow: 0 1px 3px #070605, inset 0 -2px 3px #61493250;
+}
+.pad kbd:is([data-bind=start], [data-bind=roll], [data-bind=heal], [data-bind=burst]) {
+  border-radius: 50%; min-width: 1.7em; width: 1.7em; height: 1.7em; padding: 0; border-color: currentColor;
+}
+[data-input=xbox] kbd[data-bind=start] { color: #97e484 }
+[data-input=xbox] kbd[data-bind=roll] { color: #ff897f }
+[data-input=xbox] kbd[data-bind=heal] { color: #82caff }
+[data-input=xbox] kbd[data-bind=burst] { color: #fbd36b }
+[data-input=playstation] kbd[data-bind=start] { color: #a2beff }
+[data-input=playstation] kbd[data-bind=roll] { color: #ff9080 }
+[data-input=playstation] kbd[data-bind=heal] { color: #ffc4e6 }
+[data-input=playstation] kbd[data-bind=burst] { color: #7aedd2 }
+[data-input=playstation] kbd:is([data-bind=start],[data-bind=roll],[data-bind=heal],[data-bind=burst]) {
+  font-size: 1.12em; width: 1.44em; min-width: 1.44em; height: 1.44em; min-height: 1.44em;
+}
 @media (max-aspect-ratio: 5/4) {
   .location { font-size: .87em; top: 7em }
   .location::before, .location::after { width: 2.5em }

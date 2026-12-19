@@ -1,3 +1,4 @@
+import { hints } from './hints.ts'
 import type { Request } from '../game/controls.ts'
 import type { Cue, Duel, Move } from '../game/duel.ts'
 import { maxFocus } from '../game/moves.ts'
@@ -38,12 +39,12 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   const notice = find('#notice'), damage = find('#damage'), bossName = find('.boss-heading h1')
   const sound = find('.menu [data-action=mute]'), fullscreen = find('.menu [data-action=fullscreen]')
   const lock = find('.menu [data-action=lock]'), target = find('#target')
+  const lockLabel = find('#lock-label')
   const starting = find('.engage')
   const stick = find('#stick')
   const vigils = find('#vigils')
   let choice = 1, current = 1, inCombat = false
-  let touch = matchMedia('(pointer: coarse)').matches
-  let pad = false
+  const device = hints()
   let pointer: number | null = null
   let expires = 0, damageUntil = 0, accumulated = 0
   let prevDuel: Duel | undefined
@@ -52,7 +53,6 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   function ready() {
     find('#loading').remove()
     ui.hidden = false
-    document.body.classList.toggle('mobile', touch)
     settings()
   }
 
@@ -90,7 +90,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
     }
   }
 
-  function update(duel: Duel, time: number, active: boolean, hasPad: boolean, aim: { x: number; y: number; z: number }) {
+  function update(duel: Duel, time: number, active: boolean, aim: { x: number; y: number; z: number }) {
     if (prevDuel !== duel) {
       prevDuel = duel
       resultTime = undefined
@@ -100,20 +100,12 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
     }
     // Save on the decisive hit, even if the player skips the ending with R.
     if (duel.result) resultTime ??= record(duel.level, duel.elapsed, duel.result === 'win')
-    if (pad !== hasPad) {
-      pad = hasPad
-      document.body.classList.toggle('pad', pad)
-      const hints: Record<string, [string, string]> = {
-        heal: ['F', 'X'], burst: ['Q', 'Y'], heavy: ['K', 'RT'],
-        light: ['J', 'RB'], roll: ['Space', 'B'], start: ['Enter', 'A'],
-      }
-      for (const [key, names] of Object.entries(hints)) {
-        find('#hud [data-action=' + key + '] kbd').textContent = names[+hasPad]
-      }
-    }
     ui.classList.toggle('playing', active)
-    lock.setAttribute('aria-pressed', String(duel.locked))
-    lock.title = duel.locked ? 'Unlock camera (T)' : 'Lock on (T)'
+    if (lock.getAttribute('aria-pressed') !== String(duel.locked)) {
+      lock.setAttribute('aria-pressed', String(duel.locked))
+      lock.title = duel.locked ? 'Unlock camera (T)' : 'Lock on (T)'
+      lockLabel.textContent = duel.locked ? 'Unlock' : 'Lock on'
+    }
     target.hidden = !active || !duel.locked || !!duel.result || Math.abs(aim.z) > 1
     if (!target.hidden) {
       target.style.left = (aim.x * 50 + 50) + '%'
@@ -225,12 +217,6 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   })
   stick.addEventListener('pointermove', drag)
   stick.addEventListener('lostpointercapture', releaseStick)
-  window.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch' && !touch) {
-      touch = true
-      document.body.classList.add('mobile')
-    }
-  }, { capture: true })
 
   for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
     // Combat buttons respond on contact, including simultaneous thumb + stick input.
@@ -251,5 +237,5 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
     dispatch('pause')
   })
   document.addEventListener('fullscreenchange', settings)
-  return { ready, update, close, pause, finish, settings, message, releaseStick, get choice() { return choice } }
+  return { ready, device, update, close, pause, finish, settings, message, releaseStick, get choice() { return choice } }
 }
