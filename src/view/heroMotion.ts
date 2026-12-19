@@ -9,9 +9,9 @@ import { blend, Gait, sequence, upperBody, type Pose } from './motion.ts'
 function stance(t: number): Pose {
   const breath = Math.sin(t * 2.3)
   return {
-    height: 0.95 + 0.004 * breath, torso: [-0.102 + 0.015 * breath, 0.034, 0.015], head: [0, -0.23, 0],
-    left: [-0.573, 0.054 + 0.017 * breath, 0.036], right: [0.445, -0.046 + 0.018 * breath, -0.17],
-    grip: [0.04, 1.21, -1.69 + breath * 0.04],
+    height: 0.926 + 0.005 * breath, torso: [-0.147 + 0.016 * breath, 0.123, -0.029], head: [0.08, -0.156, 0.018],
+    left: [-0.411, -0.061 + 0.014 * breath, -0.23], right: [0.383, -0.122 + 0.014 * breath, -0.144],
+    grip: [0.13, 1.075, -2.09 + breath * 0.039],
   }
 }
 
@@ -144,6 +144,7 @@ export class HeroMotion {
     this.previous = pose
     upperBody(model, pose, false)
     gait.legs(model, pose.height, false, fold, lead)
+    model.mantle(t, dt, gait.amount, gait.right, fold)
     model.tails.rotation.x = -0.071 - gait.amount * (0.23 + Math.sin(gait.phase * 2.1) * 0.092) - fold * 0.18
     model.tails.rotation.z = gait.amount * Math.sin(gait.phase) * 0.09
     const { lamp, axe } = model

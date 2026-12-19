@@ -114,7 +114,7 @@ function skirt(model: Group, m: Materials) {
     const slit = Math.pow(Math.abs(z), 30)
     const r = 0.016 * Math.sin(a * 9 + t * 1.3) + 0.006 * Math.sin(a * 17 - t) + 0.005 * Math.cos(a * 23)
     const edge = 0.009 * Math.sin(a * 9) + t ** 16 * (0.013 * Math.sin(a * 33) + 0.006 * Math.sin(a * 42))
-    const drop = 0.413 + z * 0.079 - 0.077 * slit - edge
+    const drop = 0.269 + z * 0.063 - 0.077 * slit - edge
     const w = 0.24 + r * t + 0.052 * t + out
     const d = 0.17 + 0.095 * t + r * t + out
     p.set(Math.sin(a) * w, 0.026 - t * drop, d * z + 0.026 * t * t)
@@ -138,10 +138,12 @@ export function uniform(chest: Group, pelvis: Group, m: Materials) {
   const jacket = group(chest)
   torso(jacket, m)
   batch(jacket)
+  jacket.scale.set(.91, 1, .967)
   const kit = group(pelvis)
   belt(kit, m)
   ball(kit, m.canvas, [0, -0.043, 0], [0.204, 0.169, 0.147])
   batch(kit)
+  kit.scale.set(.945, 1, 1)
   const tails = group(pelvis)
   skirt(tails, m)
   batch(tails)

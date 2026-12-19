@@ -18,7 +18,7 @@ function shield(front: Group, m: Materials) {
   c.font = '900 41px Georgia'
   c.fillText('H F D', 128, 74)
   c.font = '900 118px Georgia'
-  c.fillText('13', 128, 180)
+  c.fillText('7', 128, 180)
   c.font = '900 30px Arial'
   c.fillText('ARSON UNIT', 128, 224)
   const decal = new CanvasTexture(canvas)
@@ -78,8 +78,8 @@ function cap(parent: Group, m: Materials) {
 
 function respirator(parent: Group, m: Materials) {
   ball(parent, m.rubber, [0, 0.115, -0.079], [0.116, 0.139, 0.099], 28)
-  const lens = m.heart.clone()
-  lens.color.multiplyScalar(0.33)
+  const lens = m.glass.clone()
+  lens.color.set(0x635343)
   for (const side of [-1, 1]) {
     const eye = group(parent, side * 0.057, 0.146, -0.159)
     eye.rotation.y = -side * 0.42
@@ -87,7 +87,7 @@ function respirator(parent: Group, m: Materials) {
     hoop(eye, m.bronze, [0, 0, -0.015], 0.044, 0.006)
     hoop(eye, m.black, [0, 0, -0.014], 0.035, 0.005)
     ball(eye, lens, [0, 0, -0.017], [0.036, 0.036, 0.009], 20)
-    ball(eye, m.eye, [0.011, 0.012, -0.026], [0.008, 0.005, 0.002], 10)
+    ball(eye, m.steel, [0.011, 0.012, -0.026], [0.008, 0.005, 0.002], 10)
     const filter = group(parent, side * 0.102, 0.05, -0.106)
     filter.rotation.y = -side * 1.19
     cylinder(filter, m.black, [0, 0, 0.015], 0.05, 0.046, 0.056, 20).rotation.x = Math.PI / 2
@@ -118,5 +118,5 @@ export function helmet(head: Group, m: Materials) {
   cap(model, m)
   respirator(model, m)
   batch(model)
-  for (const side of [-1, 1]) halo(head, [side * 0.075, 0.144, -0.193], 0xff6108, 0.18, 0.37)
+  for (const side of [-1, 1]) halo(head, [side * 0.075, 0.144, -0.193], 0xffcf89, 0.08, 0.11)
 }
