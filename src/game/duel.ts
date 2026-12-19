@@ -118,14 +118,14 @@ export class Duel {
 
   private separate() {
     const h = this.hero, f = this.fiend
+    const clearance = 1.17
     const gap = distance(h, f)
-    if (gap >= 1.17) return
+    if (gap >= clearance) return
     const yaw = gap > 0.001 ? bearing(f, h) : f.yaw
-    move(h, yaw, (1.17 - gap) * 0.64)
+    // The fiend holds its ground unless the investigator is pinned to a wall.
+    move(h, yaw, clearance - gap)
     keepInside(h)
-    move(f, yaw, Math.max(0, 1.17 - distance(h, f)))
-    keepInside(f)
-    move(h, yaw, Math.max(0, 1.17 - distance(h, f)))
+    move(f, yaw, -Math.max(0, clearance - distance(h, f)))
   }
 
   private startCommand(input: Move) {

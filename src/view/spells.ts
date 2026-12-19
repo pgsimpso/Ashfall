@@ -3,6 +3,8 @@ import {
   Mesh, PlaneGeometry, RingGeometry, ShaderMaterial, Vector3, type Group, type Scene,
 } from 'three'
 import { clamp } from '../game/math.ts'
+import type { Duel } from '../game/duel.ts'
+import { attacks } from '../game/moves.ts'
 import { group } from '../art/model.ts'
 import { noiseGLSL } from './flame.ts'
 
@@ -66,6 +68,26 @@ export class Shockwave {
     this.root.visible = strength > 0
     this.root.position.set(x, 0.02, z)
     this.root.scale.set(radius, height, radius)
+  }
+}
+
+/** An eruption can start while a previous wave is still crossing the floor. */
+export function fireRings(scene: Scene, clock: { value: number }) {
+  const warning = new Shockwave(scene, clock, false)
+  const rings: Shockwave[] = []
+  return ({ fiend, waves, result }: Duel) => {
+    warning.root.visible = false
+    if (!result && (fiend.attack === 'nova' || fiend.attack === 'rage')) {
+      const spec = attacks[fiend.attack]
+      const t = fiend.time / spec.contact
+      if (t < 1) warning.show(fiend.x, fiend.z, spec.reach, t * 0.6, 0.14 + 0.23 * t)
+    }
+    while (rings.length < waves.length) rings.push(new Shockwave(scene, clock, false))
+    for (let i = 0; i < rings.length; i++) {
+      const wave = waves[i]
+      if (wave && !result) rings[i].show(wave.x, wave.z, wave.radius, 1, 0.87)
+      else rings[i].root.visible = false
+    }
   }
 }
 

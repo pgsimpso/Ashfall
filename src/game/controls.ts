@@ -74,22 +74,25 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
     }
     const pressed = pad.buttons.map(b => b.pressed)
     const hit = (i: number) => pressed[i] && !lastButtons[i]
-    if (document.hasFocus()) {
+    const focused = document.hasFocus()
+    const steering = focused && !panel.open
+    gamepad = {
+      right: steering && Math.abs(pad.axes[0]) > 0.18 ? pad.axes[0] : 0,
+      forward: steering && Math.abs(pad.axes[1]) > 0.18 ? -pad.axes[1] : 0,
+      sprint: steering && pressed[10],
+    }
+    if (focused) {
       if (panel.open) {
         if (hit(12) || hit(14)) navigate(-1)
         if (hit(13) || hit(15)) navigate(1)
         if (hit(1) || hit(9)) dispatch('pause')
         else if (hit(0) && document.activeElement instanceof HTMLButtonElement) document.activeElement.click()
       } else {
+        if (!active && Math.hypot(gamepad.right, gamepad.forward) > 0.35) dispatch('move')
         for (const [i, action] of padActions) if (hit(i)) dispatch(action)
       }
     }
     lastButtons = pressed
-    gamepad = {
-      right: active && Math.abs(pad.axes[0]) > 0.18 ? pad.axes[0] : 0,
-      forward: active && Math.abs(pad.axes[1]) > 0.18 ? -pad.axes[1] : 0,
-      sprint: pressed[10],
-    }
     return true
   }
 

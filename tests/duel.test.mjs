@@ -32,6 +32,21 @@ test('an idle player loses and simulation stops exactly at the lethal hit', () =
   assert.equal(d.hero.health, 0)
 })
 
+test('walking into a stationary fiend keeps both fighters planted at contact', () => {
+  const d = nearby()
+  d.fiend.cooldown = 10
+  advance(d, 1, { ...still, forward: 1 })
+  assert.equal(d.fiend.z, -2)
+  assert.ok(Math.abs(distance(d.hero, d.fiend) - 1.17) < 1e-6)
+  assert.equal(d.hero.vz, 0)
+
+  d.hero.z = arena.z
+  d.fiend.z = arena.z - 1
+  d.step()
+  assert.equal(d.hero.z, arena.z)
+  assert.ok(distance(d.hero, d.fiend) > 1.1699)
+})
+
 test('a miss costs stamina, cannot hurt the enemy, and regenerates after recovery', () => {
   const d = new Duel()
   d.command('heavy')

@@ -129,6 +129,7 @@ export function sound() {
   }
 
   function update(duel: Duel, heroStep: number, fiendStep: number) {
+    mix?.weather(!duel.result)
     if (!mix || preferences.muted || mix.ctx.state !== 'running') return
     const m = mix
     if (last !== duel) {
@@ -136,7 +137,6 @@ export function sound() {
       beat = 0
       next = m.ctx.currentTime
     }
-    m.weather(!duel.result)
     if (!duel.result && m.ctx.currentTime >= next) {
       const rage = duel.fiend.phase === 2
       const period = rage ? 0.56 : 0.795

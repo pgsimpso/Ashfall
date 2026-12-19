@@ -9,7 +9,7 @@ import type { Ripples } from './atmosphere.ts'
 import type { ChaseCamera } from './camera.ts'
 import { flame, halo } from './flame.ts'
 import { Particles } from './particles.ts'
-import { Shockwave, soulFire, WeaponTrail } from './spells.ts'
+import { fireRings, Shockwave, soulFire, WeaponTrail } from './spells.ts'
 
 const orange = 0xff912a, ice = 0x50c5ff, gold = 0xffca6c
 const rnd = randomSource(9081)
@@ -24,7 +24,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
   const maceTrail = new WeaponTrail(scene, true)
   const blast = soulFire(scene)
   const blueRing = new Shockwave(scene, time, true)
-  const redRing = new Shockwave(scene, time, false)
+  const drawFireRings = fireRings(scene, time)
   const light = new PointLight(0xff902c, 0, 6)
   const shatter = new PointLight(0x198cff, 0, 9)
   const smolder = new Group()
@@ -141,13 +141,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     blue += dt
     for (const event of duel.events) cue(event, duel)
 
-    const wave = duel.waves[0]
-    redRing.root.visible = false
-    if (wave && !duel.result) redRing.show(wave.x, wave.z, wave.radius, 1, 0.87)
-    if (f.attack === 'nova' || f.attack === 'rage') {
-      const t = f.time / attacks[f.attack].contact
-      if (t < 1 && !duel.result) redRing.show(f.x, f.z, 2.25, t * 0.6, 0.14 + 0.23 * t)
-    }
+    drawFireRings(duel)
     blueRing.show(burstX, burstZ, 0.35 + Math.sqrt(clamp(blue / 0.76)) * actions.burst.reach,
       1.24 * (1 - ramp(0.225, 1.16, blue)), 0.87)
     blast.visible = blue < 0.84
