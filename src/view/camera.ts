@@ -1,7 +1,9 @@
-import { Quaternion, Vector3, type PerspectiveCamera } from 'three'
+import { Vector3, type PerspectiveCamera } from 'three'
 import { angleDelta, bearing, clamp, distance, lerp, offset, ramp } from '../game/math.ts'
 import { attacks, hall } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
+
+const up = new Vector3(0, 1, 0)
 
 /** Lock-on framing. Swing farther to the side at close range so the hero does not
  * cover the fiend's hands. The first input eases from the low shoulder view. */
@@ -15,7 +17,9 @@ export class ChaseCamera {
   private locked = true
   private transition = 0
   private readonly from = new Vector3()
-  private readonly rotation = new Quaternion()
+  private fromYaw = 0
+  private fromPitch = 0
+  private turn = 0
   reducedMotion = false
   district = false
 
@@ -37,8 +41,11 @@ export class ChaseCamera {
     }
     if (this.locked !== duel.locked) {
       this.locked = duel.locked
-      this.from.copy(camera.position)
-      this.rotation.copy(camera.quaternion)
+      this.fromYaw = camera.rotation.y
+      this.fromPitch = camera.rotation.x
+      this.turn = 0
+      this.from.set(camera.position.x - h.x, camera.position.y, camera.position.z - h.z)
+        .applyAxisAngle(up, -this.fromYaw)
       this.transition = this.reducedMotion ? 0 : 0.26
       this.yaw = target
     }
@@ -47,8 +54,18 @@ export class ChaseCamera {
     if (this.transition > 0) {
       this.transition -= dt
       const weight = ramp(0, 0.26, this.transition)
-      camera.position.lerp(this.from, weight)
-      camera.quaternion.slerp(this.rotation, weight)
+      // Blend in shoulder space. A straight line between opposite views would
+      // take the lens through the player when a foe approaches from behind.
+      const eye = camera.position
+      eye.x -= h.x
+      eye.z -= h.z
+      eye.applyAxisAngle(up, -camera.rotation.y).lerp(this.from, weight)
+      this.turn += angleDelta(this.fromYaw + this.turn, camera.rotation.y)
+      camera.rotation.y = this.fromYaw + this.turn * (1 - weight)
+      camera.rotation.x = lerp(camera.rotation.x, this.fromPitch, weight)
+      eye.applyAxisAngle(up, camera.rotation.y)
+      eye.x += h.x
+      eye.z += h.z
     }
     this.shake *= Math.exp(-dt * 13)
     // Clear the exterior wall if the shoulder camera travels outside the nave.
@@ -81,17 +98,19 @@ export class ChaseCamera {
     // Keep the mace in shot if the player rushes forward during the opening.
     this.combat = Math.max(this.combat, ramp(0.43, 1.57, duel.elapsed), ramp(5.22, 1.88, d))
     const combat = this.district ? 1 : this.combat
-    // Anticipate the airborne arc so the flare remains visible until the downswing.
-    const at = f.time - attacks.leap.contact
-    const jump = f.attack === 'leap' && !duel.result ? ramp(-1.14, -0.67, at) * (1 - ramp(-0.29, 0.04, at)) : 0
+    // Anticipate the overhead arc so the flare remains visible until the downswing.
+    const overhead = f.attack === 'leap' || f.attack === 'lash'
+    const at = f.time - (f.attack === 'lash' ? attacks.lash.contact : attacks.leap.contact)
+    const jump = overhead && !duel.result ? ramp(-1.14, -0.67, at) * (1 - ramp(-0.29, 0.04, at)) : 0
     this.rise = lerp(this.rise, jump, damp)
     const rise = this.rise * ramp(7.5, 3, d)
     const near = this.close
     const narrow = 1 - ramp(0.47, 1.52, camera.aspect)
     const portrait = 1 - ramp(0.54, 1, camera.aspect)
+    const flail = duel.kind === 'bell' && !this.reducedMotion ? rise : 0
     const defeat = duel.result === 'lose' ? ramp(0, 2, endTime) : 0
     const side = lerp(1.81 - narrow * 0.93, 1.8 + near * 1.42 - narrow * 0.69, combat)
-    const back = lerp(3.39 + narrow * 1.25, 4.82 - near * 1.53 + portrait, combat)
+    const back = lerp(3.39 + narrow * 1.25, 4.82 - near * 1.53 + portrait + flail * (.65 + portrait), combat)
     const over = offset(offset(h, this.yaw, -back), this.yaw + Math.PI / 2, side)
     const height = lerp(1.65 + narrow * 0.47, 2.46 + 0.83 * near + portrait * 0.79, combat) - defeat * 0.46
     const bossAngle = bearing(over, f)
@@ -99,11 +118,13 @@ export class ChaseCamera {
     const centre = clamp(separation * 0.43, 0.035, 0.156)
     const yaw = bossAngle - lerp(0.095 - narrow * 0.041, centre, combat)
     const heroPitch = Math.atan2(height - 1.11 + defeat * 0.53, distance(over, h))
-    const focus = duel.kind === 'bell' ? 1.9 : duel.kind === 'watch' ? 1.18 : 1.554
-    const fiendPitch = Math.atan2(height - focus - rise * 0.68, distance(over, f))
+    const focus = duel.kind === 'bell' ? 2.36 : duel.kind === 'hound' ? .93
+      : duel.kind === 'watch' || duel.kind === 'choir' ? 1.18 : 1.554
+    const fiendPitch = Math.atan2(height - focus - rise * 0.68 - flail * .74, distance(over, f))
     const pitch = lerp(0.022 + narrow * 0.092, lerp(heroPitch, fiendPitch, 0.56) + 0.005, combat)
     const trauma = this.reducedMotion ? 0 : this.shake
     camera.fov = lerp(53, 59 + 5.5 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21 + rise * 5
+    if (duel.kind === 'bell') camera.fov += 5 * near + flail * 4
     camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
     camera.rotation.set(-pitch + trauma * 0.51 * Math.cos(t * 119), -yaw + trauma * 0.27 * Math.sin(t * 92), 0, 'YXZ')
   }

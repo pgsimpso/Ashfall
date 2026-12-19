@@ -7,6 +7,8 @@ import type { WetFloor } from '../view/wetFloor.ts'
 import { block, paving, rail, sign } from './construction.ts'
 import { shell } from './vault.ts'
 import { pipework } from './services.ts'
+import { spillways } from './outlets.ts'
+import { pierLights } from './waterworks.ts'
 import { arch, tile } from './masonry.ts'
 import type { Materials } from './materials.ts'
 import { batch, box, cylinder, group, hoop, link, loft, mesh, tau, type XYZ } from './model.ts'
@@ -36,9 +38,24 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
     b.rotation.y = Math.PI * heading / 2
     const d = length / 2
     const w = width / 2
-    const plate = box(b, m.steel, [0, -0.13, 0], [width, 0.22, length])
+    // Recess the tread between the load-bearing bars. Brass joints and
+    // diagonal stringers break up long runs when seen from the opposite bank.
+    const plate = box(b, m.iron, [0, -.17, 0], [width, .22, length])
     tile(plate.geometry, width / 2, length / 2)
-    for (let i = -d + 0.08; i < d; i += 0.165) box(b, m.iron, [0, 0, i], [width, 0.022, 0.047])
+    for (let i = -9; i <= 9; i++) box(b, m.iron, [i * .21, -.03, 0], [.046, .073, length])
+    for (let i = -d + .09; i < d; i += .18) box(b, m.steel, [0, -.03, i], [width, .08, .035])
+    const bays = Math.ceil(length / 2.8), pitch = length / bays
+    for (let j = 0; j < bays; j++) {
+      const start = j * pitch - d
+      box(b, m.bronze, [0, -.014, start + .07], [width, .069, .14])
+      for (const side of [-1, 1]) {
+        const x = side * (w - .18)
+        const foot: XYZ = [x, -1.34, start + pitch / 2]
+        box(b, m.iron, foot, [.28, .18, pitch])
+        for (const z of [start, start + pitch]) link(b, m.steel, [x, -.34, z], foot, .087, .087, 4)
+        box(b, m.brass, [x * .85, .022, start + .07], [.081, .023, .08])
+      }
+    }
     for (const s of [-1, 1]) {
       const edge = s * (w - 0.1)
       box(b, m.bronze, [edge, -0.11, 0], [0.23, 0.32, length])
@@ -120,6 +137,8 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
   }
   shell(deck, m)
   pipework(deck, m)
+  spillways(deck, m)
+  pierLights(deck, m)
 
   const brazier = group(platform, 0, 6.25, 0)
   loft(brazier, m.bronze, [[-1, .41, .41], [-.62, 1, 1], [0, 2.4, 2.4], [.22, 2.7, 2.7],
@@ -148,10 +167,9 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
   const light = new PointLight(0xffbc6b, 135, 18, 1.7)
   light.position.set(25, -3.88, -42)
   parent.add(light)
-  let raised = parish.file.sluice ? 1 : 0
-  return (dt: number) => {
+  return () => {
     lift.position.y = parish.gates.lift
-    raised = Math.min(1, raised + (parish.file.sluice ? dt / .69 : 0))
+    const raised = parish.sluiceProgress
     grate.position.y = -9 + ramp(0, 1, raised) * 4.6
     valve.rotation.z = raised * tau * 1.5
     glow.visible = parish.file.fiend && !parish.file.sluice

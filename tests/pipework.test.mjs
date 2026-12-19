@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Box3, Group, MeshStandardMaterial, Vector3 } from 'three'
+import { batch } from '../src/art/model.ts'
+import { spillways } from '../src/art/outlets.ts'
 import { pipework } from '../src/art/services.ts'
 import { floorAt } from '../src/game/layout.ts'
 
-test('the new pipe banks clear both Forebay bridges and every low deck', () => {
+test('pipe banks and spillway grates clear both Forebay bridges and every low deck', () => {
   const deck = new Group()
   const iron = new MeshStandardMaterial()
   pipework(deck, { iron, bronze: iron })
+  spillways(deck, { iron, bronze: iron, brass: iron, steel: iron, stone: iron, cut: iron, black: iron })
+  batch(deck)
   deck.position.y = -9
   deck.updateMatrixWorld(true)
   const gates = { doors: true, sluice: true, lift: -9, veil: true }
@@ -25,7 +29,7 @@ test('the new pipe banks clear both Forebay bridges and every low deck', () => {
       for (const [dx, dz] of [[0, 0], [.37, 0], [-.37, 0], [0, .37], [0, -.37]]) {
         const y = floorAt({ x: p.x + dx, z: p.z + dz }, gates)
         if (y !== undefined && p.y >= y - .01 && p.y < y + 2.42) {
-          assert.fail('pipe intersects a walkable floor at ' + p.toArray())
+          assert.fail('pipe or spillway intersects a walkable floor at ' + p.toArray())
         }
       }
     }

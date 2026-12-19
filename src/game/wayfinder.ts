@@ -20,6 +20,7 @@ export function waypoint(game: Parish) {
       if (z > 21 || x < -1) return mark('Follow yellow hose', 0, 19)
       return mark('Spillway', 25, 19)
     case 'steps':
+      if (file.doors && Math.abs(x) > 1.88) return mark('Parish', 0, 3.5)
       return file.doors ? mark('Parish', 0, -4) : mark('Spillway', 0, 19)
     case 'quay':
       return Math.abs(x - 25) > 1.65 ? mark('Spillway', 25, 18) : mark('Intake', 25, -8)

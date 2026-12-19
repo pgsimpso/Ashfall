@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { Group, MeshStandardMaterial, PerspectiveCamera, Raycaster, Vector3 } from 'three'
+import { doorPair } from '../src/art/construction.ts'
+import { shell } from '../src/art/vault.ts'
 import { Duel } from '../src/game/duel.ts'
+import { enemies } from '../src/game/layout.ts'
 import { tick } from '../src/game/moves.ts'
 import { ChaseCamera } from '../src/view/camera.ts'
+import { Sightline } from '../src/view/sightline.ts'
 
 test('the shoulder view keeps both fighters on screen when sprinting around the nave', () => {
   for (const aspect of [21 / 9, 16 / 9, 4 / 3, 9 / 20]) {
@@ -69,4 +73,100 @@ test('free camera rotates independently, movement follows it, and locking reacqu
   camera.updateMatrixWorld()
   const marker = new Vector3(d.fiend.x, 1.6, d.fiend.z).project(camera)
   assert.ok(Math.abs(marker.x) < 0.6 && Math.abs(marker.y) < 0.6)
+})
+
+function onScreen(camera, actor, height) {
+  const point = new Vector3(actor.x, height, actor.z).project(camera)
+  assert.ok(point.toArray().every(v => Math.abs(v) < 1),
+    'Outside view at ' + [actor.x, height, actor.z])
+  return point
+}
+
+test('locking onto a pursuer orbits around the investigator even across the yaw seam', () => {
+  const camera = new PerspectiveCamera(61, 9 / 20)
+  const chase = new ChaseCamera()
+  chase.district = true
+  const duel = new Duel(1, 'hound')
+  duel.locked = false
+  Object.assign(duel.fiend, { x: duel.hero.x, z: duel.hero.z + 5 })
+  chase.update(camera, duel, tick, 0, 0)
+  duel.locked = true
+  for (let i = 0; i < 45; i++) {
+    duel.fiend.x -= .04
+    chase.update(camera, duel, tick, tick * i, 0)
+    camera.updateMatrixWorld()
+    onScreen(camera, duel.hero, 1.4)
+    assert.ok(camera.position.distanceTo(new Vector3(duel.hero.x, 1.4, duel.hero.z)) > 3)
+  }
+  onScreen(camera, duel.fiend, 1.1)
+})
+
+test('lock keeps the jaws, masks and bell crown in view at melee range against walls', () => {
+  const gates = { doors: true, sluice: true, lift: 0, veil: true }
+  for (const [id, x, z, dx, dz, top] of [
+    ['road', 20, 14, 0, 1.42, 1.3], ['east', 44, -27, 0, .91, 2.1], ['west', -20, -40, 0, .91, 2.1],
+    ['fiend', 16.45, -38.46, 1.17, 0, 3.45], ['bell', 8.82, -21.52, -1.39, 0, 4.5],
+  ]) {
+    const foe = enemies[id]
+    const duel = new Duel(1, foe.kind)
+    Object.assign(duel.hero, { x, z })
+    Object.assign(duel.fiend, { x: x + dx, z: z + dz })
+    for (const aspect of [16 / 9, 9 / 20]) {
+      const camera = new PerspectiveCamera(61, aspect)
+      const chase = new ChaseCamera()
+      chase.district = true
+      chase.update(camera, duel, 1, 1, 0)
+      new Sightline().adjust(camera, duel.hero, foe.y, gates, tick, foe.kind)
+      camera.updateMatrixWorld()
+      onScreen(camera, duel.hero, .12)
+      onScreen(camera, duel.fiend, top)
+    }
+  }
+})
+
+test('free orbit clears the lift shaft, stair arch and both positions of the shortcut doors', () => {
+  const room = new Group()
+  const stone = new MeshStandardMaterial()
+  const m = { stone, cut: stone, iron: stone, brass: stone, bronze: stone }
+  shell(room, m)
+  room.position.y = -9
+  const entrance = new Group()
+  const doors = doorPair(entrance, m, 0, 2.42, 4.7, stone)
+  const camera = new PerspectiveCamera(61, 16 / 9)
+  const ray = new Raycaster()
+  const chase = new ChaseCamera()
+  chase.district = true
+  const duel = new Duel(1, 'roam')
+  const gates = { doors: false, sluice: true, lift: -9, veil: false }
+  function orbit(geometry, x, y, z) {
+    geometry.updateMatrixWorld(true)
+    Object.assign(duel.hero, { x, z })
+    for (let i = 0; i < 32; i++) for (const pitch of [-.56, -.2, .12, .45, .92]) {
+      duel.viewYaw = i * Math.PI / 16
+      duel.viewPitch = pitch
+      chase.update(camera, duel, tick, 0, 0)
+      new Sightline().adjust(camera, duel.hero, y, gates, tick)
+      camera.updateMatrixWorld()
+      for (const height of [1.14, 1.72]) {
+        ray.setFromCamera(onScreen(camera, duel.hero, height), camera)
+        // The renderer translates the world vertically to keep the hero at zero.
+        ray.near = camera.near / camera.getWorldDirection(new Vector3()).dot(ray.ray.direction)
+        ray.far = camera.position.distanceTo(new Vector3(x, height, z))
+        ray.ray.origin.y += y
+        assert.equal(ray.intersectObject(geometry).length, 0, 'Obstructed at ' + [x, y, z, i, pitch])
+      }
+    }
+  }
+  for (let y = -9; y <= 0; y++) {
+    gates.lift = y
+    orbit(room, 0, y, -42)
+  }
+  orbit(room, 25, -8, -.33)
+  orbit(entrance, 0, 0, .58)
+  orbit(entrance, 0, 0, -.58)
+  gates.doors = true
+  doors[0].rotation.y = -1.58
+  doors[1].rotation.y = 1.58
+  orbit(entrance, 1.88, 0, .58)
+  orbit(entrance, -1.88, 0, 2.4)
 })

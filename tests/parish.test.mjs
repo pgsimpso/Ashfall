@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Parish } from '../src/game/parish.ts'
+import { gestureDuration, newCase, Parish } from '../src/game/parish.ts'
 import { still } from '../src/game/duel.ts'
 import { attacks, tick } from '../src/game/moves.ts'
 import { bearing, distance } from '../src/game/math.ts'
 import { waypoint } from '../src/game/wayfinder.ts'
-import { floorAt } from '../src/game/layout.ts'
+import { evidence, floorAt, lanterns } from '../src/game/layout.ts'
 
-function wait(game, seconds) {
-  for (let i = 0; i < Math.ceil(seconds / tick); i++) game.step(still)
+function wait(game, seconds, move = still) {
+  for (let i = 0; i < Math.ceil(seconds / tick); i++) game.step(move)
 }
 
 // Plays with the same controls as the browser. No teleporting, HP edits or
 // bypassed gates, even when the route doubles back through a cleared area.
 function fight(game) {
   const d = game.duel
+  const foes = { road: 'hound', east: 'watch', west: 'choir', fiend: 'fiend', bell: 'bell' }
+  assert.equal(d.kind, foes[game.enemy])
   const h = d.hero, f = d.fiend
   for (let i = 0; i < 90 / tick && !d.result; i++) {
     const range = distance(h, f)
@@ -32,6 +34,12 @@ function fight(game) {
   game.leaveBattle()
 }
 
+function steer(game, target = waypoint(game)) {
+  assert.ok(target, game.area)
+  const angle = bearing(game.hero, target) - game.duel.viewYaw
+  game.step({ forward: Math.cos(angle), right: Math.sin(angle), sprint: true })
+}
+
 function go(game, x, z, fightOnContact = true) {
   const target = { x, z }
   for (let i = 0; i < 15 / tick; i++) {
@@ -40,8 +48,7 @@ function go(game, x, z, fightOnContact = true) {
       fight(game)
     }
     if (distance(game.hero, target) < 0.075) return
-    const angle = bearing(game.hero, target) - game.duel.viewYaw
-    game.step({ forward: Math.cos(angle), right: Math.sin(angle), sprint: true })
+    steer(game, target)
     assert.ok(Number.isFinite(game.height))
   }
   assert.fail('Blocked in ' + game.area + ' at ' + game.hero.x + ', ' + game.hero.z + ' going to ' + x + ', ' + z)
@@ -73,6 +80,7 @@ test('the full investigation is traversable, including the optional loop, lift, 
   assert.equal(game.defeated.size, 0)
   go(game, 44, -8)
   go(game, 44, -21.5)
+  assert.ok(game.defeated.has('east'))
   go(game, 46, -21.5)
   use(game, 'clue')
   assert.equal(game.duel.axePower, 1.2)
@@ -93,6 +101,7 @@ test('the full investigation is traversable, including the optional loop, lift, 
   assert.equal(game.file.clues, 7)
   go(game, -19.8, -33)
   go(game, -19.8, -4.5)
+  assert.ok(game.defeated.has('west'))
   go(game, 0, -4.5)
   go(game, 0, -1.2)
   use(game, 'door')
@@ -119,6 +128,62 @@ test('the full investigation is traversable, including the optional loop, lift, 
   assert.equal(game.file.bell, true)
   go(game, 0, -31.6)
   use(game, 'altar')
+})
+
+test('kneeling turns to face the lamp or evidence and releases control on standing', () => {
+  const game = new Parish()
+  go(game, -1.5, 32.8)
+  game.command('light')
+  game.interact()
+  assert.equal(game.gesture, 0, 'a queued attack takes priority')
+  wait(game, .6)
+  for (const target of [lanterns[0], evidence[0]]) {
+    if (target === evidence[0]) go(game, -1.45, 24.6)
+    const { x, z } = game.hero
+    game.interact()
+    assert.equal(game.gesture, gestureDuration)
+    game.command('roll')
+    const stride = { ...still, right: 1 }
+    wait(game, .5, stride)
+    assert.equal(game.inspecting, target === evidence[0] ? 0 : null)
+    assert.ok(Math.cos(game.hero.yaw - bearing(game.hero, target)) > .999)
+    assert.equal(distance(game.hero, { x, z }), 0)
+    assert.equal(game.prompt(), null)
+    wait(game, gestureDuration - .5)
+    assert.equal(game.inspect, false)
+    game.step(stride)
+    assert.ok(distance(game.hero, { x, z }) > 0)
+  }
+})
+
+test('sprinting into the rising sluice or swinging shortcut waits for clearance', () => {
+  const game = new Parish({ ...newCase(), rest: 1, fiend: true })
+  go(game, 25, -42)
+  go(game, 15.5, -42)
+  use(game, 'gate', 0)
+  const left = { right: -1, forward: 0, sprint: true }
+  wait(game, .3, left)
+  assert.ok(game.sluiceProgress > 0 && game.sluiceProgress < .5)
+  assert.ok(game.hero.x > 15.25)
+  wait(game, .35, left)
+  assert.ok(game.hero.x < 14.7)
+
+  const shortcut = new Parish({ ...game.file, rest: 2 })
+  go(shortcut, 0, -1.1)
+  use(shortcut, 'door', 0)
+  assert.ok(new Parish(shortcut.file).gates.doors, 'reload keeps the shortcut unlocked')
+  const back = { right: 0, forward: -1, sprint: true }
+  wait(shortcut, .8, back)
+  assert.ok(shortcut.hero.z <= -.58)
+  wait(shortcut, .4, back)
+  assert.ok(shortcut.hero.z > 0)
+  wait(shortcut, .7, { right: 1, forward: 0, sprint: true })
+  assert.ok(shortcut.hero.x > 1.75 && shortcut.hero.x <= 1.88, 'open leaf blocks sidestepping through it')
+  go(shortcut, 1, 4)
+  go(shortcut, 3.6, 4)
+  go(shortcut, 3.6, 1)
+  for (let i = 0; i < 4 / tick && shortcut.hero.z > 0; i++) steer(shortcut)
+  assert.ok(shortcut.hero.z <= 0, 'compass routes around the open leaf')
 })
 
 test('fences and the parked engine block walking and rolling', () => {
@@ -150,10 +215,7 @@ test('steering by the compass alone leads from the engine through the shortcut t
       if (use === 'lift') wait(game, 4)
       continue
     }
-    const target = waypoint(game)
-    assert.ok(target, game.area)
-    const angle = bearing(game.hero, target) - game.duel.viewYaw
-    game.step({ forward: Math.cos(angle), right: Math.sin(angle), sprint: true })
+    steer(game)
   }
   assert.equal(game.enemy, 'bell', 'Stopped at ' + game.area + ' ' + game.hero.x + ', ' + game.hero.z)
   assert.ok(game.gates.doors)
@@ -161,4 +223,7 @@ test('steering by the compass alone leads from the engine through the shortcut t
     assert.ok(path.has(area), area)
   }
   assert.equal(waypoint(game), null)
+  assert.equal(game.clueCount, 0)
+  fight(game)
+  assert.ok(game.file.bell, 'can finish without optional evidence')
 })

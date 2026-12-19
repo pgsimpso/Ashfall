@@ -130,10 +130,8 @@ export function basilica(parent: Group, ground: Group, m: Materials, floor: WetF
   }
   batch(outer)
   batch(interior)
-  let open = parish.file.doors ? 1 : 0
-  return (dt: number) => {
-    open = Math.min(1, open + (parish.file.doors ? dt / 1.08 : 0))
-    doors[0].rotation.y = -ramp(0, 1, open) * 1.58
+  return () => {
+    doors[0].rotation.y = -ramp(0, 1, parish.doorProgress) * 1.58
     doors[1].rotation.y = -doors[0].rotation.y
     veil.visible = !parish.gates.veil
   }

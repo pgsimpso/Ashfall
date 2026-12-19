@@ -38,9 +38,9 @@ export const evidence = [
 ] as const
 
 export const enemies = {
-  road: { x: 20, z: 18.5, y: -3, yaw: -Math.PI / 2, kind: 'watch', name: 'Drowned Watchman' },
+  road: { x: 20, z: 18.5, y: -3, yaw: -Math.PI / 2, kind: 'hound', name: 'Glassback Hound' },
   east: { x: 44, z: -16.5, y: -9, yaw: Math.PI, kind: 'watch', name: 'Sluice Watchman' },
-  west: { x: -19.8, z: -18, y: 0, yaw: 0, kind: 'watch', name: 'Choir Watchman' },
+  west: { x: -19.8, z: -18, y: 0, yaw: 0, kind: 'choir', name: 'Choir Watchman' },
   fiend: { x: 25, z: -44.4, y: -9, yaw: Math.PI, kind: 'fiend', name: 'Ash Fiend' },
   bell: { x: 0, z: -23, y: 0, yaw: Math.PI, kind: 'bell', name: 'The Bell Keeper' },
 } as const
@@ -101,6 +101,8 @@ export function constrain(p: Point, before: Point, gates: GateState) {
   const allowed = () => {
     const y = floorAt(p, gates)
     if (y === undefined || Math.abs(height - y) > 0.09) return false
+    // The open leaves project out over the steps from hinges at ±2.42 m.
+    if (gates.doors && p.z >= 0 && p.z < 2.9 && Math.abs(Math.abs(p.x) - 2.42) < 0.54) return false
     return !lanterns.some(lamp => y === lamp.y && distance(p, lamp) < 0.71)
   }
   const z = p.z

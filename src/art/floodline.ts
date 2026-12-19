@@ -3,6 +3,7 @@ import { engine } from '../game/layout.ts'
 import { randomSource } from '../game/math.ts'
 import { block, paving, rail, sign, stairs } from './construction.ts'
 import { candles } from './fixtures.ts'
+import { pumpHouse } from './pumpHouse.ts'
 import { batch, box, cylinder, group, link, sweep } from './model.ts'
 import { glow, solid, type Materials } from './materials.ts'
 import type { WetFloor } from '../view/wetFloor.ts'
@@ -53,6 +54,7 @@ function pumper(root: Group, m: Materials) {
 
 export function floodline(root: Group, ground: Group, m: Materials, floor: WetFloor) {
   const g = group(root)
+  pumpHouse(g, m)
   paving(ground, floor.slate, 0.25, -3, 27.37, 22.5, 27.3)
   paving(ground, floor.stone, 20.7, -3, 18.7, 19.6, 12.2)
   paving(ground, floor.stone, 0, 0, 2, 10.8, 4.05)

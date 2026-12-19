@@ -36,20 +36,24 @@ function shadow(root: Group, w: number, h: number) {
   return disc
 }
 
-export function contactShadows(ground: Group, rig: Rig, scale: number) {
+export function contactShadows(ground: Group, rig: Rig, scale: number, quadruped = false) {
   const container = group(ground, 0, 0.016)
   const body = shadow(container, 1.86 * scale, 1.34 * scale)
-  const feet = rig.legs.map(() => shadow(container, 0.77 * scale, 0.97 * scale))
+  const legs = quadruped ? [...rig.legs, rig.left, rig.right] : rig.legs
+  const feet = legs.map(() => shadow(container, 0.77 * scale, 0.97 * scale))
   const toe = new Vector3()
   return () => {
     container.visible = rig.root.visible
-    body.position.set(rig.root.position.x, 0, rig.root.position.z)
+    if (!container.visible) return
+    const { x, y, z } = rig.root.position
+    container.position.y = y + .016
+    body.position.set(x, 0, z)
     body.rotation.y = rig.root.rotation.y
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < legs.length; i++) {
       const foot = feet[i]
-      const boot = rig.legs[i].end
+      const boot = legs[i].end
       boot.localToWorld(toe.set(0, -0.09 * scale, -0.085 * scale))
-      const weight = clamp(1 - toe.y * 2.3)
+      const weight = clamp(1 - (toe.y - y) * 2.3)
       foot.visible = weight > 0.05
       foot.position.set(toe.x, 0, toe.z)
       foot.rotation.y = rig.root.rotation.y

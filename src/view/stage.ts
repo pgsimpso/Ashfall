@@ -4,15 +4,13 @@ import {
 } from 'three'
 import { makeChapel } from '../art/chapel.ts'
 import { investigator } from '../art/investigator.ts'
-import { fiend } from '../art/fiend.ts'
 import { loadMaps, materials } from '../art/materials.ts'
 import { illuminate } from './light.ts'
 import { Sightline } from './sightline.ts'
 import { ChaseCamera } from './camera.ts'
 import { HeroMotion } from './heroMotion.ts'
-import { FiendMotion } from './fiendMotion.ts'
-import { Duel } from '../game/duel.ts'
-import { enemies } from '../game/layout.ts'
+import { createEnemies } from './enemies.ts'
+import type { Duel } from '../game/duel.ts'
 import type { Parish } from '../game/parish.ts'
 import { makeDistrict } from '../art/district.ts'
 import { Film } from './film.ts'
@@ -44,15 +42,12 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   const film = new Film(hdr)
   const chapel = parish ? undefined : makeChapel(scene, m, clock)
   const district = parish ? makeDistrict(scene, m, clock, floor, parish, moon) : undefined
-  const idle = new Duel()
   const hero = investigator(scene, m, clock)
-  const demon = fiend(scene, m, clock)
+  const updateEnemies = createEnemies(scene, floor.ground, m, clock, parish)
   const heroMotion = new HeroMotion()
-  const fiendMotion = new FiendMotion()
   const air = atmosphere(scene, floor.ground, clock, !!parish)
   const shadeHero = contactShadows(floor.ground, hero, 1)
-  const shadeFiend = contactShadows(floor.ground, demon, 1.48)
-  const fx = makeEffects(scene, chase, clock, chapel?.sources ?? [], air.ripples, hero, demon)
+  const fx = makeEffects(scene, chase, clock, chapel?.sources ?? [], air.ripples, hero)
 
   function resize() {
     const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight)
@@ -80,26 +75,19 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   function draw(duel: Duel, time: number, dt: number, endTime: number) {
     clock.value = time
     chase.update(camera, duel, dt, time, endTime)
-    if (parish) sightline.adjust(camera, duel.hero, parish.height, parish.gates, dt)
-    heroMotion.update(hero, duel, time, dt, endTime)
-    const id = district?.nearest()
-    const enemy = id ? enemies[id] : undefined
-    if (duel.kind === 'roam' && enemy) Object.assign(idle.fiend, enemy)
-    fiendMotion.update(demon, duel.kind === 'roam' ? idle : duel, time, dt, endTime)
-    demon.root.scale.setScalar(enemy?.kind === 'watch' ? .74 : enemy?.kind === 'bell' ? 1.29 : 1)
-    if (parish && enemy) demon.root.position.y = enemy.y - parish.height
+    if (parish) sightline.adjust(camera, duel.hero, parish.height, parish.gates, dt, duel.locked ? duel.kind : undefined)
+    heroMotion.update(hero, duel, time, dt, endTime, parish)
+    const { active, step } = updateEnemies(duel, time, dt, endTime)
     const storm = time % 19.4
     const lightning = chase.reducedMotion ? 0 :
       Math.max(0, 1 - Math.abs(storm - 9.05) * 12, 0.62 - Math.abs(storm - 9.28) * 6)
     moon.intensity = 1.45 + 2.4 * lightning
     chapel?.update(time, lightning, camera.position, duel.hero)
-    district?.update(dt, camera, lightning)
+    district?.update(camera, lightning)
     fx.footfall(hero, heroMotion.gait.step)
-    fx.footfall(demon, fiendMotion.gait.step)
-    const { hurt, flash } = fx.draw(duel, dt, endTime)
-    if (district && !enemy) demon.root.visible = false
+    if (active) fx.footfall(active.model, step)
+    const { hurt, flash } = fx.draw(duel, dt, endTime, active)
     shadeHero()
-    shadeFiend()
     if (parish) {
       const cover = parish.height < -3 || parish.area === 'nave' || parish.area === 'porch'
       air.update(dt, duel.hero.x, duel.hero.z, cover ? 0 : 1)
@@ -108,8 +96,8 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)
     film.finish(renderer, time, hurt, flash)
-    demon.chest.localToWorld(target.set(0, 0.48, -0.24)).project(camera)
-    return { hero: heroMotion.gait.step, fiend: fiendMotion.gait.step, target }
+    active?.target.getWorldPosition(target).project(camera)
+    return { hero: heroMotion.gait.step, fiend: step, target }
   }
   function unlock(duel: Duel) {
     duel.viewYaw = -camera.rotation.y

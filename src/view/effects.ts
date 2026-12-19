@@ -1,5 +1,6 @@
 import { Group, PointLight, Vector3, type Scene } from 'three'
-import type { Fiend } from '../art/fiend.ts'
+import type { Rig } from '../art/rig.ts'
+import type { Actor } from './enemies.ts'
 import type { Investigator } from '../art/investigator.ts'
 import type { XYZ } from '../art/model.ts'
 import type { Cue, Duel } from '../game/duel.ts'
@@ -18,7 +19,7 @@ const hand = new Vector3()
 const blade = new Vector3()
 
 export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: number },
-  sources: XYZ[], ripples: Ripples, hero: Investigator, demon: Fiend) {
+  sources: XYZ[], ripples: Ripples, hero: Investigator) {
   const sparks = new Particles(scene)
   const axeTrail = new WeaponTrail(scene)
   const maceTrail = new WeaponTrail(scene, true)
@@ -54,8 +55,13 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     const at = point.set(x, 0.135, z)
     switch (event.kind) {
       case 'impact': {
-        const swing = isSweep(event.attack)
-        if (swing) return
+        if (isSweep(event.attack) || event.attack === 'maul' || event.attack === 'jab') return
+        if (event.attack === 'pounce') {
+          sparks.burst(at, 52, 0x9ec5d8, 3.8, 11, .042, .48)
+          ripples.spawn(x, z, 1.06)
+          camera.kick(.044)
+          return
+        }
         sparks.burst(at, 118, orange, 7.2, 13, 0.061, 0.69)
         sparks.burst(at, 68, 0xfce7cd, 4.7, 13, 0.037, 0.39)
         ripples.spawn(x, z, 1.43)
@@ -65,7 +71,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
       }
       case 'strike':
         if (event.action === 'burst') return
-        at.y = duel.fiend.stun ? 1.135 : 1.51
+        at.y = duel.kind === 'hound' ? .91 : duel.fiend.stun ? 1.135 : 1.51
         sparks.burst(at, 89, orange, 6.8, 8, 0.052, 0.6)
         sparks.burst(at, 35, gold, 4.5, 14, 0.089, 0.32)
         flash(at, 0xff8c24, 16)
@@ -106,7 +112,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
         break
       }
       case 'stagger':
-        at.y = 1.75
+        at.y = duel.kind === 'hound' ? 1 : 1.75
         sparks.burst(at, 104, blue < 0.5 ? ice : 0xff5211, 4.34, 5.1, 0.038, 0.9)
         break
       case 'rage':
@@ -117,7 +123,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     }
   }
 
-  function footfall(rig: Investigator | Fiend, step: number) {
+  function footfall(rig: Rig, step: number) {
     if (!step) return
     const boot = rig.legs[step === 1 ? 1 : 0].end
     boot.getWorldPosition(point)
@@ -126,7 +132,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     sparks.burst(point, rig === hero ? 12 : 22, 0x59788c, 1.8, 10, 0.02, 0.275)
   }
 
-  function draw(duel: Duel, dt: number, endTime: number) {
+  function draw(duel: Duel, dt: number, endTime: number, actor?: Actor) {
     if (duel !== previous) {
       previous = duel
       damage = light.intensity = flare.material.opacity = 0
@@ -166,9 +172,14 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
       if (f.phase === 2 && !duel.result) sparks.cinder(point.set(f.x + (rnd() - 0.5) * 1.2, 1.89, f.z))
       if (h.action === 'heal') sparks.cinder(hero.lamp.lamp.getWorldPosition(point))
     }
-    const swinging = f.attack && Math.abs(f.time - attacks[f.attack].contact) < 0.197
-    demon.weapon.tip.getWorldPosition(blade)
-    maceTrail.update(now, !!swinging && !duel.result, demon.right.end.getWorldPosition(hand), blade)
+    const swinging = actor && !duel.result && f.attack && Math.abs(f.time - attacks[f.attack].contact) < 0.197
+    if (swinging) {
+      actor.model.weapon.tip.getWorldPosition(blade)
+      actor.model.right.end.getWorldPosition(hand)
+      // Keep the Keeper's ribbon on the ball, clear of the slack chain.
+      if (duel.kind === 'bell') hand.lerp(blade, .64)
+    }
+    maceTrail.update(now, !!swinging && duel.kind !== 'hound', hand, blade)
     ashTime += dt
     while (ashTime > 0.012) {
       ashTime -= 0.012
@@ -183,7 +194,6 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     }
 
     smolder.visible = duel.result === 'win' && endTime > 0.28 && endTime < 2.32
-    demon.root.visible = duel.result !== 'win' || endTime < 1.58
     if (smolder.visible) {
       smolder.position.set(f.x, -ramp(1.58, 2.3, endTime) * 3.12, f.z)
       const blaze = lerp(0, 22, ramp(0.32, 1.48, endTime)) * (1 - ramp(1.54, 2.32, endTime))

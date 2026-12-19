@@ -3,11 +3,10 @@ import {
   SRGBColorSpace, TextureLoader, Vector2, type Texture,
 } from 'three'
 
-const files = import.meta.glob<string>(['../assets/*.webp', '!../assets/equipment.webp'], {
-  eager: true, query: '?url', import: 'default',
-})
-
 export async function loadMaps() {
+  const files = import.meta.glob<string>(['../assets/*.webp', '!../assets/equipment.webp'], {
+    eager: true, query: '?url', import: 'default',
+  })
   const loader = new TextureLoader()
   const maps = new Map<string, Texture>()
   await Promise.all(Object.entries(files).map(async ([file, url]) => {

@@ -3,7 +3,7 @@ import {
   areaAt, battleBoundary, bowl, constrain, elevation, enemies, enemyIds, evidence, hoist,
   inside, lanterns, type Area, type EnemyId, type GateState,
 } from './layout.ts'
-import { angleDelta, bearing, distance, lerp, ramp } from './math.ts'
+import { angleDelta, bearing, clamp, distance, lerp, ramp } from './math.ts'
 import { maxFlasks, maxFocus, tick, type Command } from './moves.ts'
 
 export interface CaseFile {
@@ -24,6 +24,8 @@ export function newCase(): CaseFile {
 type Use = 'rest' | 'clue' | 'lift' | 'door' | 'gate' | 'veil' | 'altar'
 interface Prompt { use: Use; text: string; index?: number }
 export type Signal = 'rest' | 'clue' | 'lift' | 'gate' | 'door' | 'veil' | 'victory' | 'denied' | 'arrival'
+export const gestureDuration = 1.24
+const doorDuration = 1.08, sluiceDuration = 0.69
 
 export class Parish {
   readonly file: CaseFile
@@ -33,7 +35,7 @@ export class Parish {
   enemy: EnemyId | null = null
   autoLock = true
   gesture = 0
-  inspect = false
+  inspecting: number | null = null
   notice = ''
   noticeTime = 0
   signals: Signal[] = []
@@ -41,6 +43,9 @@ export class Parish {
   private ride = 0
   private destination = 0
   private liftYaw = 0
+  private gestureYaw = 0
+  private doorTime = 0
+  private sluiceTime = 0
   private arriving = false
   private ending = false
 
@@ -56,6 +61,9 @@ export class Parish {
   get height() { return elevation(this.area, this.hero.z, this.gates) }
   get flasks() { return maxFlasks + (this.file.clues & 1) }
   get riding() { return this.ride > 0 }
+  get inspect() { return this.inspecting !== null }
+  get doorProgress() { return this.file.doors ? 1 - this.doorTime / doorDuration : 0 }
+  get sluiceProgress() { return this.file.sluice ? 1 - this.sluiceTime / sluiceDuration : 0 }
   get rested() { return lanterns[this.file.rest].name }
 
   get clueCount() { return evidence.filter((_, i) => this.file.clues & (1 << i)).length }
@@ -88,6 +96,10 @@ export class Parish {
   respawn() {
     const [x, z, yaw] = lanterns[this.file.rest].spawn
     this.ride = this.gesture = this.noticeTime = 0
+    this.inspecting = null
+    this.doorTime = this.sluiceTime = 0
+    this.gates.doors = this.file.doors
+    this.gates.sluice = this.file.sluice
     this.gates.lift = this.file.rest === 2 ? 0 : -9
     this.gates.veil = this.file.bell
     this.explore()
@@ -188,9 +200,8 @@ export class Parish {
 
   interact() {
     const prompt = this.prompt()
-    if (!prompt || this.hero.action) return
+    if (!prompt || this.hero.action || this.duel.queued) return
     const i = prompt.index ?? 0
-    this.inspect = prompt.use === 'clue'
     switch (prompt.use) {
       case 'door':
         if (this.hero.z > 0) {
@@ -198,25 +209,29 @@ export class Parish {
           this.signals.push('denied')
           return
         }
-        this.gates.doors = this.file.doors = true
+        this.file.doors = true
+        this.doorTime = doorDuration
         this.say('Shortcut opened')
         break
       case 'rest':
         this.file.rest = i
         this.replenish()
-        this.gesture = 1.24
-        this.say('Saved · Watchmen return')
+        this.gestureYaw = bearing(this.hero, lanterns[i])
+        this.gesture = gestureDuration
+        this.say('Saved · Enemies return')
         break
       case 'clue':
+        this.inspecting = i
         this.file.clues |= 1 << i
         this.empower()
         if (i === 0) this.hero.flasks++
-        this.hero.yaw = bearing(this.hero, evidence[i])
-        this.gesture = 1.24
+        this.gestureYaw = bearing(this.hero, evidence[i])
+        this.gesture = gestureDuration
         this.say(evidence[i].reward, 3.8)
         break
       case 'gate':
-        this.gates.sluice = this.file.sluice = true
+        this.file.sluice = true
+        this.sluiceTime = sluiceDuration
         this.say('Bridge open')
         break
       case 'lift':
@@ -229,7 +244,8 @@ export class Parish {
         break
       case 'altar':
         this.say(this.file.clues === 7 ? 'Case closed' : 'Evidence ' + this.clueCount + '/3')
-        this.gesture = 1.24
+        this.gestureYaw = bearing(this.hero, { x: 0, z: -34.21 })
+        this.gesture = gestureDuration
         this.signals.push('rest')
         return
     }
@@ -258,7 +274,21 @@ export class Parish {
       }
       if (!this.ride) this.signals.push('arrival')
     }
-    this.gesture = Math.max(0, this.gesture - tick)
+    // Save the unlock immediately, but wait for the moving panels to clear
+    // the investigator. The grate is 2.3 m up halfway through its travel.
+    if (this.doorTime > 0) {
+      this.doorTime = Math.max(0, this.doorTime - tick)
+      this.gates.doors = this.doorProgress >= 0.84
+    }
+    if (this.sluiceTime > 0) {
+      this.sluiceTime = Math.max(0, this.sluiceTime - tick)
+      this.gates.sluice = this.sluiceProgress >= 0.5
+    }
+    if (this.gesture > 0) {
+      this.hero.yaw += clamp(angleDelta(this.hero.yaw, this.gestureYaw), -14 * tick, 14 * tick)
+      this.gesture = Math.max(0, this.gesture - tick)
+      if (!this.gesture) this.inspecting = null
+    }
     if (!this.enemy && this.gesture === 0 && !this.riding) {
       const id = this.nearby(false)
       if (id) this.engage(id)
@@ -266,7 +296,7 @@ export class Parish {
     const d = this.duel
     d.step(this.riding || this.gesture > 0 ? still : move)
     if (d.result) this.recordEnd()
-    else if (d.kind === 'watch' && distance(d.hero, d.fiend) > 9.4) this.explore()
+    else if (d.regular && distance(d.hero, d.fiend) > 9.4) this.explore()
   }
 
   private recordEnd() {

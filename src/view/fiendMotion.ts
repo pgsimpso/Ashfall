@@ -81,14 +81,11 @@ export class FiendMotion {
       lead = ramp(-0.54, 0, at) * (1 - ramp(0.31, end, at)) * 0.231
       switch (f.attack) {
         case 'leap':
-        case 'lash':
-        case 'jab':
         case 'slam':
           if (f.attack === 'leap') jump = Math.sin(Math.PI * clamp((at + 0.735) / 0.735)) * 0.86
           pose = sequence(at, [-spec.contact, idle], [-0.42, windup], [-0.201, windup],
             [0, slam], [0.416, slam], [end, idle])
           break
-        case 'reap':
         case 'sweep':
           pose = sequence(at, [-spec.contact, idle], [-0.269, sweep], [-0.194, sweep],
             [0, swing], [0.185, across], [f.followUp ? end : 0.35, across], [end, idle])
@@ -98,7 +95,6 @@ export class FiendMotion {
             [0, swing], [0.212, sweep], [end, idle])
           break
         case 'rage':
-        case 'knell':
         case 'nova':
           lead = 0
           pose = sequence(at, [-spec.contact, idle], [-spec.contact + 0.343, broken], [-0.664, roar],

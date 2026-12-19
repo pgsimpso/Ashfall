@@ -1,9 +1,9 @@
 import {
-  Color, CylinderGeometry, DoubleSide, FogExp2, MeshBasicMaterial, MirroredRepeatWrapping,
+  Color, CylinderGeometry, DoubleSide, FogExp2, Mesh, MeshBasicMaterial, MirroredRepeatWrapping,
   PointLight, type DirectionalLight, type PerspectiveCamera, type Scene,
 } from 'three'
-import { enemies, enemyIds, evidence, lanterns, type EnemyId } from '../game/layout.ts'
-import { distance, lerp, ramp } from '../game/math.ts'
+import { evidence, lanterns } from '../game/layout.ts'
+import { lerp, ramp } from '../game/math.ts'
 import type { Parish } from '../game/parish.ts'
 import { flame, halo } from '../view/flame.ts'
 import type { WetFloor } from '../view/wetFloor.ts'
@@ -12,8 +12,10 @@ import { cistern } from './cistern.ts'
 import { paving, sign } from './construction.ts'
 import { brazier } from './fixtures.ts'
 import { floodline } from './floodline.ts'
+import { floodwater } from './floodwater.ts'
+import { waterworks } from './waterworks.ts'
 import type { Materials } from './materials.ts'
-import { batch, box, cylinder, group, mesh, type XYZ } from './model.ts'
+import { batch, box, cylinder, group } from './model.ts'
 
 export function makeDistrict(scene: Scene, m: Materials, clock: { value: number }, floor: WetFloor, parish: Parish, moon: DirectionalLight) {
   const town = group(scene)
@@ -22,9 +24,9 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
   panorama.wrapS = MirroredRepeatWrapping
   panorama.repeat.x = 4
   const skySurface = new MeshBasicMaterial({ map: panorama, fog: false, side: DoubleSide })
-  const sky = mesh(scene, new CylinderGeometry(101, 101, 138, 76, 1, true), skySurface)
+  const sky = new Mesh(new CylinderGeometry(101, 101, 138, 76, 1, true), skySurface)
   sky.rotation.y = .67
-  sky.castShadow = false
+  scene.add(sky)
   scene.background = new Color(0x606468)
   const fog = scene.fog = new FogExp2(0xc4a88a, 0.022)
   const high = new Color(0xb6a791), low = new Color(0x4b7074)
@@ -38,8 +40,8 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
   floodline(town, ground, m, floor)
   const chapel = basilica(town, ground, m, floor, clock, parish)
   const pumps = cistern(town, ground, m, floor, clock, parish)
-  paving(ground, floor.slate, 0, -3.18, 62, 146, 95)
-  paving(ground, floor.slate, -50, -3.18, -23, 78, 85)
+  const water = waterworks(ground, m, clock)
+  floodwater(ground, m, clock, sky)
   paving(ground, floor.slate, 26, -14.13, -24, 128, 119)
 
   const clues = evidence.map(({ x, y, z }, i) => {
@@ -68,21 +70,10 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
     halo(lamp, [0, 1.61, 0], 0x36cbff, 3.1, .98)
   }
 
-  function nearest(): EnemyId | null {
-    if (parish.enemy) return parish.enemy
-    let best = 29, who: EnemyId | null = null
-    for (const id of enemyIds) {
-      if (!parish.alive(id) || Math.abs(parish.height - enemies[id].y) > 2.2) continue
-      const gap = distance(parish.hero, enemies[id])
-      if (gap < best) { best = gap; who = id }
-    }
-    return who
-  }
-
-  const sources: XYZ[] = []
-  return { sources, nearest, update(dt: number, camera: PerspectiveCamera, flash: number) {
+  return { update(camera: PerspectiveCamera, flash: number) {
     const { x, z } = parish.hero, y = parish.height
     const under = ramp(-4.4, -8.94, y)
+    water.visible = y < -3
     town.position.y = ground.position.y = -y
     sky.position.set(camera.position.x, 30.6 - y, camera.position.z)
     skySurface.color.setScalar(1.23 + flash)
@@ -92,10 +83,10 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
     fog.density = lerp(.0108, .031, under)
     fog.color.copy(high).lerp(low, under)
     clues.forEach(({ tent, mote }, i) => {
-      tent.visible = !(parish.file.clues & (1 << i))
+      tent.visible = !(parish.file.clues & (1 << i)) || (parish.inspecting === i && parish.gesture > .48)
       mote.material.opacity = .83 + .32 * Math.sin(clock.value * 3.2)
     })
-    chapel(dt)
-    pumps(dt)
+    chapel()
+    pumps()
   } }
 }
