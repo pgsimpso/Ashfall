@@ -179,11 +179,9 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
     // returning foot eases forward, lifting the long toes off the floor.
     for (let i = 0; i < 2; i++) {
       const side = i * 2 - 1
-      const phase = (gait.phase / Math.PI + 1 - i) % 2
-      const stride = (phase < 1 ? .5 - phase : smooth(phase - 1) - .5) * Math.PI * gait.travel
-      const lift = Math.max(0, -Math.sin(phase * Math.PI)) * gait.amount
+      const { stride, up: lift } = gait.footprint(i)
       const step = Math.sin(Math.PI * advance)
-      const z = side * (.21 * (1 - gait.amount) + .39 * advance) - stride * gait.amount
+      const z = side * (.21 * (1 - gait.amount) + .39 * advance) - stride
       const y = .16 + .23 * lift + .32 * jump + (i ? .04 : .19) * step - pose.height
       model.legs[i].pose([side * .39, y, z], [side * .47, 0, -1],
         [-.31 * lift - .34 * jump, -side * (.26 - .14 * gait.amount), 0])

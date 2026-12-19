@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group, MeshStandardMaterial, PerspectiveCamera, Raycaster, Vector3 } from 'three'
-import { doorPair } from '../src/art/construction.ts'
+import { doorPair, rail } from '../src/art/construction.ts'
+import { pumpHouse } from '../src/art/pumpHouse.ts'
 import { shell } from '../src/art/vault.ts'
 import { Duel } from '../src/game/duel.ts'
 import { enemies } from '../src/game/layout.ts'
@@ -104,7 +105,7 @@ test('locking onto a pursuer orbits around the investigator even across the yaw 
 test('lock keeps the jaws, masks and bell crown in view at melee range against walls', () => {
   const gates = { doors: true, sluice: true, lift: 0, veil: true }
   for (const [id, x, z, dx, dz, top] of [
-    ['road', 20, 14, 0, 1.42, 1.3], ['east', 44, -27, 0, .91, 2.1], ['west', -20, -40, 0, .91, 2.1],
+    ['road', 20, 14, 0, 1.87, 1.3], ['east', 44, -27, 0, .91, 2.1], ['west', -20, -40, 0, .91, 2.1],
     ['fiend', 16.45, -38.46, 1.17, 0, 3.45], ['bell', 8.82, -21.52, -1.39, 0, 4.5],
   ]) {
     const foe = enemies[id]
@@ -162,6 +163,12 @@ test('free orbit clears the lift shaft, stair arch and both positions of the sho
     orbit(room, 0, y, -42)
   }
   orbit(room, 25, -8, -.33)
+  const street = new Group()
+  pumpHouse(street, { ...m, candle: stone, black: stone })
+  rail(street, m, [-10.6, -3, 40.53], [10.6, -3, 40.53], true)
+  orbit(street, 25, -5.71875, 5.75)
+  orbit(street, 27.36, -6.84375, 2.75)
+  orbit(street, 0, -3, 37.6)
   orbit(entrance, 0, 0, .58)
   orbit(entrance, 0, 0, -.58)
   gates.doors = true

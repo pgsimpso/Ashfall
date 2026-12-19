@@ -66,16 +66,13 @@ const examine: Pose = {
 }
 
 function footwork(model: Investigator, gait: Gait, height: number, fold: number, lead: number, kneel: number) {
-  const { amount, forward, right, travel } = gait
+  const { amount, forward, right } = gait
   // Contact begins on the footfall cue. Move the boot back at ground speed
   // until toe-off, then carry it past the planted leg to the next footprint.
   const half = 0.95 - 0.48 * Math.abs(right)
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? -1 : 1
-    const phase = (gait.phase + (i === 0 ? Math.PI : 0)) % tau
-    const swing = ramp(2 * half, tau, phase)
-    const up = Math.sin(Math.PI * swing) * amount
-    const stride = (half - Math.min(phase, 2 * half) + swing * 2 * half) * travel * amount
+    const { stride, up } = gait.footprint(i, half)
     const x = side * 0.185 + stride * right / model.root.scale.x
     const z = side * (0.153 * (1 - amount * Math.abs(forward)) + lead) - stride * forward / model.root.scale.z
     const target = mix3([x, 0.106 - height + up * 0.19, z], [side * 0.21, -0.38, 0.048 + side * 0.125], fold)

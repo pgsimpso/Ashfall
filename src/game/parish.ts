@@ -134,10 +134,8 @@ export class Parish {
   private engage(id: EnemyId) {
     const prev = this.duel, foe = enemies[id]
     const fight = new Duel(1, foe.kind, battleBoundary(id))
-    Object.assign(fight.hero, prev.hero)
+    fight.enterFrom(prev)
     Object.assign(fight.fiend, { x: foe.x, z: foe.z, yaw: foe.yaw })
-    fight.viewYaw = prev.viewYaw
-    fight.viewPitch = prev.viewPitch
     fight.locked = this.autoLock
     this.duel = fight
     this.enemy = id

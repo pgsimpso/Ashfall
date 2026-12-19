@@ -87,13 +87,21 @@ export class Gait {
     p.grip[2] += 0.16 * w + stride * 0.15
   }
 
+  // A planted foot counteracts the root's travel at a constant rate.
+  // Only ease the returning foot. Shorten stance for shorter legs.
+  footprint(i: number, half = Math.PI / 2) {
+    const phase = (this.phase + (1 - i) * Math.PI) % (2 * Math.PI)
+    const swing = clamp((phase - 2 * half) / (2 * Math.PI - 2 * half))
+    const stride = (half - Math.min(phase, 2 * half) + smooth(swing) * 2 * half) * this.travel * this.amount
+    return { stride, up: Math.sin(Math.PI * swing) * this.amount }
+  }
+
   legs(rig: Rig, h: number, giant: boolean, tuck = 0, lead = 0, lift = 0) {
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1
-      const stride = side * Math.cos(this.phase) * this.amount
-      const up = Math.max(0, -side * Math.sin(this.phase)) * this.amount
-      const z = side * (giant ? 0.184 : 0.153) * (1 - this.amount) - stride * this.forward * (giant ? 0.395 : 0.313)
-      const x = side * (giant ? 0.339 : 0.185) + stride * this.right * 0.221
+      const { stride, up } = this.footprint(i, giant ? 1.12 : 1.18)
+      const z = side * (giant ? 0.184 : 0.153) * (1 - this.amount) - stride * this.forward
+      const x = side * (giant ? 0.339 : 0.185) + stride * this.right
       const height = (giant ? 0.151 : 0.106) - h + up * (giant ? 0.201 : 0.155)
       const foot = mix3([x, height + lift, z + lead * side], [side * 0.21, -0.38, 0.048 + side * 0.125], tuck)
       rig.legs[i].pose(foot, [side * (giant ? 0.37 : 0.23), 0, -1],

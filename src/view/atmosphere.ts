@@ -133,7 +133,8 @@ function mist(scene: Scene, clock: { value: number }) {
         vec2 wind = vec2(-clock * 0.157, clock * 0.035);
         float density = fbm(p * 0.87 + wind + fbm(p + wind * 1.7));
         float a = smoothstep(.28,.78,density) * smoothstep(1.6, 8., depth);
-        a *= (1. - smoothstep(.08, .5, abs(vUv.x-.5))) * (1. - smoothstep(.16, 1., vUv.y));
+        a *= smoothstep(0., .12, vUv.y) * (1. - smoothstep(.16, 1., vUv.y));
+        a *= 1. - smoothstep(.08, .5, abs(vUv.x-.5));
         float cold = 1. - smoothstep(0.8,9.,abs(world.x));
         vec3 color = mix(vec3(.23,.145,.085),vec3(.203,.337,.46),cold);
         gl_FragColor = vec4(color, a * .28);

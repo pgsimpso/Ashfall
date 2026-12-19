@@ -65,7 +65,7 @@ const guard = { hp: 118, speed: 2.65, clearance: 0.91, regular: true }
 const profiles = {
   watch: guard,
   choir: guard,
-  hound: { hp: 108, speed: 3.35, clearance: 1.42, regular: true },
+  hound: { hp: 108, speed: 3.35, clearance: 1.87, regular: true },
   fiend: { hp: 680, speed: 1.78, clearance: 1.17, regular: false },
   bell:  { hp: 860, speed: 1.78, clearance: 1.39, regular: false },
 }
@@ -126,6 +126,15 @@ export class Duel {
 
   get regular() { return this.profile.regular }
   get queued() { return this.buffered !== null }
+
+  enterFrom(roam: Duel) {
+    Object.assign(this.hero, roam.hero)
+    this.viewYaw = roam.viewYaw
+    this.viewPitch = roam.viewPitch
+    // A dodge can be queued on the very tick that brings a patrol into range.
+    const pending = roam.buffered
+    if (pending) this.buffered = { ...pending, until: this.elapsed + pending.until - roam.elapsed }
+  }
 
   look(yaw: number, pitch: number) {
     if (this.locked || this.result) return

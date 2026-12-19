@@ -11,6 +11,20 @@ function wait(game, seconds, move = still) {
   for (let i = 0; i < Math.ceil(seconds / tick); i++) game.step(move)
 }
 
+test('a dodge or flask queued as the hound notices you carries into the fight', () => {
+  for (const action of ['roll', 'heal']) {
+    const game = new Parish()
+    Object.assign(game.hero, { x: 13.76, z: 18.5, health: 50 })
+    game.duel.viewYaw = Math.PI / 2
+    game.step({ forward: 1, sprint: true, right: 0 })
+    assert.equal(game.enemy, null)
+    game.command(action)
+    game.step(still)
+    assert.equal(game.enemy, 'road')
+    assert.equal(game.hero.action, action)
+  }
+})
+
 // Plays with the same controls as the browser. No teleporting, HP edits or
 // bypassed gates, even when the route doubles back through a cleared area.
 function fight(game) {
