@@ -81,6 +81,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)
     film.finish(renderer, time, hurt, flash)
+    return { hero: heroMotion.gait.step, fiend: fiendMotion.gait.step }
   }
   return { draw, resize }
 }

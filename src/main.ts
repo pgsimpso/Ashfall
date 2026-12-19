@@ -5,16 +5,23 @@ import { Duel } from './game/duel.ts'
 import { tick } from './game/moves.ts'
 import { hud } from './ui/hud.ts'
 import { toggle } from './ui/preferences.ts'
+import { sound } from './audio/sound.ts'
 
 async function main() {
   const canvas = document.querySelector('canvas')!
+  const audio = sound()
   const stage = await createStage(canvas)
   let duel = new Duel()
   let active = false, paused = false, finished = false
   let time = 0, endTime = 0, remaining = 0, previous = 0
   let redraw = true
-  const input = controls(canvas, request)
-  const ui = hud(request, input.analog)
+  const input = controls(canvas, dispatch)
+  const ui = hud(dispatch, input.analog)
+
+  function dispatch(action: Request) {
+    request(action)
+    if (!paused) audio.sync(!active)
+  }
 
   function reset(level: number, begin: boolean) {
     duel = new Duel(level)
@@ -32,6 +39,7 @@ async function main() {
     ui.releaseStick()
     ui.pause(active, guide)
     paused = true
+    audio.sync(true)
   }
 
   function request(action: Request) {
@@ -99,7 +107,8 @@ async function main() {
           remaining -= tick
         }
       }
-      stage.draw(duel, time, dt, endTime)
+      const steps = stage.draw(duel, time, dt, endTime)
+      if (active) audio.update(duel, steps.hero, steps.fiend)
       ui.update(duel, time, active, pad)
       duel.events.length = 0
       if (endTime >= (duel.result === 'win' ? 2.41 : 1.68)) {
