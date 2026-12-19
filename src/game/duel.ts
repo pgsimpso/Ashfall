@@ -226,7 +226,7 @@ export class Duel {
     const damage = Math.round(a.damage * (exposed && !burst ? 1.2 : 1))
     f.health = Math.max(0, f.health - damage)
     f.flinch = 0.24
-    if (!burst) h.focus = Math.min(maxFocus, h.focus + (action === 'heavy' ? 0.25 : 0.15))
+    if (!burst) this.recharge(action === 'heavy' ? 25 : 15)
     this.stats.hits++
     this.hitStop = action === 'heavy' || burst ? 0.088 : 0.053
     this.events.push({ kind: 'strike', action, damage, at: offset(f, bearing(f, h), 0.35) })
@@ -337,11 +337,17 @@ export class Duel {
     }
   }
 
+  /** Add whole percentage points so a full charge is always spendable. */
+  private recharge(points: number) {
+    const h = this.hero
+    h.focus = Math.min(maxFocus, (Math.round(h.focus * 100) + points) / 100)
+  }
+
   private hurt(amount: number, from: Point) {
     const h = this.hero
     if (h.immune > 0) return
     if (h.action === 'roll' && h.time >= rollStart && h.time <= rollEnd) {
-      h.focus = Math.min(maxFocus, h.focus + 0.4)
+      this.recharge(40)
       h.stamina = Math.min(100, h.stamina + 10)
       this.stats.dodges++
       this.events.push({ kind: 'evade', at: position(h) })

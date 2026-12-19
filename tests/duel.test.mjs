@@ -109,6 +109,24 @@ test('lantern interrupts a wind-up, and cannot be fired without a charge', () =>
   assert.equal(d.stats.bursts, 1)
 })
 
+test('five light hits and a heavy restore exactly one usable lantern charge', () => {
+  const d = nearby()
+  d.hero.focus = 1
+  d.fiend.cooldown = 20
+  for (const command of ['light', 'light', 'light', 'light', 'light', 'heavy']) {
+    d.command(command)
+    advance(d, 1.5)
+  }
+  assert.equal(d.stats.hits, 6)
+  assert.equal(d.hero.focus, 2)
+  for (let i = 0; i < 2; i++) {
+    d.command('burst')
+    advance(d, 1)
+  }
+  assert.equal(d.stats.bursts, 2)
+  assert.equal(d.hero.focus, 0)
+})
+
 test('crossing half health triggers an expanding wave that hits at range only once', () => {
   const d = new Duel()
   d.fiend.health = d.fiend.maxHealth * 0.5 + 10
