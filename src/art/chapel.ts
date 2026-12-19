@@ -1,7 +1,7 @@
 import {
   Color, DoubleSide, MeshBasicMaterial, PlaneGeometry, PointLight, type Group, type Scene,
 } from 'three'
-import { randomSource } from '../game/math.ts'
+import { clamp, randomSource, type Point } from '../game/math.ts'
 import { flame, halo } from '../view/flame.ts'
 import { altar, brazier, candles, debris, pew, sconce } from './fixtures.ts'
 import { arch, archWall, lancet, pier, tile, wall } from './masonry.ts'
@@ -11,7 +11,10 @@ import type { Materials } from './materials.ts'
 const bays = [-10, -5, 0, 5, 10]
 export const colX = 6.08
 
-function nave(parent: Group, m: Materials) {
+type Fixture = Point & { radius: number; root: Group; solid: Group }
+type Place = (x: number, z: number, radius: number) => Fixture
+
+function nave(parent: Group, m: Materials, place: Place) {
   const glass = new MeshBasicMaterial({ color: 0x9aafc4, map: m.map('angel'), side: DoubleSide })
   const rand = randomSource(239)
   for (const sign of [-1, 1]) {
@@ -24,17 +27,19 @@ function nave(parent: Group, m: Materials) {
     for (const i of [-7.5, -2.5, 2.5, 7.5]) {
       const arcade = group(parent, sign * colX, 0, i)
       arcade.rotation.y = -sign * Math.PI / 2
-      archWall(arcade, m.stone, 5, 13, 2.09, 4.52, 3.44)
+      // Only the spandrel sits above the piers. A solid strip running to the
+      // floor would remain visible when the camera passes through a pier.
+      archWall(group(arcade, 0, 4.52, 0), m.stone, 5, 8.48, 2.09, 0, 3.44)
       for (const [inset, trim, depth] of [[0, 0.18, 0.96], [0.185, 0.083, 1.1], [0.28, 0.24, 0.8]]) {
         arch(arcade, m.cut, 2.04 + inset, 4.52, 3.44 + inset, trim, depth, 0)
       }
-      const bench = group(parent, sign * 7.17, 0, i)
+      const pews = place(sign * 7.17, i + 0.75, 2.12)
+      const bench = group(pews.solid, sign * 7.17, 0, i)
       bench.rotation.y = Math.PI
       pew(bench, m, 3.3)
       pew(group(bench, 0, 0, -1.51), m, 3.3)
       candles(group(bench, sign * 1.8, 0, 0.7), m, 5, rand)
     }
-    for (const z of bays) pier(parent, m, sign * colX, z, 4.52)
     for (const h of [0.09, 0.31, 1.12, 7.06, 7.2]) {
       const molding = box(aisle, m.cut, [0, h, 0.1], [24, 0.16, 0.27])
       tile(molding.geometry, 9, 0.25)
@@ -106,9 +111,18 @@ function threshold(root: Group, m: Materials) {
 }
 
 export function makeChapel(scene: Scene, m: Materials, clock: { value: number }) {
+  // Keep the furnishings at the arena boundary in small rigid groups. Hide a
+  // complete group when it would come between the camera and the investigator.
+  const fixtures: Fixture[] = []
+  const place: Place = (x, z, radius) => {
+    const root = group(scene)
+    const fixture = { x, z, radius, root, solid: group(root) }
+    fixtures.push(fixture)
+    return fixture
+  }
   const building = group(scene)
   threshold(building, m)
-  nave(building, m)
+  nave(building, m, place)
   const rear = group(building, 0, 0, 11.5)
   rear.rotation.y = Math.PI
   wall(rear, m.stone, 19, 13)
@@ -116,18 +130,18 @@ export function makeChapel(scene: Scene, m: Materials, clock: { value: number })
   for (const i of [-1, 0, 1]) {
     lancet(group(rear, i * 3, 1.95 + (i === 0 ? 1.2 : 0), 0), m, stained, 1.23, 3.8, 2.26)
   }
-  const altarGroup = group(building, 0, 0, 9.5)
+  const altarGroup = group(place(0, 10.6, 2.91).solid, 0, 0, 9.5)
   altarGroup.rotation.y = Math.PI
   altar(altarGroup, m, randomSource(173))
 
   const lights: { point: PointLight; base: number; seed: number }[] = []
   const sources: XYZ[] = []
-  function firelight(at: XYZ, size: number, power = 0) {
+  function firelight(parent: Group, at: XYZ, size: number, power = 0) {
     const seed = sources.length * 87.17
     sources.push(at)
-    flame(scene, at, size * 0.83, size * 1.15, clock, seed)
+    flame(parent, at, size * 0.83, size * 1.15, clock, seed)
     const [x, y, z] = at
-    halo(scene, [x, y + size * 0.34, z], 0xff792b, size * 3.33, 0.28)
+    halo(parent, [x, y + size * 0.34, z], 0xff792b, size * 3.33, 0.28)
     if (power > 0) {
       const point = new PointLight(0xff923f, power, 6.5, 1.7)
       point.position.set(x, y + 0.32, z)
@@ -137,20 +151,25 @@ export function makeChapel(scene: Scene, m: Materials, clock: { value: number })
   }
 
   for (const sign of [-1, 1]) {
-    for (const z of [-5, 0, 5]) {
-      const arm = group(building, sign * (colX - 0.52), 2.42, z)
+    for (const z of bays) {
+      const column = place(sign * colX, z, 1.57)
+      pier(column.solid, m, sign * colX, z, 4.52)
+      if (Math.abs(z) === 10) continue
+      const arm = group(column.solid, sign * (colX - 0.52), 2.42, z)
       arm.rotation.y = -sign * Math.PI / 2
       sconce(arm, m)
-      firelight([sign * (colX - 1.16), 2.71, z], 0.82, 22)
+      firelight(column.root, [sign * (colX - 1.16), 2.71, z], 0.82, 22)
     }
     for (const z of [-9.8, 8.57]) {
       const x = sign * (z < 0 ? 3.48 : 4.14)
-      brazier(group(building, x, 0, z), m)
-      firelight([x, 1.41, z], 1.1, 25)
-      for (const k of [-1, 1]) flame(scene, [x + k * 0.22, 1.4, z + 0.055], 0.54, 0.76, clock, z + sign + k)
+      const stand = place(x, z, 1.11)
+      brazier(group(stand.solid, x, 0, z), m)
+      firelight(stand.root, [x, 1.41, z], 1.1, 25)
+      for (const k of [-1, 1]) flame(stand.root, [x + k * 0.22, 1.4, z + 0.055], 0.54, 0.76, clock, z + sign + k)
     }
   }
   batch(building)
+  for (const fixture of fixtures) batch(fixture.solid)
   const skyMat = new MeshBasicMaterial({ map: m.map('sky'), color: 0xbad3ed, fog: false, side: DoubleSide })
   const sky = mesh(scene, new PlaneGeometry(47, 26.46), skyMat, [0, 3.55, -34.5])
   sky.castShadow = sky.receiveShadow = false
@@ -165,7 +184,15 @@ export function makeChapel(scene: Scene, m: Materials, clock: { value: number })
 
   return {
     sources,
-    update(time: number, lightning: number) {
+    update(time: number, lightning: number, camera: Point, hero: Point) {
+      const dx = hero.x - camera.x, dz = hero.z - camera.z
+      const lengthSq = dx * dx + dz * dz
+      for (const item of fixtures) {
+        const x = item.x - camera.x, z = item.z - camera.z
+        const t = clamp((x * dx + z * dz) / lengthSq, 0, 0.93)
+        const margin = item.root.visible ? 0 : 0.17
+        item.root.visible = Math.hypot(x - t * dx, z - t * dz) > item.radius + margin
+      }
       for (const { point, base, seed } of lights) {
         point.intensity = base * (1 + 0.09 * Math.sin(time * 12 + seed) + 0.06 * Math.sin(time * 21 - seed))
       }

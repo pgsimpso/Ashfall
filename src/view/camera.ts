@@ -52,9 +52,8 @@ export class ChaseCamera {
     camera.fov = lerp(46, 53 + 5.5 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21
     camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
     camera.rotation.set(-pitch + trauma * 0.51 * Math.cos(t * 119), -yaw + trauma * 0.27 * Math.sin(t * 92), 0, 'YXZ')
-    // Slice away the backs of pillars when the camera is behind the arcade.
-    const outer = Math.max(ramp(4.38, 5.61, Math.abs(over.x)), ramp(8.12, 9.4, Math.abs(over.z)))
-    camera.near = lerp(0.065, Math.hypot(back, side) - 0.84, outer)
+    // Clear the exterior wall if the shoulder camera travels outside the nave.
+    camera.near = Math.max(0.065, (Math.abs(over.x) - 8.3) * 1.4, (Math.abs(over.z) - 10.54) * 1.4)
     camera.updateProjectionMatrix()
   }
 }

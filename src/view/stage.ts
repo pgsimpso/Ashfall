@@ -77,7 +77,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
     const lightning = chase.reducedMotion ? 0 :
       Math.max(0, 1 - Math.abs(storm - 9.05) * 12, 0.62 - Math.abs(storm - 9.28) * 6)
     moon.intensity = 1.45 + 2.4 * lightning
-    chapel.update(time, lightning)
+    chapel.update(time, lightning, camera.position, duel.hero)
     fx.footfall(hero, heroMotion.gait.step)
     fx.footfall(demon, fiendMotion.gait.step)
     const { hurt, flash } = fx.draw(duel, dt, endTime)
