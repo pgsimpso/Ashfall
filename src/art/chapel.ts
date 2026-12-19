@@ -2,6 +2,7 @@ import {
   Color, DoubleSide, MeshBasicMaterial, PlaneGeometry, PointLight, type Group, type Scene,
 } from 'three'
 import { clamp, randomSource, type Point } from '../game/math.ts'
+import { hall } from '../game/moves.ts'
 import { flame, halo } from '../view/flame.ts'
 import { altar, brazier, candles, debris, pew, sconce } from './fixtures.ts'
 import { arch, archWall, lancet, pier, tile, wall } from './masonry.ts'
@@ -110,7 +111,9 @@ function threshold(root: Group, m: Materials) {
   }
 }
 
-export function makeChapel(scene: Scene, m: Materials, clock: { value: number }) {
+export function makeChapel(host: Scene, m: Materials, clock: { value: number }) {
+  const scene = group(host)
+  scene.scale.set(hall.width, hall.height, hall.length)
   // Keep the furnishings at the arena boundary in small rigid groups. Hide a
   // complete group when it would come between the camera and the investigator.
   const fixtures: Fixture[] = []
@@ -138,14 +141,14 @@ export function makeChapel(scene: Scene, m: Materials, clock: { value: number })
   const sources: XYZ[] = []
   function firelight(parent: Group, at: XYZ, size: number, power = 0) {
     const seed = sources.length * 87.17
-    sources.push(at)
+    sources.push([at[0] * hall.width, at[1] * hall.height, at[2] * hall.length])
     flame(parent, at, size * 0.83, size * 1.15, clock, seed)
     const [x, y, z] = at
     halo(parent, [x, y + size * 0.34, z], 0xff792b, size * 3.33, 0.28)
     if (power > 0) {
-      const point = new PointLight(0xff923f, power, 6.5, 1.7)
+      const point = new PointLight(0xff923f, power, 10.8, 1.7)
       point.position.set(x, y + 0.32, z)
-      lights.push({ point, base: power, seed })
+      lights.push({ point, base: power * 2.28, seed })
       scene.add(point)
     }
   }
@@ -173,7 +176,7 @@ export function makeChapel(scene: Scene, m: Materials, clock: { value: number })
   const skyMat = new MeshBasicMaterial({ map: m.map('sky'), color: 0xbad3ed, fog: false, side: DoubleSide })
   const sky = mesh(scene, new PlaneGeometry(47, 26.46), skyMat, [0, 3.55, -34.5])
   sky.castShadow = sky.receiveShadow = false
-  const altarGlow = new PointLight(0xffac5a, 17, 6)
+  const altarGlow = new PointLight(0xffac5a, 39, 10)
   altarGlow.position.set(0, 3.1, 9.4)
   scene.add(altarGlow)
   const fog = halo(scene, [0, 1.3, -12.32], 0x91c9ff, 11, 0.39)
@@ -185,10 +188,10 @@ export function makeChapel(scene: Scene, m: Materials, clock: { value: number })
   return {
     sources,
     update(time: number, lightning: number, camera: Point, hero: Point) {
-      const dx = hero.x - camera.x, dz = hero.z - camera.z
+      const dx = (hero.x - camera.x) / hall.width, dz = (hero.z - camera.z) / hall.length
       const lengthSq = dx * dx + dz * dz
       for (const item of fixtures) {
-        const x = item.x - camera.x, z = item.z - camera.z
+        const x = item.x - camera.x / hall.width, z = item.z - camera.z / hall.length
         const t = clamp((x * dx + z * dz) / lengthSq, 0, 0.93)
         const margin = item.root.visible ? 0 : 0.17
         item.root.visible = Math.hypot(x - t * dx, z - t * dz) > item.radius + margin

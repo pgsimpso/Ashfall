@@ -35,12 +35,12 @@ function reflections(renderer: WebGLRenderer) {
 
 export function illuminate(renderer: WebGLRenderer, scene: Scene, hdr: boolean) {
   const moon = new DirectionalLight(0xc7e5ff, 1.45)
-  moon.position.set(-1.2, 5.2, -17)
+  moon.position.set(-1.9, 8.5, -26)
   moon.castShadow = true
-  moon.shadow.camera.left = moon.shadow.camera.bottom = -10
-  moon.shadow.camera.right = moon.shadow.camera.top = 10
+  moon.shadow.camera.left = moon.shadow.camera.bottom = -15.5
+  moon.shadow.camera.right = moon.shadow.camera.top = 15.5
   moon.shadow.camera.near = 0.1
-  moon.shadow.camera.far = 36
+  moon.shadow.camera.far = 54
   moon.shadow.normalBias = 0.022
   moon.shadow.bias = -0.00025
   moon.shadow.radius = 2.2

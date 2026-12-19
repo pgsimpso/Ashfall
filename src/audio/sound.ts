@@ -41,7 +41,7 @@ function cue(m: Mix, event: Cue) {
         m.note(150, 0.074, 0.42, 0, 0.275, 795)
         m.clip(6.50, 6.82, 0.63, 1, 0, 0.035)
       } else {
-        const delay = actions[a].contact - 0.205
+        const delay = Math.max(0, actions[a].contact - 0.166)
         m.clip(4.96, 5.178, 0.53, a === 'heavy' ? 0.92 : 1.06, delay, 0.026)
         m.rustle(936, 0.25, 0.27, delay)
       }

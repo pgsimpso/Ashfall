@@ -139,7 +139,8 @@ async function main() {
     if (!paused && !finished) {
       time += dt
       const aim = input.look(dt)
-      duel.look(aim.yaw, aim.pitch)
+      if (parish) parish.look(aim.yaw, aim.pitch)
+      else duel.look(aim.yaw, aim.pitch)
       if (duel.result) endTime += dt
       if (active && !duel.result) {
         remaining += dt

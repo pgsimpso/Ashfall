@@ -5,6 +5,7 @@ import {
 import type { Rig } from '../art/rig.ts'
 import { group } from '../art/model.ts'
 import { clamp, randomSource } from '../game/math.ts'
+import { hall } from '../game/moves.ts'
 import { noiseGLSL } from './flame.ts'
 
 const floorVertex = `
@@ -198,9 +199,15 @@ export function atmosphere(scene: Scene, ground: Group, clock: { value: number }
   const haze = mist(scene, clock)
   const ripples = new Ripples(ground)
   const rand = randomSource(471)
-  if (!district) for (const side of [-1, 1]) {
-    for (const [x, z] of [[3.48, -9.8], [4.14, 8.57]]) shadow(ground, 2, 1.8).position.set(side * x, 0.017, z)
-    for (const z of [-10, -5, 0, 5, 10]) shadow(ground, 4.4, 4.4).position.set(side * 6, 0.018, z)
+  if (!district) {
+    const fixtures = group(ground)
+    fixtures.scale.set(hall.width, 1, hall.length)
+    drops.scale.copy(fixtures.scale)
+    haze.scale.copy(fixtures.scale)
+    for (const side of [-1, 1]) {
+      for (const [x, z] of [[3.48, -9.8], [4.14, 8.57]]) shadow(fixtures, 2, 1.8).position.set(side * x, 0.017, z)
+      for (const z of [-10, -5, 0, 5, 10]) shadow(fixtures, 4.4, 4.4).position.set(side * 6, 0.018, z)
+    }
   }
   let next = 0
   return {

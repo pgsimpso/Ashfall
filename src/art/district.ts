@@ -22,12 +22,12 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
   panorama.wrapS = MirroredRepeatWrapping
   panorama.repeat.x = 4
   const skySurface = new MeshBasicMaterial({ map: panorama, fog: false, side: DoubleSide })
-  const sky = mesh(scene, new CylinderGeometry(101, 101, 99, 76, 1, true), skySurface)
+  const sky = mesh(scene, new CylinderGeometry(101, 101, 138, 76, 1, true), skySurface)
   sky.rotation.y = .67
   sky.castShadow = false
   scene.background = new Color(0x606468)
   const fog = scene.fog = new FogExp2(0xc4a88a, 0.022)
-  const high = new Color(0xc5af93), low = new Color(0x4b7074)
+  const high = new Color(0xb6a791), low = new Color(0x4b7074)
   moon.color.set(0xffe0ac)
   const shadow = moon.shadow.camera
   shadow.far = 106
@@ -84,12 +84,12 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
     const { x, z } = parish.hero, y = parish.height
     const under = ramp(-4.4, -8.94, y)
     town.position.y = ground.position.y = -y
-    sky.position.set(camera.position.x, 23.2 - y, camera.position.z)
+    sky.position.set(camera.position.x, 30.6 - y, camera.position.z)
     skySurface.color.setScalar(1.23 + flash)
     moon.position.set(x - 22, 39, z - 16)
     moon.target.position.set(x, 0, z)
     moon.intensity = lerp(2.14, .85, under) + flash
-    fog.density = lerp(.0152, .031, under)
+    fog.density = lerp(.0108, .031, under)
     fog.color.copy(high).lerp(low, under)
     clues.forEach(({ tent, mote }, i) => {
       tent.visible = !(parish.file.clues & (1 << i))

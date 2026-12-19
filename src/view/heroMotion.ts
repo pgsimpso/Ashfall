@@ -69,7 +69,8 @@ export class HeroMotion {
     const gait = this.gait
     gait.update(h, !active && !duel.result, dt)
     // Raise the axe for the opening line. Any input blends straight into play.
-    const turn = ramp(0.03, 0.45, duel.elapsed) * (1 - ramp(0.72, 1.25, duel.elapsed))
+    const turn = duel.kind === 'roam' || duel.kind === 'watch' ? 0
+      : ramp(0.03, 0.32, duel.elapsed) * (1 - ramp(0.64, 1.07, duel.elapsed))
     const idle = blend(stance(t), ready, turn * (1 - gait.amount))
     gait.walk(idle)
     model.root.position.set(h.x, 0, h.z)
@@ -87,23 +88,23 @@ export class HeroMotion {
       const weight = ramp(0, 0.16, time) * (1 - ramp(duration - 0.23, duration, time))
       switch (active) {
         case 'light':
-          pose = sequence(at, [-contact, idle], [-0.132, cock], [0, slash], [0.133, cross], [end, idle])
+          pose = sequence(at, [-contact, idle], [-0.089, cock], [0, slash], [0.09, cross], [end, idle])
           lead = weight * 0.157
           break
         case 'return':
-          pose = sequence(at, [-contact, idle], [-0.157, cross], [0, { ...slash, grip: [0.36, 1.55, -1.62] }],
-            [0.129, cock], [end, idle])
+          pose = sequence(at, [-contact, idle], [-0.106, cross], [0, { ...slash, grip: [0.36, 1.55, -1.62] }],
+            [0.097, cock], [end, idle])
           lead = -0.194 * weight
           break
         case 'heavy':
         case 'cleave':
-          pose = sequence(at, [-contact, idle], [-0.179, raised], [0, chop], [0.124, low],
+          pose = sequence(at, [-contact, idle], [-0.131, raised], [0, chop], [0.101, low],
             [end * 0.52, low], [end, idle])
           lead = 0.205 * weight
           break
         case 'roll': {
-          fold = ramp(0, 0.162, time) * (1 - ramp(0.394, 0.59, time))
-          roll = tau * ramp(0.025, 0.557, time)
+          fold = ramp(0, 0.111, time) * (1 - ramp(0.318, 0.507, time))
+          roll = tau * ramp(0.013, 0.462, time)
           const dir = angleDelta(h.yaw, h.rollYaw)
           model.pelvis.quaternion.setFromAxisAngle(this.axis.set(Math.cos(dir), 0, Math.sin(dir)), -roll)
           pose = blend(idle, tuck, fold)

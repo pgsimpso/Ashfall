@@ -3,6 +3,7 @@ import {
   Texture, UnsignedByteType, Vector2, Vector3, WebGLRenderTarget, type Scene, type WebGLRenderer,
 } from 'three'
 import { mesh } from '../art/model.ts'
+import { hall } from '../game/moves.ts'
 import type { Maps } from '../art/materials.ts'
 
 // The reflected pass sees the nave from beneath the floor. The wet material breaks
@@ -25,10 +26,10 @@ export class WetFloor {
     this.slate = this.makeMaterial(maps('slate'), maps('slate-n'), maps)
     if (!chapel) return
     const strip = (material: MeshStandardMaterial, x: number, width: number, u: number, v: number) => {
-      const shape = new PlaneGeometry(width, 27)
+      const shape = new PlaneGeometry(width * hall.width, 27 * hall.length)
       const uv = shape.getAttribute('uv')
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v)
-      const slab = mesh(this.ground, shape, material, [x, 0, 0])
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u * hall.width, uv.getY(i) * v * hall.length)
+      const slab = mesh(this.ground, shape, material, [x * hall.width, 0, 0])
       slab.rotation.x = -Math.PI / 2
       slab.castShadow = false
     }

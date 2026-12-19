@@ -41,6 +41,7 @@ export class Parish {
   private ride = 0
   private destination = 0
   private liftYaw = 0
+  private arriving = false
   private ending = false
 
   constructor(file: CaseFile = newCase(), save: (file: CaseFile) => void = () => {}) {
@@ -108,6 +109,7 @@ export class Parish {
     this.explore()
     Object.assign(this.hero, { x, z, yaw, vx: 0, vz: 0, immune: 0, regenDelay: 0 })
     this.duel.viewYaw = yaw
+    this.arriving = this.file.rest === 0
     this.duel.viewPitch = this.file.rest === 0 ? -0.12 : 0.1
     this.replenish()
   }
@@ -164,6 +166,11 @@ export class Parish {
       if (id) this.engage(id)
     }
     this.duel.command(command)
+  }
+
+  look(yaw: number, pitch: number) {
+    if (pitch || yaw) this.arriving = false
+    this.duel.look(yaw, pitch)
   }
 
   prompt(): Prompt | null {
@@ -250,6 +257,11 @@ export class Parish {
   step(move: Move) {
     this.noticeTime = Math.max(0, this.noticeTime - tick)
     if (this.duel.result) return
+    if (this.arriving) {
+      // Start low on the cathedral, then reveal the hose at the player's feet.
+      this.duel.viewPitch = lerp(-0.12, 0.21, ramp(0, 1.09, this.duel.elapsed))
+      if (this.duel.elapsed > 1.09) this.arriving = false
+    }
     if (!this.file.bell) this.file.elapsed += tick
     if (this.riding) {
       this.ride = Math.max(0, this.ride - tick)

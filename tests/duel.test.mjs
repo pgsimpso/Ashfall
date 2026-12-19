@@ -114,9 +114,9 @@ test('a flask heals only at contact, and is kept if interrupted', () => {
   const d = nearby()
   d.hero.health = 40
   d.command('heal')
-  advance(d, 0.6)
+  advance(d, actions.heal.contact - 0.05)
   assert.equal(d.hero.health, 40)
-  advance(d, 0.55)
+  advance(d, 0.57)
   assert.equal(d.hero.health, 85)
   d.command('heal')
   advance(d, 1)

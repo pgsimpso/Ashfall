@@ -116,7 +116,7 @@ export class Duel {
     if (this.result) return
     // A defensive input can replace a queued follow-up.
     if (this.buffered?.command !== 'roll' || command === 'roll') {
-      this.buffered = { command, until: this.elapsed + 0.24 }
+      this.buffered = { command, until: this.elapsed + 0.23 }
     }
   }
 
@@ -164,7 +164,7 @@ export class Duel {
     if (h.action) {
       // Recovery can be cancelled late, with more leeway for an evasive roll.
       const remaining = actions[h.action].duration - h.time
-      if (h.action === 'hurt' || h.action === 'roll' || remaining > (cmd === 'roll' ? 0.16 : 0.075)) return
+      if (h.action === 'hurt' || h.action === 'roll' || remaining > (cmd === 'roll' ? 0.14 : 0.07)) return
     }
     this.buffered = null
     const action: Action = cmd === 'light' && h.comboTime > 0
@@ -183,6 +183,8 @@ export class Duel {
       const moving = Math.hypot(input.right, input.forward) > 0.1
       const dir = this.locked ? bearing(h, this.fiend) : this.viewYaw
       h.rollYaw = dir + (moving ? Math.atan2(input.right, input.forward) : Math.PI)
+    } else if (!this.locked && cmd !== 'heal' && Math.hypot(input.right, input.forward) > 0.1) {
+      h.yaw = this.viewYaw + Math.atan2(input.right, input.forward)
     }
     h.action = action
     h.time = 0
@@ -200,13 +202,13 @@ export class Duel {
     h.regenDelay -= tick
     if (h.regenDelay <= 0) h.stamina = Math.min(100, h.stamina + 31 * tick)
     this.startCommand(input)
-    if (this.locked && (h.action !== 'roll' || h.time > 0.46)) face(h, f, 10)
+    if (this.locked && (h.action !== 'roll' || h.time > 0.383)) face(h, f, 15)
     if (h.action) {
       const a = actions[h.action]
       const prev = h.time
       h.time += tick
       if (h.action === 'roll') {
-        const travel = (t: number) => ramp(0, 0.54, t)
+        const travel = (t: number) => ramp(0, 0.445, t)
         move(h, h.rollYaw, (travel(h.time) - travel(prev)) * a.step)
       } else if (a.step && (this.kind === 'roam' || distance(h, f) > 1.42)) {
         const travel = (t: number) => ramp(0, a.contact + 0.05, t)
@@ -256,7 +258,7 @@ export class Duel {
     f.flinch = 0.24
     if (!burst) this.recharge(action === 'heavy' ? 25 : 15)
     this.stats.hits++
-    this.hitStop = action === 'heavy' || burst ? 0.088 : 0.053
+    this.hitStop = action === 'heavy' || burst ? 0.053 : 0.03
     this.events.push({ kind: 'strike', action, damage, at: offset(f, bearing(f, h), 0.35) })
 
     if (f.health <= 0) {
@@ -395,7 +397,7 @@ export class Duel {
     h.action = 'hurt'
     h.comboTime = h.time = 0
     recoil(h, from, 7.5)
-    this.hitStop = 0.073
+    this.hitStop = 0.05
     this.buffered = null
     this.events.push({ kind: 'damage', at: position(h) })
     if (h.health <= 0) this.finish('lose')

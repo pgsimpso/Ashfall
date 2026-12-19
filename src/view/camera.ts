@@ -1,6 +1,6 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import { angleDelta, bearing, clamp, distance, lerp, offset, ramp } from '../game/math.ts'
-import { attacks } from '../game/moves.ts'
+import { attacks, hall } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
 
 /** Lock-on framing. Swing farther to the side at close range so the hero does not
@@ -53,19 +53,20 @@ export class ChaseCamera {
     this.shake *= Math.exp(-dt * 13)
     // Clear the exterior wall if the shoulder camera travels outside the nave.
     const over = camera.position
-    camera.near = this.district ? 0.065 : Math.max(0.065, (Math.abs(over.x) - 8.3) * 1.4, (Math.abs(over.z) - 10.54) * 1.4)
+    camera.near = this.district ? 0.065 : Math.max(0.065, (Math.abs(over.x) - 8.3 * hall.width) * 1.4,
+      (Math.abs(over.z) - 10.54 * hall.length) * 1.4)
     camera.updateProjectionMatrix()
   }
 
   private free(camera: PerspectiveCamera, duel: Duel, t: number) {
     const { hero, viewYaw, viewPitch } = duel
     const narrow = 1 - ramp(0.45, 1.35, camera.aspect)
-    const back = 3.38 + narrow * 0.86
-    const focus = offset(hero, viewYaw + Math.PI / 2, 0.56 - narrow * 0.33)
+    const back = 4.57 + narrow * 0.86
+    const focus = offset(hero, viewYaw + Math.PI / 2, 0.73 - narrow * 0.39)
     const over = offset(focus, viewYaw, -back * Math.cos(viewPitch))
     const trauma = this.reducedMotion ? 0 : this.shake
-    const height = Math.max(0.42, 1.34 + back * Math.sin(viewPitch))
-    camera.fov = 58 + 10 * narrow + trauma * 18
+    const height = Math.max(0.48, 1.36 + back * Math.sin(viewPitch))
+    camera.fov = 61 + 10 * narrow + trauma * 18
     camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
     camera.rotation.set(-viewPitch + trauma * 0.43 * Math.cos(t * 119), -viewYaw, 0, 'YXZ')
   }
@@ -79,7 +80,7 @@ export class ChaseCamera {
     this.close = lerp(this.close, ramp(5.1, 1.26, d), damp)
     // Keep the mace in shot if the player rushes forward during the opening.
     this.combat = Math.max(this.combat, ramp(0.43, 1.57, duel.elapsed), ramp(5.22, 1.88, d))
-    const combat = this.combat
+    const combat = this.district ? 1 : this.combat
     // Anticipate the airborne arc so the flare remains visible until the downswing.
     const at = f.time - attacks.leap.contact
     const jump = f.attack === 'leap' && !duel.result ? ramp(-1.14, -0.67, at) * (1 - ramp(-0.29, 0.04, at)) : 0
@@ -89,19 +90,20 @@ export class ChaseCamera {
     const narrow = 1 - ramp(0.47, 1.52, camera.aspect)
     const portrait = 1 - ramp(0.54, 1, camera.aspect)
     const defeat = duel.result === 'lose' ? ramp(0, 2, endTime) : 0
-    const side = lerp(1.594 - narrow * 0.93, 1.48 + near * 1.18 - narrow * 0.57, combat)
-    const back = lerp(2.149 + narrow * 1.25, 3.59 - near * 1.27 + portrait, combat)
+    const side = lerp(1.81 - narrow * 0.93, 1.8 + near * 1.42 - narrow * 0.69, combat)
+    const back = lerp(3.39 + narrow * 1.25, 4.82 - near * 1.53 + portrait, combat)
     const over = offset(offset(h, this.yaw, -back), this.yaw + Math.PI / 2, side)
-    const height = lerp(1.309 + narrow * 0.47, 1.93 + 0.7 * near + portrait * 0.79, combat) - defeat * 0.46
+    const height = lerp(1.65 + narrow * 0.47, 2.46 + 0.83 * near + portrait * 0.79, combat) - defeat * 0.46
     const bossAngle = bearing(over, f)
     const separation = angleDelta(bearing(over, h), bossAngle)
     const centre = clamp(separation * 0.43, 0.035, 0.156)
     const yaw = bossAngle - lerp(0.095 - narrow * 0.041, centre, combat)
     const heroPitch = Math.atan2(height - 1.11 + defeat * 0.53, distance(over, h))
-    const fiendPitch = Math.atan2(height - 1.554 - rise * 0.68, distance(over, f))
+    const focus = duel.kind === 'bell' ? 1.9 : duel.kind === 'watch' ? 1.18 : 1.554
+    const fiendPitch = Math.atan2(height - focus - rise * 0.68, distance(over, f))
     const pitch = lerp(0.022 + narrow * 0.092, lerp(heroPitch, fiendPitch, 0.56) + 0.005, combat)
     const trauma = this.reducedMotion ? 0 : this.shake
-    camera.fov = lerp(46, 53 + 5.5 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21 + rise * 5
+    camera.fov = lerp(53, 59 + 5.5 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21 + rise * 5
     camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
     camera.rotation.set(-pitch + trauma * 0.51 * Math.cos(t * 119), -yaw + trauma * 0.27 * Math.sin(t * 92), 0, 'YXZ')
   }
