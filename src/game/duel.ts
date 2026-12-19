@@ -1,10 +1,12 @@
 import { angleDelta, bearing, clamp, distance, offset, ramp, type Point } from './math.ts'
 import {
-  actions, arena, attacks, flaskHealth, maxFlasks, maxFocus, rollEnd, rollStart, staggerDuration, tick,
+  actions, arena, attacks, flaskHealth, isRing, maxFlasks, maxFocus, rollEnd, rollStart, staggerDuration, tick,
   type Action, type Command, type Attack,
 } from './moves.ts'
 
 export type Move = { right: number; forward: number; sprint: boolean }
+export type Opponent = 'fiend' | 'watch' | 'bell' | 'roam'
+type Boundary = (body: Point, before: Point) => void
 export const still: Move = { right: 0, forward: 0, sprint: false }
 
 export type Cue =
@@ -35,17 +37,17 @@ function recoil(body: Body, source: Point, force: number) {
   body.pushZ = -Math.cos(yaw) * force
 }
 
-function keepInside(body: Body) {
+function keepInside(body: Point) {
   body.x = clamp(body.x, -arena.x, arena.x)
   body.z = clamp(body.z, -arena.z, arena.z)
 }
 
-function finishMove(actor: Body, before: Point) {
+function finishMove(actor: Body, before: Point, boundary: Boundary) {
   actor.x += actor.pushX * tick
   actor.z += actor.pushZ * tick
   actor.pushX *= 0.92
   actor.pushZ *= 0.92
-  keepInside(actor)
+  boundary(actor, before)
   actor.vx = (actor.x - before.x) / tick
   actor.vz = (actor.z - before.z) / tick
 }
@@ -61,6 +63,9 @@ function position(p: Point): Point {
 
 const pattern: Attack[] = ['slam', 'sweep', 'slam', 'nova', 'sweep', 'leap']
 const enraged: Attack[] = ['sweep', 'leap', 'nova', 'slam', 'sweep', 'nova', 'leap']
+const watch: Attack[] = ['jab', 'sweep', 'jab']
+const bells: Attack[] = ['lash', 'reap', 'knell', 'lash', 'sweep']
+const tolling: Attack[] = ['reap', 'knell', 'lash', 'knell', 'sweep', 'leap']
 
 /** A fixed-step encounter. All presentation, input devices and wall time live outside this class. */
 export class Duel {
@@ -80,6 +85,10 @@ export class Duel {
   readonly events: Cue[] = []
   readonly stats = { dodges: 0, damageTaken: 0, hits: 0, bursts: 0 }
   readonly level: number
+  readonly kind: Opponent
+  readonly boundary: Boundary
+  axePower = 1
+  burstPower = 1
   locked = true
   viewYaw = 0
   viewPitch = 0.19
@@ -88,9 +97,13 @@ export class Duel {
   result: 'win' | 'lose' | null = null
   private buffered: { command: Command; until: number } | null = null
 
-  constructor(level = 1) {
+  constructor(level = 1, kind: Opponent = 'fiend', boundary: Boundary = keepInside) {
     this.level = level
-    this.fiend.health = this.fiend.maxHealth = 680 + (level - 1) * 145
+    this.kind = kind
+    this.boundary = boundary
+    this.locked = kind !== 'roam'
+    const hp = kind === 'watch' ? 118 : kind === 'bell' ? 860 : 680
+    this.fiend.health = this.fiend.maxHealth = hp + (level - 1) * 145
   }
 
   look(yaw: number, pitch: number) {
@@ -118,22 +131,24 @@ export class Duel {
     const h = this.hero, f = this.fiend
     const h0 = position(h), f0 = position(f)
     this.stepHero(input)
-    if (!this.result) this.stepFiend()
-    if (!this.result) this.stepWaves()
-    this.separate()
-    finishMove(h, h0)
-    finishMove(f, f0)
+    if (this.kind !== 'roam') {
+      if (!this.result) this.stepFiend(f0)
+      if (!this.result) this.stepWaves()
+      this.separate(h0)
+      finishMove(f, f0, this.boundary)
+    }
+    finishMove(h, h0, this.boundary)
   }
 
-  private separate() {
+  private separate(before: Point) {
     const h = this.hero, f = this.fiend
-    const clearance = 1.17
+    const clearance = this.kind === 'watch' ? 0.91 : this.kind === 'bell' ? 1.39 : 1.17
     const gap = distance(h, f)
     if (gap >= clearance) return
     const yaw = gap > 0.001 ? bearing(f, h) : f.yaw
     // The fiend holds its ground unless the investigator is pinned to a wall.
     move(h, yaw, clearance - gap)
-    keepInside(h)
+    this.boundary(h, before)
     move(f, yaw, -Math.max(0, clearance - distance(h, f)))
   }
 
@@ -193,7 +208,7 @@ export class Duel {
       if (h.action === 'roll') {
         const travel = (t: number) => ramp(0, 0.54, t)
         move(h, h.rollYaw, (travel(h.time) - travel(prev)) * a.step)
-      } else if (a.step && distance(h, f) > 1.42) {
+      } else if (a.step && (this.kind === 'roam' || distance(h, f) > 1.42)) {
         const travel = (t: number) => ramp(0, a.contact + 0.05, t)
         move(h, h.yaw, (travel(h.time) - travel(prev)) * a.step)
       }
@@ -204,7 +219,7 @@ export class Duel {
     const mag = Math.min(1, Math.hypot(input.forward, input.right))
     if (mag < 0.1) return
     const running = input.sprint && h.stamina > 3
-    if (running) {
+    if (running && this.kind !== 'roam') {
       h.stamina = Math.max(0, h.stamina - 11 * tick)
       h.regenDelay = 0.36
     }
@@ -230,13 +245,13 @@ export class Duel {
       this.events.push({ kind: 'burst', at: position(h) })
     }
     const offTarget = Math.abs(angleDelta(h.yaw, bearing(h, f))) > (burst ? 0.76 : 1.25)
-    if (distance(h, f) > a.reach || (offTarget && !(burst && this.locked))) {
+    if (this.kind === 'roam' || distance(h, f) > a.reach || (offTarget && !(burst && this.locked))) {
       this.events.push({ kind: 'miss', at: position(h) })
       return
     }
 
     const exposed = f.stun > 0 || (f.attack && f.time > attacks[f.attack].contact)
-    const damage = Math.round(a.damage * (exposed && !burst ? 1.2 : 1))
+    const damage = Math.round(a.damage * (burst ? this.burstPower : this.axePower * (exposed ? 1.2 : 1)))
     f.health = Math.max(0, f.health - damage)
     f.flinch = 0.24
     if (!burst) this.recharge(action === 'heavy' ? 25 : 15)
@@ -246,14 +261,14 @@ export class Duel {
 
     if (f.health <= 0) {
       this.finish('win')
-    } else if (f.phase === 1 && f.health <= f.maxHealth * 0.5) {
+    } else if (this.kind !== 'watch' && f.phase === 1 && f.health <= f.maxHealth * 0.5) {
       f.phase = 2
       f.stun = f.poise = f.sequence = 0
       f.followUp = false
       this.beginAttack('rage')
       this.events.push({ kind: 'rage', at: position(f) })
     } else if (f.attack !== 'rage' && f.stun <= 0) {
-      f.poise += a.poise
+      f.poise += this.kind === 'watch' ? a.poise * 2.25 : a.poise
       if (f.poise >= 100) {
         f.stun = staggerDuration
         f.attack = null
@@ -266,7 +281,7 @@ export class Duel {
     }
   }
 
-  private stepFiend() {
+  private stepFiend(before: Point) {
     const h = this.hero, f = this.fiend
     f.flinch = Math.max(0, f.flinch - tick)
     if (f.stun > 0) {
@@ -278,15 +293,18 @@ export class Duel {
     if (!f.attack) {
       f.cooldown -= tick
       face(f, h, 4.8)
-      const list = f.phase === 1 ? pattern : enraged
+      const list = this.kind === 'watch' ? watch : this.kind === 'bell'
+        ? (f.phase === 1 ? bells : tolling) : (f.phase === 1 ? pattern : enraged)
       let next = list[f.sequence % list.length]
-      if (dist > 5.1 && f.sequence > 0 && next !== 'nova') next = 'leap'
-      const startRange = next === 'leap' ? 7.3 : next === 'nova' ? 6.8 : next === 'slam' ? 3.7 : 3.13
+      if (this.kind === 'fiend' && dist > 5.1 && f.sequence > 0 && next !== 'nova') next = 'leap'
+      if (this.kind === 'bell' && dist > 5.3 && !isRing(next) && next !== 'leap') next = 'lash'
+      const startRange = next === 'leap' ? 7.3 : isRing(next) ? 7.2 : next === 'slam' ? 3.7
+        : next === 'lash' ? 6.28 : next === 'reap' ? 4.05 : next === 'jab' ? 2.78 : 3.13
       if (dist <= startRange && f.cooldown <= 0 && Math.abs(angleDelta(f.yaw, bearing(f, h))) < 0.25) {
         f.sequence++
         this.beginAttack(next)
       } else if (dist > 2.25) {
-        const speed = f.phase === 2 ? 2.55 : 1.78
+        const speed = this.kind === 'watch' ? 2.65 : f.phase === 2 ? 2.55 : 1.78
         move(f, f.yaw, tick * speed)
       }
       return
@@ -304,12 +322,16 @@ export class Duel {
     if (spec.step) {
       const travel = (t: number) => ramp(lock, spec.contact, t)
       move(f, f.yaw, f.stride * (travel(f.time) - travel(prev)))
-      keepInside(f)
+      this.boundary(f, before)
     }
     if (prev < spec.contact - 0.28 && f.time >= spec.contact - 0.28) {
       this.events.push({ kind: 'warning', attack, at: position(f) })
     }
     if (prev < spec.contact && f.time >= spec.contact) this.resolveAttack(attack)
+    // In the second phase each bell toll has a visible, delayed echo.
+    if (attack === 'knell' && f.phase === 2 && prev < spec.contact + 1.07 && f.time >= spec.contact + 1.07) {
+      this.resolveAttack(attack)
+    }
     if (f.followUp && f.time >= spec.contact + 0.36) {
       this.beginAttack('return')
     } else if (f.time >= spec.duration) {
@@ -323,14 +345,14 @@ export class Duel {
     f.attack = attack
     f.time = 0
     f.stride = 0
-    f.followUp = attack === 'sweep' && (f.phase === 2 || f.sequence > 3)
+    f.followUp = (attack === 'sweep' || attack === 'reap') && (f.phase === 2 || f.sequence > 3)
   }
 
   private resolveAttack(attack: Attack) {
     const f = this.fiend, h = this.hero
     const spec = attacks[attack]
-    const radial = attack === 'rage' || attack === 'nova'
-    const at = radial ? position(f) : offset(f, f.yaw, 2.02)
+    const radial = isRing(attack)
+    const at = radial ? position(f) : offset(f, f.yaw, attack === 'lash' ? 4.97 : 2.02)
     this.events.push({ kind: 'impact', attack, at })
     const inArc = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= spec.arc
     const contact = distance(f, h) <= spec.reach && inArc

@@ -4,7 +4,7 @@ import type { Investigator } from '../art/investigator.ts'
 import type { XYZ } from '../art/model.ts'
 import type { Cue, Duel } from '../game/duel.ts'
 import { clamp, distance, lerp, ramp, randomSource } from '../game/math.ts'
-import { actions, attacks } from '../game/moves.ts'
+import { actions, attacks, isSweep } from '../game/moves.ts'
 import type { Ripples } from './atmosphere.ts'
 import type { ChaseCamera } from './camera.ts'
 import { flame, halo } from './flame.ts'
@@ -54,7 +54,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     const at = point.set(x, 0.135, z)
     switch (event.kind) {
       case 'impact': {
-        const swing = event.attack === 'sweep' || event.attack === 'return'
+        const swing = isSweep(event.attack)
         if (swing) return
         sparks.burst(at, 118, orange, 7.2, 13, 0.061, 0.69)
         sparks.burst(at, 68, 0xfce7cd, 4.7, 13, 0.037, 0.39)

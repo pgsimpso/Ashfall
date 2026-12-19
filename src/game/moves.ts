@@ -19,8 +19,14 @@ export const attacks = {
   leap:   { contact: 1.32, duration: 2.80, reach: 2.78, arc: 1.25, step: 5.2, damage: 36 },
   nova:   { contact: 1.46, duration: 2.85, reach: 2.25, arc: Math.PI, step: 0, damage: 32 },
   rage:   { contact: 1.92, duration: 3.06, reach: 2.25, arc: Math.PI, step: 0, damage: 30 },
+  jab:    { contact: 0.88, duration: 1.70, reach: 2.46, arc: 0.68, step: 0.84, damage: 16 },
+  lash:   { contact: 1.32, duration: 2.48, reach: 5.51, arc: 0.38, step: 1.12, damage: 34 },
+  reap:   { contact: 1.04, duration: 2.03, reach: 4.13, arc: 2.04, step: 0.47, damage: 26 },
+  knell:  { contact: 1.59, duration: 3.13, reach: 2.25, arc: Math.PI, step: 0, damage: 29 },
 }
 export type Attack = keyof typeof attacks
+export const isRing = (attack: Attack) => attack === 'rage' || attack === 'nova' || attack === 'knell'
+export const isSweep = (attack: Attack) => attack === 'sweep' || attack === 'return' || attack === 'reap'
 export const rollStart = 0.035
 export const rollEnd = 0.425
 export const staggerDuration = 1.64

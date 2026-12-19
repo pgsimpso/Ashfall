@@ -1,6 +1,6 @@
 import encounter from '../assets/encounter.mp3?url'
 import type { Cue, Duel } from '../game/duel.ts'
-import { actions } from '../game/moves.ts'
+import { actions, isRing, isSweep } from '../game/moves.ts'
 import { preferences } from '../ui/preferences.ts'
 import { Mix } from './mix.ts'
 
@@ -52,10 +52,11 @@ function cue(m: Mix, event: Cue) {
       m.rustle(460, 0.56, 0.351)
       break
     case 'impact':
-      if (event.attack === 'sweep' || event.attack === 'return') {
+      if (isSweep(event.attack)) {
         m.rustle(674, 0.49, 0.45)
       } else {
-        const wave = event.attack === 'rage' || event.attack === 'nova'
+        const wave = isRing(event.attack)
+        if (event.attack === 'knell') m.bell(130.8, 0.21)
         m.clip(3.683, 4.57, 0.77, wave ? 0.71 : event.attack === 'leap' ? 0.84 : 1, 0, 0.47)
         m.note(100, 0.26, 0.75, 0, 0.004, 27)
         m.rustle(245, 0.71, wave ? 1.52 : 0.61)

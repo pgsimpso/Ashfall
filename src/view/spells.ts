@@ -4,7 +4,7 @@ import {
 } from 'three'
 import { clamp } from '../game/math.ts'
 import type { Duel } from '../game/duel.ts'
-import { attacks } from '../game/moves.ts'
+import { attacks, isRing } from '../game/moves.ts'
 import { group } from '../art/model.ts'
 import { noiseGLSL } from './flame.ts'
 
@@ -77,9 +77,10 @@ export function fireRings(scene: Scene, clock: { value: number }) {
   const rings: Shockwave[] = []
   return ({ fiend, waves, result }: Duel) => {
     warning.root.visible = false
-    if (!result && (fiend.attack === 'nova' || fiend.attack === 'rage')) {
+    if (!result && fiend.attack && isRing(fiend.attack)) {
       const spec = attacks[fiend.attack]
-      const t = fiend.time / spec.contact
+      const echo = fiend.attack === 'knell' && fiend.phase === 2 && fiend.time >= spec.contact
+      const t = echo ? (fiend.time - spec.contact) / 1.07 : fiend.time / spec.contact
       if (t < 1) warning.show(fiend.x, fiend.z, spec.reach, t * 0.6, 0.14 + 0.23 * t)
     }
     while (rings.length < waves.length) rings.push(new Shockwave(scene, clock, false))

@@ -1,0 +1,128 @@
+import { clamp, distance, type Point } from './math.ts'
+
+export const areas = {
+  street: 'Engine 7 · Floodline', steps: 'St. Jude Steps', quay: 'The Spillway',
+  descent: 'Flood Control', intake: 'The Intake', bridge: 'Chainwalk',
+  foundry: 'The Forebay', cistern: 'Cistern of Mercy', lift: 'Service Lift',
+  gallery: 'West Cloister', porch: 'The Narthex', nave: 'St. Jude Parish',
+}
+
+export type Area = keyof typeof areas
+export type GateState = { doors: boolean; sluice: boolean; lift: number; veil: boolean }
+export type Place = Point & { y: number }
+export const engine = { x: -5.15, y: -3, z: 27.6 }
+export const bowl = { x: 25, y: -9, z: -42 }
+export const hoist = { x: 0, z: -42 }
+
+// Shared by the simulation and architecture. Rectangles meet at open edges.
+// The walkable area is inset from railings by the investigator's body radius.
+export const lanterns = [
+  { x: -2.46, z: 32, y: -3, name: 'Engine 7', spawn: [0, 35, 0] },
+  { x: 21, z: -9.5, y: -9, name: 'The Intake', spawn: [23.6, -8.1, 0] },
+  { x: 4.2, z: -4.6, y: 0, name: 'The Narthex', spawn: [2.6, -4.4, 0] },
+] as const
+
+export const evidence = [
+  {
+    x: -2.43, z: 24.7, y: -3, name: 'Split coupling', reward: '+1 healing flask',
+    text: 'Someone cut Engine 7’s line from the inside. The hose runs east, down the spillway stairs.',
+  },
+  {
+    x: 46.7, z: -21.5, y: -9, name: 'Votive glass', reward: '+20% axe damage',
+    text: 'A saint’s red halo, still hot under the water. The forebay crew tried to seal the fire below the nave.',
+  },
+  {
+    x: -17.3, z: -32.6, y: 0, name: 'Bell wire', reward: '+35% lantern damage',
+    text: 'Copper from a bell pull. Each toll carried fire down the wire to the pumps. The bell keeper started the blaze.',
+  },
+] as const
+
+export const enemies = {
+  road: { x: 20, z: 18.5, y: -3, yaw: -Math.PI / 2, kind: 'watch', name: 'Drowned Watchman' },
+  east: { x: 44, z: -16.5, y: -9, yaw: Math.PI, kind: 'watch', name: 'Sluice Watchman' },
+  west: { x: -14.5, z: -18, y: 0, yaw: 0, kind: 'watch', name: 'Choir Watchman' },
+  fiend: { x: 25, z: -44.4, y: -9, yaw: Math.PI, kind: 'fiend', name: 'Ash Fiend' },
+  bell: { x: 0, z: -23, y: 0, yaw: Math.PI, kind: 'bell', name: 'The Bell Keeper' },
+} as const
+export type EnemyId = keyof typeof enemies
+export const enemyIds = Object.keys(enemies) as EnemyId[]
+
+export function inside(p: Point, x1: number, x2: number, z1: number, z2: number) {
+  return p.x >= x1 && p.x <= x2 && p.z >= z1 && p.z <= z2
+}
+
+export function areaAt(p: Point, gates: GateState): Area | undefined {
+  if (inside(p, -10, 11, 14, 40)) {
+    if (inside(p, engine.x - 1.82, engine.x + 1.82, engine.z - 4.55, engine.z + 4.55)) return
+    return 'street'
+  }
+  if (inside(p, -4.36, 4.36, 0.58, 14)) return 'steps'
+  if (inside(p, 11, 30, 13, 24)) return 'quay'
+  if (inside(p, 22.63, 27.37, -3, 13)) return 'descent'
+  if (inside(p, 19, 31, -14, -3)) return 'intake'
+  if (inside(p, 23.13, 26.87, -34, -14)) return 'bridge'
+  if (inside(p, 31, 40, -9.67, -6.33) || inside(p, 40, 49, -27, -4)
+    || inside(p, 26.87, 40, -25.67, -22.33)) return 'foundry'
+  if (distance(p, bowl) <= 9.74) return 'cistern'
+  if (gates.sluice && inside(p, 2.3, 16, -43.77, -40.23)) return 'cistern'
+  if (inside(p, -2.3, 2.3, -44.05, -39.95)) return 'lift'
+  if (inside(p, -18.9, -2.3, -44, -40) || inside(p, -18.9, -10.8, -40, -1.54)) return 'gallery'
+  if (inside(p, -10.8, -6.3, -6.16, -2.84)) return 'porch'
+  if (inside(p, -6.3, 6.3, -7.53, -0.58)) return 'porch'
+  if (gates.doors && inside(p, -1.88, 1.88, -0.59, 0.59)) return 'porch'
+  if (gates.veil && inside(p, -2.56, 2.56, -9.05, -7.52)) return 'nave'
+  if (inside(p, -5.65, 5.65, -32.9, -9)) return 'nave'
+}
+
+export function elevation(area: Area, z: number, gates: GateState) {
+  switch (area) {
+    case 'steps': return -3 * clamp((z - 4) / 10)
+    case 'quay':
+    case 'street': return -3
+    case 'descent': return -9 + 6 * clamp((z + 3) / 16)
+    case 'bridge':
+    case 'foundry':
+    case 'cistern':
+    case 'intake': return -9
+    case 'lift': return gates.lift
+    default: return 0
+  }
+}
+
+export function floorAt(p: Point, gates: GateState) {
+  const area = areaAt(p, gates)
+  return area ? elevation(area, p.z, gates) : undefined
+}
+
+/** Slide along rails and walls. Only the lift can move between the two landings. */
+export function constrain(p: Point, before: Point, gates: GateState) {
+  const height = floorAt(before, gates)
+  if (height === undefined) throw new Error('No floor beneath actor')
+  const allowed = () => {
+    const y = floorAt(p, gates)
+    if (y === undefined || Math.abs(height - y) > 0.09) return false
+    return !lanterns.some(lamp => y === lamp.y && distance(p, lamp) < 0.71)
+  }
+  const z = p.z
+  p.z = before.z
+  if (!allowed()) p.x = before.x
+  p.z = z
+  if (!allowed()) p.z = before.z
+}
+
+export function battleBoundary(id: EnemyId) {
+  return (p: Point) => {
+    if (id === 'fiend') {
+      const r = distance(p, bowl)
+      if (r > 9.26) {
+        p.x = bowl.x + (p.x - bowl.x) * 9.26 / r
+        p.z = bowl.z + (p.z - bowl.z) * 9.26 / r
+      }
+      return
+    }
+    const [minX, maxX, minZ, maxZ] = id === 'bell' ? [-5.58, 5.58, -32.6, -9.34]
+      : id === 'road' ? [9, 30, 14, 24] : id === 'east' ? [40, 49, -27, -4] : [-18.9, -10.8, -40, -2]
+    p.x = clamp(p.x, minX, maxX)
+    p.z = clamp(p.z, minZ, maxZ)
+  }
+}

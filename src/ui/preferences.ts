@@ -1,3 +1,5 @@
+import { newCase, type CaseFile } from '../game/parish.ts'
+
 const session = new Map<string, string>()
 
 function read(key: string) {
@@ -53,4 +55,27 @@ export function duration(seconds: number) {
   const tenths = Math.round(seconds * 10)
   const m = Math.floor(tenths / 600)
   return m + ':' + ((tenths % 600) / 10).toFixed(1).padStart(4, '0')
+}
+
+export function saveCase(file: CaseFile) {
+  write('case.1', JSON.stringify(file))
+}
+
+export function loadCase(): CaseFile {
+  const result = newCase()
+  const raw = read('case.1')
+  if (!raw) return result
+  try {
+    const data = JSON.parse(raw)
+    if (!data || typeof data !== 'object') return result
+    result.fiend = data.fiend === true
+    result.sluice = result.fiend && data.sluice === true
+    result.bell = result.sluice && data.bell === true
+    result.doors = result.sluice && data.doors === true
+    if (data.rest === 1 || (result.sluice && data.rest === 2)) result.rest = data.rest
+    if (Number.isInteger(data.clues)) result.clues = data.clues & 7
+    if (Number.isInteger(data.deaths) && data.deaths >= 0) result.deaths = data.deaths
+    if (Number.isFinite(data.elapsed) && data.elapsed > 0) result.elapsed = data.elapsed
+  } catch { /* An invalid save should not prevent a fresh start. */ }
+  return result
 }
