@@ -171,7 +171,7 @@ export class Parish {
     if (!this.file.doors && Math.hypot(h.x, h.z) < 3.05) {
       return { use: 'door', text: h.z > 0 ? 'Try doors' : 'Open shortcut' }
     }
-    if (this.file.fiend && !this.file.sluice && distance(h, { x: 17.62, z: -42 }) < 3.5) {
+    if (this.file.fiend && !this.file.sluice && distance(h, { x: 15.8, z: -39.1 }) < 4.25) {
       return { use: 'gate', text: 'Raise gate' }
     }
     if (this.area === 'lift') return { use: 'lift', text: this.gates.lift === 0 ? 'Descend' : 'Ascend' }

@@ -76,9 +76,9 @@ function rain(scene: Scene, clock: { value: number }) {
   geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
   geometry.setAttribute('weight', new Float32BufferAttribute(alpha, 1))
   const drops = new ShaderMaterial({
-    uniforms: { clock }, transparent: true, depthWrite: false, blending: AdditiveBlending,
+    uniforms: { clock, outside: { value: 1 } }, transparent: true, depthWrite: false, blending: AdditiveBlending,
     vertexShader: `
-      uniform float clock;
+      uniform float clock, outside;
       attribute float weight;
       varying float vWeight;
       void main() {
@@ -86,7 +86,7 @@ function rain(scene: Scene, clock: { value: number }) {
         float stretch = weight > 0. ? 0. : 0.13 + 0.172 * position.y;
         vec3 p = vec3(position.x + 0.038 * (y + stretch), y + stretch, position.z);
         vec4 mv = modelViewMatrix * vec4(p,1.);
-        vWeight = weight * smoothstep(0., 0.4, y) * smoothstep(1.5, 4.2, -mv.z);
+        vWeight = weight * outside * smoothstep(0., 0.4, y) * smoothstep(1.5, 4.2, -mv.z);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -212,10 +212,12 @@ export function atmosphere(scene: Scene, ground: Group, clock: { value: number }
   let next = 0
   return {
     ripples,
-    update(dt: number, x = 0, z = 0) {
+    update(dt: number, x = 0, z = 0, outside = 1) {
+      const rain = drops.material.uniforms.outside
+      rain.value += (outside - rain.value) * (1 - Math.exp(-dt * 4.7))
       drops.position.set(x, 0, z)
       haze.position.set(x, 0, z)
-      next -= dt
+      if (rain.value > .18) next -= dt
       if (next < 0) {
         ripples.spawn(x + rand() * 9.6 - 4.8, z + rand() * 17 - 8.5, 0.15 + 0.21 * rand())
         next += 0.064

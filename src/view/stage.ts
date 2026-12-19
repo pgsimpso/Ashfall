@@ -7,6 +7,7 @@ import { investigator } from '../art/investigator.ts'
 import { fiend } from '../art/fiend.ts'
 import { loadMaps, materials } from '../art/materials.ts'
 import { illuminate } from './light.ts'
+import { Sightline } from './sightline.ts'
 import { ChaseCamera } from './camera.ts'
 import { HeroMotion } from './heroMotion.ts'
 import { FiendMotion } from './fiendMotion.ts'
@@ -32,6 +33,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   const chase = new ChaseCamera()
   chase.district = !!parish
   const target = new Vector3()
+  const sightline = new Sightline()
 
   const moon = illuminate(renderer, scene, hdr)
 
@@ -78,6 +80,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   function draw(duel: Duel, time: number, dt: number, endTime: number) {
     clock.value = time
     chase.update(camera, duel, dt, time, endTime)
+    if (parish) sightline.adjust(camera, duel.hero, parish.height, parish.gates, dt)
     heroMotion.update(hero, duel, time, dt, endTime)
     const id = district?.nearest()
     const enemy = id ? enemies[id] : undefined
@@ -97,8 +100,10 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     if (district && !enemy) demon.root.visible = false
     shadeHero()
     shadeFiend()
-    if (parish) air.update(dt, duel.hero.x, duel.hero.z)
-    else air.update(dt)
+    if (parish) {
+      const cover = parish.height < -3 || parish.area === 'nave' || parish.area === 'porch'
+      air.update(dt, duel.hero.x, duel.hero.z, cover ? 0 : 1)
+    } else air.update(dt)
     floor.render(renderer, scene, camera, clock.value)
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)

@@ -5,9 +5,11 @@ import { ramp } from '../game/math.ts'
 import { flame, halo } from '../view/flame.ts'
 import type { WetFloor } from '../view/wetFloor.ts'
 import { block, paving, rail, sign } from './construction.ts'
+import { shell } from './vault.ts'
+import { pipework } from './services.ts'
 import { arch, tile } from './masonry.ts'
 import type { Materials } from './materials.ts'
-import { batch, box, cylinder, group, hoop, link, loft, mesh, sweep, tau, type XYZ } from './model.ts'
+import { batch, box, cylinder, group, hoop, link, loft, mesh, tau, type XYZ } from './model.ts'
 
 export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFloor, clock: { value: number }, parish: Parish) {
   const structure = group(parent)
@@ -56,12 +58,29 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
   rail(deck, m, [27.2, 0, -14], [31.3, 0, -14])
   rail(deck, m, [49.37, 0, -3.5], [49.37, 0, -27.45])
   for (const z of [-3.67, -27.33]) rail(deck, m, [39.6, 0, z], [49.4, 0, z])
-  for (const [x, z, w] of [[25, -8.5, 11], [44.5, -15.5, 23.6]]) block(deck, m.stone, [x, -4.1, z], [9.91, 8.1, w])
+  for (const [x, start, end] of [
+    [31.32, -14, -10.04], [31.32, -5.99, -3], [39.63, -27.33, -26],
+    [39.63, -22, -10], [39.63, -6, -3.67],
+  ]) rail(deck, m, [x, 0, start], [x, 0, end])
+  rail(deck, m, [18.79, 0, -3], [22.26, 0, -3])
+  rail(deck, m, [27.74, 0, -3], [31.32, 0, -3])
+  for (const [x, z, w] of [[25, -8.5, 11.3], [44.5, -15.5, 24.1]]) {
+    block(deck, m.stone, [x, -4.1, z], [x === 25 ? 13 : 10.1, 8.14, w])
+  }
+  // Suspended signs hang clear of the deck. Square guides keep the moving
+  // grate on its tracks even after the player has raised it.
+  for (const z of [-44.38, -39.62]) {
+    box(deck, m.cut, [14.7, 2.7, z], [.62, 16.8, .62])
+    box(deck, m.iron, [14.7, 4.4, z + (z < -42 ? .29 : -.29)], [.32, 9, .23])
+    for (const h of [.34, 4.2, 8.86]) box(deck, m.bronze, [14.7, h, z], [.84,.23,.84])
+    for (const h of [4.14,8.36]) link(deck, m.iron, [14.7,h,z], [11.8,h+1.1,z], .12)
+  }
+  for (const h of [4.37, 9.06]) box(deck, m.iron, [14.7,h,-42], [.67,.27,5.31])
   const grate = group(parent, 14.7, -9, -42)
   for (let i = -7; i <= 7; i++) cylinder(grate, m.iron, [0, 2.13, i * 0.29], 0.058, 0.058, 4.24, 6)
   for (const y of [0.16, 1.31, 3.1, 3.94]) box(grate, m.bronze, [0, y, 0], [0.19, 0.119, 4.38])
   batch(grate)
-  const valve = group(parent, 16.67, -7.76, -40.41)
+  const valve = group(parent, 15.8, -7.76, -39.1)
   valve.rotation.y = 1.57
   hoop(valve, m.brass, [0, 0, 0], 0.53, 0.069)
   for (let i = 0; i < 6; i++) {
@@ -69,8 +88,8 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
     link(valve, m.brass, [0, 0, 0], [0.53 * Math.sin(a), 0.53 * Math.cos(a), 0], 0.034)
   }
   batch(valve)
-  cylinder(deck, m.bronze, [16.57, 0.668, -40.41], 0.141, 0.123, 1.34)
-  const glow = halo(parent, [16.92, -7.77, -40.41], 0xffbd44, 2.7, 0.8)
+  cylinder(deck, m.bronze, [15.7, 0.668, -39.1], 0.141, 0.123, 1.34)
+  const glow = halo(parent, [16.07, -7.77, -39.1], 0xffbd44, 2.7, 0.8)
   const lift = group(parent, 0, -9, -42)
   box(lift, m.iron, [0, -0.22, 0], [4.6, 0.44, 4.76])
   for (const r of [1.4, 1.5, 1.99]) hoop(lift, m.brass, [0, 0.01, 0], r, 0.037, 64).rotation.x = 1.57
@@ -84,7 +103,12 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
   batch(lift)
   sign(deck, [20.3, 1.85, -13.87], 'CHAINWALK', 2.57)
   sign(deck, [29.51, 1.68, -13.89], 'FOREBAY  ›', 2.64)
-  const liftLabel = sign(deck, [12.4, 2.7, -42], '‹  SERVICE LIFT', 3.7)
+  for (const [x, y] of [[20.3, 1.85], [29.51, 1.68]]) {
+    for (const s of [-.96, .96]) cylinder(deck, m.iron, [x + s, y/2, -13.91], .041, .041, y)
+  }
+  for (const offset of [-1.44,1.44]) link(deck, m.iron, [14.26,3.72,-42+offset], [14.26,4.52,-42+offset], .034)
+  box(deck, m.iron, [14.26,3.68,-42], [.08,.86,3.88])
+  const liftLabel = sign(deck, [14.305, 3.68, -42], 'SERVICE LIFT', 3.7)
   liftLabel.rotation.y = 1.57
 
   // Repeating structural bays above the water. Leave the playable decks clear.
@@ -94,12 +118,8 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
     for (const y of [-1.77, 1.2, 8, 8.36, 10.6, 15.2]) cylinder(deck, m.iron, [x, y, z], 1.07, 1.07, 0.24)
     if (x < 20) arch(group(deck, 25.2, 0, z), m.cut, 8.58, 8.47, 8.23, 1, 1.4, 0, 11)
   }
-  for (const x of [12, 37, 52]) for (let i = 0; i < 3; i++) {
-    const px = x + i * 1.16
-    sweep(deck, m.bronze, [[px, -9, -1, .42], [px, 0, -2, .42], [px, 1, -5, .42],
-      [px, 1, -35, .42], [px, 0, -38, .42], [px, -9, -40, .42]], 12, 30)
-    for (let z = -6; z >= -35; z -= 3) cylinder(deck, m.iron, [px, 1, z], .52, .52, .21, 14).rotation.x = Math.PI / 2
-  }
+  shell(deck, m)
+  pipework(deck, m)
 
   const brazier = group(platform, 0, 6.25, 0)
   loft(brazier, m.bronze, [[-1, .41, .41], [-.62, 1, 1], [0, 2.4, 2.4], [.22, 2.7, 2.7],
@@ -131,7 +151,7 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
   let raised = parish.file.sluice ? 1 : 0
   return (dt: number) => {
     lift.position.y = parish.gates.lift
-    raised = Math.min(1, raised + (parish.file.sluice ? dt / 1.4 : 0))
+    raised = Math.min(1, raised + (parish.file.sluice ? dt / .69 : 0))
     grate.position.y = -9 + ramp(0, 1, raised) * 4.6
     valve.rotation.z = raised * tau * 1.5
     glow.visible = parish.file.fiend && !parish.file.sluice
