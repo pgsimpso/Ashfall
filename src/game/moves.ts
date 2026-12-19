@@ -23,6 +23,7 @@ export const attacks = {
 export type Attack = keyof typeof attacks
 export const rollStart = 0.035
 export const rollEnd = 0.425
+export const staggerDuration = 1.64
 export const arena = { x: 4.85, z: 7.55 }
 export const maxFlasks = 3
 export const maxFocus = 2

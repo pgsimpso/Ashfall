@@ -1,6 +1,6 @@
 import { angleDelta, bearing, clamp, distance, offset, ramp, type Point } from './math.ts'
 import {
-  actions, arena, attacks, flaskHealth, maxFlasks, maxFocus, rollEnd, rollStart, tick,
+  actions, arena, attacks, flaskHealth, maxFlasks, maxFocus, rollEnd, rollStart, staggerDuration, tick,
   type Action, type Command, type Attack,
 } from './moves.ts'
 
@@ -242,7 +242,7 @@ export class Duel {
     } else if (f.attack !== 'rage' && f.stun <= 0) {
       f.poise += a.poise
       if (f.poise >= 100) {
-        f.stun = 1.64
+        f.stun = staggerDuration
         f.attack = null
         f.followUp = false
         f.poise = 0

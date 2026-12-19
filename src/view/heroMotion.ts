@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import type { Investigator } from '../art/investigator.ts'
 import { tau } from '../art/model.ts'
 import { angleDelta, clamp, ramp } from '../game/math.ts'
@@ -59,6 +59,9 @@ const fallen: Pose = {
 export class HeroMotion {
   readonly gait = new Gait()
   private readonly axis = new Vector3()
+  private previous?: Pose
+  private interrupted?: Pose
+  private readonly tilt = new Quaternion()
 
   update(model: Investigator, duel: Duel, t: number, dt: number, endTime: number) {
     const h = duel.hero
@@ -71,6 +74,10 @@ export class HeroMotion {
     gait.walk(idle)
     model.root.position.set(h.x, 0, h.z)
     model.root.rotation.y = -h.yaw
+    if (duel.events.some(event => event.kind === 'damage')) {
+      this.interrupted = this.previous
+      this.tilt.copy(model.pelvis.quaternion)
+    }
     model.pelvis.quaternion.identity()
     let pose = idle, fold = 0, lead = 0, cast = 0, roll = 0
     if (active && duel.result !== 'lose') {
@@ -128,6 +135,12 @@ export class HeroMotion {
       fold = ramp(0.25, 0.99, endTime)
     }
 
+    if (this.interrupted && active === 'hurt') {
+      const weight = ramp(0, 0.145, duel.result === 'lose' ? endTime : h.time)
+      pose = blend(this.interrupted, pose, weight)
+      model.pelvis.quaternion.slerp(this.tilt, 1 - weight)
+    } else this.interrupted = undefined
+    this.previous = pose
     upperBody(model, pose, false)
     gait.legs(model, pose.height, false, fold, lead)
     model.tails.rotation.x = -0.071 - gait.amount * (0.23 + Math.sin(gait.phase * 2.1) * 0.092) - fold * 0.18

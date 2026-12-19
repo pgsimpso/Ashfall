@@ -1,7 +1,7 @@
 import type { Fiend } from '../art/fiend.ts'
 import type { Duel } from '../game/duel.ts'
 import { clamp, ramp } from '../game/math.ts'
-import { attacks } from '../game/moves.ts'
+import { attacks, staggerDuration } from '../game/moves.ts'
 import { blend, Gait, sequence, upperBody, type Pose } from './motion.ts'
 
 function stance(t: number): Pose {
@@ -48,11 +48,17 @@ const broken: Pose = {
 
 export class FiendMotion {
   readonly gait = new Gait()
+  private previous?: Pose
+  private altitude = 0
+  private interrupted?: { pose: Pose; height: number }
 
   update(model: Fiend, duel: Duel, t: number, dt: number, endTime: number) {
     const f = duel.fiend
     const gait = this.gait
     const idle = stance(t)
+    if (this.previous && duel.events.some(e => e.kind === 'stagger' || e.kind === 'rage' || e.kind === 'win')) {
+      this.interrupted = { pose: this.previous, height: this.altitude }
+    }
     model.root.position.set(f.x, 0, f.z)
     model.root.rotation.y = -f.yaw
     gait.update(f, !f.attack && !f.stun && !duel.result, dt, true)
@@ -63,8 +69,8 @@ export class FiendMotion {
         [1.69, { ...broken, height: 0.51, torso: [-1.12, 0.19, 0.085] }])
       tuck = ramp(0.41, 1.28, endTime)
     } else if (f.stun > 0) {
-      const t = 1.64 - f.stun
-      const weight = ramp(0.014, 0.23, t) * (1 - ramp(1.2, 1.64, t))
+      const t = staggerDuration - f.stun
+      const weight = ramp(0.014, 0.23, t) * (1 - ramp(1.2, staggerDuration, t))
       pose = blend(idle, broken, weight)
       tuck = weight * 0.44
     } else if (f.attack) {
@@ -97,6 +103,17 @@ export class FiendMotion {
       }
     }
 
+    // A lantern hit can break even a mid-air swing. Fall out of that pose
+    // instead of snapping the weapon and both feet back to the idle stance.
+    if (this.interrupted) {
+      const age = duel.result === 'win' ? endTime : f.stun > 0 ? staggerDuration - f.stun : f.attack === 'rage' ? f.time : 1
+      if (age < 0.37) {
+        pose = blend(this.interrupted.pose, pose, ramp(0, 0.18, age))
+        jump = Math.max(0, this.interrupted.height - 7 * age * age)
+      } else this.interrupted = undefined
+    }
+    this.previous = pose
+    this.altitude = jump
     if (f.flinch > 0 && !duel.result) {
       const weight = Math.sin((1 - f.flinch / 0.24) * Math.PI)
       pose.torso[0] += 0.144 * weight

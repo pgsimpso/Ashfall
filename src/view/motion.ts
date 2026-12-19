@@ -43,6 +43,7 @@ export function sequence(t: number, ...keys: Key[]) {
 
 type Strider = { yaw: number; vx: number; vz: number }
 export class Gait {
+  private body?: Strider
   phase = 0
   amount = 0
   forward = 0
@@ -50,6 +51,10 @@ export class Gait {
   step = 0
 
   update(body: Strider, moving: boolean, dt: number, giant = false) {
+    if (this.body !== body) {
+      this.body = body
+      this.phase = this.amount = this.forward = this.right = 0
+    }
     const speed = Math.hypot(body.vx, body.vz)
     const blend = 1 - Math.exp(-dt * 14)
     this.amount = lerp(this.amount, moving ? clamp(speed / 1.7) : 0, blend)
