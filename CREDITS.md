@@ -1,6 +1,8 @@
 # Ashfall asset notes
 
-The encounter, investigator, fiend and church are original real-time 3D builds based on the provided clip and nine design sheets. The game samples the audio of the supplied `gemini_generated_video_1e71a765.mp4` via `src/assets/encounter.mp3`. The video itself is neither bundled nor played.
+The supplied video and twelve design sheets guided the original Three.js models, animation and environments. The first nine sheets cover the investigator, Ash Fiend, parish, flooded street, cistern, nave, evidence, Bell Keeper battle and mantle. The final three informed the Glassback Hound, candle-covered Bell Keeper and pounce animation. The two watchmen use original diver and choir designs.
+
+The game samples the audio of the supplied `gemini_generated_video_1e71a765.mp4` via `src/assets/encounter.mp3`. Web Audio synthesizes additional music, weather, machinery, footsteps and combat sounds. The reference video and concept sheets are omitted from the game bundle. The README screenshots show the game running in a browser.
 
 The build includes the license texts for Three.js and the Cinzel typeface in `dist/THIRD-PARTY-NOTICES.txt`. The portable HTML also contains those notices.
 
@@ -19,7 +21,7 @@ The following [Poly Haven materials are CC0](https://polyhaven.com/license). Loc
 
 ## Artwork
 
-The five local WebP images below were created with the built-in imagegen tool. These are the full generation prompts.
+The five local WebP images below were created with the built-in imagegen tool. The Houston panorama also supplies the floodwater reflections, and the hound’s glass shards sample the stained-glass texture. These are the full generation prompts.
 
 ### `src/assets/sky.webp`
 
