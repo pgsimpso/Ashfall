@@ -1,14 +1,14 @@
 import { CanvasTexture, DoubleSide, Float32BufferAttribute, MeshStandardMaterial, type Group } from 'three'
-import { clamp, lerp, ramp, randomSource } from '../game/math.ts'
+import { angleDelta, clamp, lerp, ramp, randomSource } from '../game/math.ts'
 import type { Materials } from './materials.ts'
 import { ball, batch, box, cylinder, grid, group, hoop, link, loft, mesh, sweep, tau } from './model.ts'
 
 function tank(root: Group, m: Materials) {
   const brass = m.iron.clone()
   brass.color.set(0xffb340)
-  brass.color.multiplyScalar(1.45)
+  brass.color.multiplyScalar(2.1)
   brass.roughness = .55
-  brass.metalness = .44
+  brass.metalness = .27
   const pack = group(root, .056, .33, .304)
   box(pack, m.rubber, [0, -.015, -.101], [.263, .514, .109], .043)
   loft(pack, brass, [
@@ -55,7 +55,9 @@ function stole(root: Group, m: Materials) {
   const collar = group(root)
   const weave = m.coat.clone()
   weave.color.set(0x923a26)
-  weave.roughness = 1.5
+  weave.roughnessMap = null
+  weave.metalness = 0
+  weave.roughness = .93
   for (let i = 0; i < 4; i++) {
     const radius = .245 - i * .015
     loft(collar, weave, [[.445+i*.044,radius*1.25,.224],[.508+i*.045,radius*1.19,.21],[.57+i*.038,radius*.77,.16]],
@@ -86,65 +88,76 @@ function stole(root: Group, m: Materials) {
   batch(collar)
 }
 
-/** Overlapping bias-cut panels. Their leading edge is fixed to the left shoulder.
- * Each strip has a distinct frayed hem and takes a moment to catch up to turns. */
-function mantle(root: Group, m: Materials) {
-  const weave = m.coat.clone()
-  weave.color.set(0xae3c24)
-  weave.side = DoubleSide
-  weave.vertexColors = true
-  weave.roughness = 1.77
-  weave.normalScale.setScalar(.73)
+// One continuous piece of wool. The first row is stitched to the mantle,
+// left of the rigid pack. Integrate the hanging direction down each pleat,
+// so bends travel from shoulder to hem without stretching the whole cape.
+export function mantle(root: Group, m: Pick<Materials, 'coat'>) {
+  const wool = m.coat.clone()
+  wool.color.set(0xa43c2f)
+  wool.metalness = 0
+  wool.roughnessMap = null
+  wool.roughness = .98
+  wool.normalScale.setScalar(.26)
+  wool.vertexColors = true
+  const cols = 46, rows = 34
   const rng = randomSource(70)
-  const strips = Array.from({ length: 7 }, (_, i) => {
-    const seed = i * 2.25
-    const drift = .16 + .08 * Math.sin(i * .93)
-    const reach = [.94,1.14,1.09,.8,1.13,.94,.77][i]
-    const start = -.32 + i * .055
-    const cols = 10, rows = 27
-    const colors: number[] = []
-    const ends = Array.from({ length: cols + 1 }, () => rng() * .079)
-    const shape = grid(cols, rows, (u,v,p) => {
-      const t = 1 - v
-      const zig = ends[Math.round(u * cols)] + .167 * Math.abs(u - .51)
-      const y = (.815 + .151 * Math.sin(i + 4 * u) - zig) * reach
-      const x = start + (u - .44) * .137 - t * (.04 + drift + .061 * Math.cos(i))
-      p.set(x, .566 - y * t, .103 + .148 * u + .05 * Math.sin(i * 1.34))
-      const value = (1 - ramp(.74, 1, t) * .55) * (.82 + .4 * rng()) * (.84 + .16 * Math.sin(10 * u + i))
-      colors.push(value, value, value)
-    })
-    shape.setAttribute('color', new Float32BufferAttribute(colors, 3))
-    const part = mesh(root, shape, weave)
-    part.frustumCulled = false
-    const pos = shape.getAttribute('position')
-    const rest = pos.clone()
-    return (time: number, run: number, wind: number, curl: number) => {
-      for (let j = 0; j < pos.count; j++) {
-        const u = (j % (cols + 1)) / cols
-        const t = 1 - Math.floor(j / (cols + 1)) / rows
-        const phi = u * 5.29 + seed + t * 1.8
-        const swing = time * (3.87 + run * 2.4) - t * 7.1 + seed * .087
-        const flutter = (.034 + .046 * run) * Math.sin(swing)
-          + .019 * Math.sin(1.83 * swing - seed * .15) + .008 * Math.sin(3.44 * swing + u)
-        const trail = clamp(.21 + .41 * run + .27 * wind + .096 * Math.sin(swing), .12, .89)
-        const dy = (.566 - rest.getY(j)) * (1 - .49 * curl)
-        const wave = (.022 * Math.sin(phi) + .012 * Math.sin(1.71 * phi + 1.6 * t) + .003 * Math.cos(17 * phi + t))
-        const back = .074 + .025 * i + .124 * ramp(0, .38, t) - .014 * t
-        const billow = (.27 + .19 * run) * t * t
-        const x = rest.getX(j) + t * (wind * .24 + flutter) + wave
-        const y = .574 - dy * Math.sqrt(1 - trail * trail) + (flutter + .012 * Math.sin(phi * 4.4)) * t
-        const z = back + wave + dy * trail + billow * (.41 + flutter)
-        pos.setXYZ(j, x, y, z)
-      }
-      pos.needsUpdate = true
-      shape.computeVertexNormals()
-    }
+  const pleats = Array.from({ length: cols + 1 }, (_, i) => {
+    const u = i / cols
+    const hem = .972 + .141 * Math.sin(u * 4.1) - .078 * Math.cos(u * 11.2) - .034 * rng()
+    const notch = i === 7 || i === 30 || i === 37 ? .094 : 0
+    return { u, hem: hem - notch, fold: .022 * Math.sin(17 * u + .74) + .011 * Math.sin(29 * u) }
   })
-  let wind = 0, speed = 0
-  return (time: number, dt: number, amount: number, right: number, fold: number) => {
-    speed = lerp(speed, amount, 1 - Math.exp(-dt * 6))
-    wind = lerp(wind, -amount * right, 1 - Math.exp(-dt * 3.8))
-    for (const update of strips) update(time, speed, wind, fold)
+  const colors: number[] = []
+  const shape = grid(cols, rows, (u, v, p) => {
+    const shade = (.5 + .5 * ramp(0, .6, v)) * (.83 + .17 * Math.sin(17 * u))
+    const piping = Math.abs(u - .5) > .47 || v < .036
+    colors.push(shade * (piping ? 1.24 : 1), shade * (piping ? 2.35 : 1), shade)
+    p.set(u, v, 0)
+  })
+  shape.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  const cape = mesh(root, shape, wool)
+  cape.frustumCulled = false
+  // The cloth is centimetres from the cylinder. A moving shadow map here
+  // would produce a second, flickering seam along the strap.
+  cape.receiveShadow = false
+  const vertices = shape.getAttribute('position')
+  let phase = 0, speed = 0, sway = 0, previousYaw: number | undefined
+  return (yaw: number, dt: number, amount: number, right: number, tuck: number) => {
+    const turn = previousYaw == null || dt <= 0 ? 0 : angleDelta(previousYaw, yaw) / dt
+    previousYaw = yaw
+    speed = lerp(speed, amount, 1 - Math.exp(-dt * 5.8))
+    sway = lerp(sway, clamp(turn * .042 - right * amount * .23, -.32, .34), 1 - Math.exp(-dt * 4))
+    // Integrate speed into phase. Multiplying elapsed time by a changing
+    // frequency made the old strips jump wildly after long play sessions.
+    phase += dt * (2.34 + speed * 3.6)
+    for (let i = 0; i <= cols; i++) {
+      const { u, hem, fold } = pleats[i]
+      let z = .112 + .091 * u + fold * .55
+      let y = .577 + .046 * u
+      const startX = -.348 + .225 * u
+      for (let row = 0; row <= rows; row++) {
+        const t = row / rows
+        const wave = phase - t * 5.3 + u * .78
+        const fall = (1 - tuck * .55) * (1.04 + (hem - 1.04) * ramp(.53, 1, t))
+        if (row > 0) {
+          const pitch = .135 + .88 * Math.exp(-9 * t) + speed * .64 * ramp(0, .36, t)
+            + (.113 + .09 * speed) * t * Math.sin(wave) + fold * 3.3
+          const step = (1 - tuck * .55) * 1.04 / rows
+          y -= step * Math.cos(pitch)
+          z += step * Math.sin(pitch)
+        }
+        const drift = t * t * (sway + .04 * Math.sin(wave * .76))
+        const x = startX - (.212 * (1 - u) + .027) * ramp(0, .77, t) + drift
+        const back = z + fold * .6 * t + .054 * ramp(0, .4, t)
+        // Only let the fabric swing across the centreline behind the pack.
+        const trim = (1 - tuck * .55) * 1.04 - fall
+        const depth = back - trim * speed * .57
+        const limit = -.106 + .31 * ramp(.47, .68, depth)
+        vertices.setXYZ((rows - row) * (cols + 1) + i, Math.min(limit, x), y + trim * (1 - .21 * speed), depth)
+      }
+    }
+    vertices.needsUpdate = true
+    shape.computeVertexNormals()
   }
 }
 

@@ -144,7 +144,7 @@ export class HeroMotion {
     this.previous = pose
     upperBody(model, pose, false)
     gait.legs(model, pose.height, false, fold, lead)
-    model.mantle(t, dt, gait.amount, gait.right, fold)
+    model.mantle(h.yaw, dt, gait.amount, gait.right, fold)
     model.tails.rotation.x = -0.071 - gait.amount * (0.23 + Math.sin(gait.phase * 2.1) * 0.092) - fold * 0.18
     model.tails.rotation.z = gait.amount * Math.sin(gait.phase) * 0.09
     const { lamp, axe } = model
