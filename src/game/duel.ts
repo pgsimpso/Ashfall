@@ -1,0 +1,367 @@
+import { angleDelta, bearing, clamp, distance, offset, ramp, type Point } from './math.ts'
+import {
+  actions, arena, attacks, flaskHealth, maxFlasks, maxFocus, rollEnd, rollStart, tick,
+  type Action, type Command, type Attack,
+} from './moves.ts'
+
+export type Move = { right: number; forward: number; sprint: boolean }
+export const still: Move = { right: 0, forward: 0, sprint: false }
+
+export type Cue =
+  | { kind: 'action'; action: Action }
+  | { kind: 'warning' | 'impact'; attack: Attack; at: Point }
+  | { kind: 'strike'; action: Action; damage: number; at: Point }
+  | { kind: 'miss' | 'burst' | 'heal' | 'evade' | 'damage' | 'stagger' | 'rage' | 'win' | 'lose'; at: Point }
+  | { kind: 'blocked'; reason: 'stamina' | 'flasks' | 'focus' | 'healthy' }
+
+export interface Wave extends Point {
+  radius: number
+  hit: boolean
+}
+
+function body(x: number, z: number, yaw: number) {
+  return { x, z, yaw, vx: 0, vz: 0, pushX: 0, pushZ: 0 }
+}
+type Body = ReturnType<typeof body>
+
+function move(body: Body, yaw: number, length: number) {
+  body.x += Math.sin(yaw) * length
+  body.z -= Math.cos(yaw) * length
+}
+
+function recoil(body: Body, source: Point, force: number) {
+  const yaw = bearing(source, body)
+  body.pushX = Math.sin(yaw) * force
+  body.pushZ = -Math.cos(yaw) * force
+}
+
+function keepInside(body: Body) {
+  body.x = clamp(body.x, -arena.x, arena.x)
+  body.z = clamp(body.z, -arena.z, arena.z)
+}
+
+function finishMove(actor: Body, before: Point) {
+  actor.x += actor.pushX * tick
+  actor.z += actor.pushZ * tick
+  actor.pushX *= 0.92
+  actor.pushZ *= 0.92
+  keepInside(actor)
+  actor.vx = (actor.x - before.x) / tick
+  actor.vz = (actor.z - before.z) / tick
+}
+
+function face(body: Body, target: Point, speed: number) {
+  const dy = angleDelta(body.yaw, bearing(body, target))
+  body.yaw += clamp(dy, -speed * tick, speed * tick)
+}
+
+function position(p: Point): Point {
+  return { x: p.x, z: p.z }
+}
+
+const pattern: Attack[] = ['slam', 'sweep', 'slam', 'nova', 'sweep', 'leap']
+const enraged: Attack[] = ['sweep', 'leap', 'nova', 'slam', 'sweep', 'nova', 'leap']
+
+/** A fixed-step encounter. All presentation, input devices and wall time live outside this class. */
+export class Duel {
+  readonly hero = {
+    ...body(-0.68, 3.9, 0.12),
+    health: 100, stamina: 100, focus: maxFocus, flasks: maxFlasks,
+    action: null as Action | null, time: 0, immune: 0, rollYaw: 0, regenDelay: 0,
+    combo: 0, comboTime: 0,
+  }
+  readonly fiend = {
+    ...body(0.22, -2.25, Math.PI + 0.14),
+    health: 680, maxHealth: 680, attack: null as Attack | null,
+    time: 0, cooldown: 0.55, stride: 0, stun: 0, poise: 0, flinch: 0,
+    phase: 1, sequence: 0, followUp: false,
+  }
+  readonly waves: Wave[] = []
+  readonly events: Cue[] = []
+  readonly stats = { dodges: 0, damageTaken: 0, hits: 0, bursts: 0 }
+  readonly level: number
+  elapsed = 0
+  hitStop = 0
+  result: 'win' | 'lose' | null = null
+  private buffered: { command: Command; until: number } | null = null
+
+  constructor(level = 1) {
+    this.level = level
+    this.fiend.health = this.fiend.maxHealth = 680 + (level - 1) * 145
+  }
+
+  command(command: Command) {
+    if (this.result) return
+    // A defensive input can replace a queued follow-up.
+    if (this.buffered?.command !== 'roll' || command === 'roll') {
+      this.buffered = { command, until: this.elapsed + 0.24 }
+    }
+  }
+
+  step(input: Move = still) {
+    if (this.result) return
+    if (this.hitStop > 0) {
+      this.hitStop -= tick
+      return
+    }
+
+    this.elapsed += tick
+    const h = this.hero, f = this.fiend
+    const h0 = position(h), f0 = position(f)
+    this.stepHero(input)
+    if (!this.result) this.stepFiend()
+    if (!this.result) this.stepWaves()
+    this.separate()
+    finishMove(h, h0)
+    finishMove(f, f0)
+  }
+
+  private separate() {
+    const h = this.hero, f = this.fiend
+    const gap = distance(h, f)
+    if (gap >= 1.17) return
+    const yaw = gap > 0.001 ? bearing(f, h) : f.yaw
+    move(h, yaw, (1.17 - gap) * 0.64)
+    keepInside(h)
+    move(f, yaw, Math.max(0, 1.17 - distance(h, f)))
+    keepInside(f)
+    move(h, yaw, Math.max(0, 1.17 - distance(h, f)))
+  }
+
+  private startCommand(input: Move) {
+    const h = this.hero
+    const request = this.buffered
+    if (!request) return
+    if (this.elapsed > request.until) {
+      this.buffered = null
+      return
+    }
+    const cmd = request.command
+    if (h.action) {
+      // Recovery can be cancelled late, with more leeway for an evasive roll.
+      const remaining = actions[h.action].duration - h.time
+      if (h.action === 'hurt' || h.action === 'roll' || remaining > (cmd === 'roll' ? 0.16 : 0.075)) return
+    }
+    this.buffered = null
+    const action: Action = cmd === 'light' && h.comboTime > 0
+      ? (h.combo === 1 ? 'return' : h.combo === 2 ? 'cleave' : 'light') : cmd
+    const cost = actions[action].cost
+    if (h.stamina < cost) return this.events.push({ kind: 'blocked', reason: 'stamina' })
+    if (cmd === 'heal') {
+      if (h.health >= 100) return this.events.push({ kind: 'blocked', reason: 'healthy' })
+      if (!h.flasks) return this.events.push({ kind: 'blocked', reason: 'flasks' })
+    }
+    if (cmd === 'burst') {
+      if (h.focus < 1) return this.events.push({ kind: 'blocked', reason: 'focus' })
+      h.focus--
+    }
+    if (cmd === 'roll') {
+      const moving = Math.hypot(input.right, input.forward) > 0.1
+      h.rollYaw = bearing(h, this.fiend) + (moving ? Math.atan2(input.right, input.forward) : Math.PI)
+    }
+    h.action = action
+    h.time = 0
+    h.stamina -= cost
+    if (cost) h.regenDelay = actions[action].duration + 0.12
+    h.combo = action === 'light' ? 1 : action === 'return' ? 2 : 0
+    h.comboTime = actions[action].duration + 0.39
+    this.events.push({ kind: 'action', action })
+  }
+
+  private stepHero(input: Move) {
+    const h = this.hero, f = this.fiend
+    h.immune = Math.max(0, h.immune - tick)
+    h.comboTime -= tick
+    h.regenDelay -= tick
+    if (h.regenDelay <= 0) h.stamina = Math.min(100, h.stamina + 31 * tick)
+    this.startCommand(input)
+    if (h.action !== 'roll' || h.time > 0.46) face(h, f, 10)
+    if (h.action) {
+      const a = actions[h.action]
+      const prev = h.time
+      h.time += tick
+      if (h.action === 'roll') {
+        const travel = (t: number) => ramp(0, 0.54, t)
+        move(h, h.rollYaw, (travel(h.time) - travel(prev)) * a.step)
+      } else if (a.step && distance(h, f) > 1.42) {
+        const travel = (t: number) => ramp(0, a.contact + 0.05, t)
+        move(h, h.yaw, (travel(h.time) - travel(prev)) * a.step)
+      }
+      if (prev < a.contact && h.time >= a.contact) this.resolveAction(h.action)
+      if (h.time >= a.duration) h.action = null
+      return
+    }
+    const mag = Math.min(1, Math.hypot(input.forward, input.right))
+    if (mag < 0.1) return
+    const running = input.sprint && h.stamina > 3
+    if (running) {
+      h.stamina = Math.max(0, h.stamina - 11 * tick)
+      h.regenDelay = 0.36
+    }
+    const speed = running ? 5.35 : input.forward < 0 ? 2.5 : 3.18
+    move(h, bearing(h, f) + Math.atan2(input.right, input.forward), speed * mag * tick)
+  }
+
+  private resolveAction(action: Action) {
+    const h = this.hero, f = this.fiend
+    if (action === 'heal') {
+      h.health = Math.min(100, h.health + flaskHealth)
+      h.flasks--
+      this.events.push({ kind: 'heal', at: position(h) })
+      return
+    }
+
+    const a = actions[action]
+    const burst = action === 'burst'
+    if (burst) {
+      this.stats.bursts++
+      this.events.push({ kind: 'burst', at: position(h) })
+    }
+    if (distance(h, f) > a.reach || (!burst && Math.abs(angleDelta(h.yaw, bearing(h, f))) > 1.25)) {
+      this.events.push({ kind: 'miss', at: position(h) })
+      return
+    }
+
+    const exposed = f.stun > 0 || (f.attack && f.time > attacks[f.attack].contact)
+    const damage = Math.round(a.damage * (exposed && !burst ? 1.2 : 1))
+    f.health = Math.max(0, f.health - damage)
+    f.flinch = 0.24
+    if (!burst) h.focus = Math.min(maxFocus, h.focus + (action === 'heavy' ? 0.25 : 0.15))
+    this.stats.hits++
+    this.hitStop = action === 'heavy' || burst ? 0.088 : 0.053
+    this.events.push({ kind: 'strike', action, damage, at: offset(f, bearing(f, h), 0.35) })
+
+    if (f.health <= 0) {
+      this.finish('win')
+    } else if (f.phase === 1 && f.health <= f.maxHealth * 0.5) {
+      f.phase = 2
+      f.stun = f.poise = f.sequence = 0
+      f.followUp = false
+      this.beginAttack('rage')
+      this.events.push({ kind: 'rage', at: position(f) })
+    } else if (f.attack !== 'rage' && f.stun <= 0) {
+      f.poise += a.poise
+      if (f.poise >= 100) {
+        f.stun = 1.64
+        f.attack = null
+        f.followUp = false
+        f.poise = 0
+        f.cooldown = 0.16
+        recoil(f, h, 2.25)
+        this.events.push({ kind: 'stagger', at: position(f) })
+      }
+    }
+  }
+
+  private stepFiend() {
+    const h = this.hero, f = this.fiend
+    f.flinch = Math.max(0, f.flinch - tick)
+    if (f.stun > 0) {
+      f.stun = Math.max(0, f.stun - tick)
+      return
+    }
+    f.poise = Math.max(0, f.poise - 3 * tick)
+    const dist = distance(f, h)
+    if (!f.attack) {
+      f.cooldown -= tick
+      face(f, h, 4.8)
+      const list = f.phase === 1 ? pattern : enraged
+      let next = list[f.sequence % list.length]
+      if (dist > 5.1 && f.sequence > 0 && next !== 'nova') next = 'leap'
+      const startRange = next === 'leap' ? 7.3 : next === 'nova' ? 6.8 : next === 'slam' ? 3.7 : 3.13
+      if (dist <= startRange && f.cooldown <= 0 && Math.abs(angleDelta(f.yaw, bearing(f, h))) < 0.25) {
+        f.sequence++
+        this.beginAttack(next)
+      } else if (dist > 2.25) {
+        const speed = f.phase === 2 ? 2.55 : 1.78
+        move(f, f.yaw, tick * speed)
+      }
+      return
+    }
+
+    const attack = f.attack
+    const spec = attacks[attack]
+    const prev = f.time
+    f.time += tick * (1 + 0.035 * Math.min(5, this.level - 1))
+    const lock = spec.contact - (attack === 'leap' ? 0.72 : 0.33)
+    if (prev < lock) {
+      face(f, h, 4)
+      f.stride = clamp(dist - 1.5, 0, spec.step)
+    }
+    if (spec.step) {
+      const travel = (t: number) => ramp(lock, spec.contact, t)
+      move(f, f.yaw, f.stride * (travel(f.time) - travel(prev)))
+      keepInside(f)
+    }
+    if (prev < spec.contact - 0.28 && f.time >= spec.contact - 0.28) {
+      this.events.push({ kind: 'warning', attack, at: position(f) })
+    }
+    if (prev < spec.contact && f.time >= spec.contact) this.resolveAttack(attack)
+    if (f.followUp && f.time >= spec.contact + 0.36) {
+      this.beginAttack('return')
+    } else if (f.time >= spec.duration) {
+      f.attack = null
+      f.cooldown = f.phase === 1 ? 0.55 : 0.27
+    }
+  }
+
+  private beginAttack(attack: Attack) {
+    const f = this.fiend
+    f.attack = attack
+    f.time = 0
+    f.stride = 0
+    f.followUp = attack === 'sweep' && (f.phase === 2 || f.sequence > 3)
+  }
+
+  private resolveAttack(attack: Attack) {
+    const f = this.fiend, h = this.hero
+    const spec = attacks[attack]
+    const radial = attack === 'rage' || attack === 'nova'
+    const at = radial ? position(f) : offset(f, f.yaw, 2.02)
+    this.events.push({ kind: 'impact', attack, at })
+    const inArc = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= spec.arc
+    const contact = distance(f, h) <= spec.reach && inArc
+    if (radial) this.waves.push({ ...at, radius: spec.reach, hit: contact })
+    if (contact) this.hurt(spec.damage, f)
+  }
+
+  private stepWaves() {
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const wave = this.waves[i]
+      wave.radius += tick * 6.6
+      if (!wave.hit && distance(this.hero, wave) <= wave.radius + 0.12) {
+        wave.hit = true
+        this.hurt(26, wave)
+      }
+      if (wave.radius > 19) this.waves.splice(i, 1)
+    }
+  }
+
+  private hurt(amount: number, from: Point) {
+    const h = this.hero
+    if (h.immune > 0) return
+    if (h.action === 'roll' && h.time >= rollStart && h.time <= rollEnd) {
+      h.focus = Math.min(maxFocus, h.focus + 0.4)
+      h.stamina = Math.min(100, h.stamina + 10)
+      this.stats.dodges++
+      this.events.push({ kind: 'evade', at: position(h) })
+      return
+    }
+    const damage = Math.min(h.health, Math.round(amount * (1 + 0.1 * (this.level - 1))))
+    h.health -= damage
+    this.stats.damageTaken += damage
+    h.immune = 0.76
+    h.action = 'hurt'
+    h.comboTime = h.time = 0
+    recoil(h, from, 7.5)
+    this.hitStop = 0.073
+    this.buffered = null
+    this.events.push({ kind: 'damage', at: position(h) })
+    if (h.health <= 0) this.finish('lose')
+  }
+
+  private finish(result: 'win' | 'lose') {
+    this.result = result
+    this.events.push({ kind: result, at: position(result === 'win' ? this.fiend : this.hero) })
+  }
+}

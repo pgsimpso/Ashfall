@@ -1,0 +1,30 @@
+// All distances in metres, times in seconds. Animation and simulation share contact times.
+export const actions = {
+  light:  { cost: 16, contact: 0.22, duration: 0.54, reach: 2.20, step: 0.72, damage: 29, poise: 12 },
+  return: { cost: 17, contact: 0.24, duration: 0.58, reach: 2.28, step: 0.54, damage: 34, poise: 16 },
+  cleave: { cost: 21, contact: 0.37, duration: 0.79, reach: 2.42, step: 0.70, damage: 45, poise: 28 },
+  heavy:  { cost: 32, contact: 0.55, duration: 1.02, reach: 2.52, step: 1.00, damage: 68, poise: 46 },
+  burst:  { cost: 0, contact: 0.32, duration: 0.79, reach: 7.5, step: 0, damage: 54, poise: 100 },
+  heal:   { cost: 0, contact: 0.63, duration: 1.06, reach: 0, step: 0, damage: 0, poise: 0 },
+  roll:   { cost: 21, contact: 0, duration: 0.62, reach: 0, step: 2.64, damage: 0, poise: 0 },
+  hurt:   { cost: 0, contact: 0, duration: 0.39, reach: 0, step: 0, damage: 0, poise: 0 },
+}
+export type Action = keyof typeof actions
+export type Command = Exclude<Action, 'hurt' | 'return' | 'cleave'>
+
+export const attacks = {
+  slam:   { contact: 1.06, duration: 2.39, reach: 3.45, arc: 0.52, step: 1.14, damage: 31 },
+  sweep:  { contact: 0.82, duration: 1.82, reach: 3.22, arc: 1.95, step: 0.55, damage: 24 },
+  return: { contact: 0.70, duration: 1.96, reach: 3.15, arc: 1.70, step: 0.65, damage: 25 },
+  leap:   { contact: 1.32, duration: 2.80, reach: 2.78, arc: 1.25, step: 5.2, damage: 36 },
+  nova:   { contact: 1.46, duration: 2.85, reach: 2.25, arc: Math.PI, step: 0, damage: 32 },
+  rage:   { contact: 1.92, duration: 3.06, reach: 2.25, arc: Math.PI, step: 0, damage: 30 },
+}
+export type Attack = keyof typeof attacks
+export const rollStart = 0.035
+export const rollEnd = 0.425
+export const arena = { x: 4.85, z: 7.55 }
+export const maxFlasks = 3
+export const maxFocus = 2
+export const flaskHealth = 45
+export const tick = 1 / 120
