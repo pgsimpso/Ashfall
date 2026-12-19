@@ -1,6 +1,6 @@
 # Ashfall asset notes
 
-The encounter, investigator, fiend and church are original real-time 3D builds based on the provided clip and three design sheets. The game samples the audio of the supplied `gemini_generated_video_1e71a765.mp4` via `src/assets/encounter.mp3`. The video itself is neither bundled nor played.
+The encounter, investigator, fiend and church are original real-time 3D builds based on the provided clip and nine design sheets. The game samples the audio of the supplied `gemini_generated_video_1e71a765.mp4` via `src/assets/encounter.mp3`. The video itself is neither bundled nor played.
 
 The build includes the license texts for Three.js and the Cinzel typeface in `dist/THIRD-PARTY-NOTICES.txt`. The portable HTML also contains those notices.
 
@@ -19,7 +19,7 @@ The following [Poly Haven materials are CC0](https://polyhaven.com/license). Loc
 
 ## Artwork
 
-The four local WebP images below were created with the built-in imagegen tool. These are the full generation prompts.
+The five local WebP images below were created with the built-in imagegen tool. These are the full generation prompts.
 
 ### `src/assets/sky.webp`
 
@@ -46,3 +46,8 @@ Unified painterly realism, highly legible iconic silhouettes at small size. Fine
 
 logo-brand
 square distressed print decal texture for back of a black jacket in a dark fantasy video game. An authentic vintage fire brigade turnout gear insignia. Pure flat art filling the square, isolated on solid pitch black. Strictly single-color warm cream ink screen printed on pure solid black field. No lighting, no cloth folds, no gradients. The design is centered, VERY bold, solemn, symmetrical and legible at small size. Scuffed weathered ink, clean outer edges and deep black negative spaces. Top third: the word "HOUSTON" in large arched, very bold slightly condensed block college lettering. The slightly smaller text "FIRE DEPT" just below, also arched. In the middle a glorious iconic wide spread eagle with wings outstretched behind two crossed firefighter pickhead axes and a small fire service Maltese cross with a five-pointed star in it. Engraved vintage tattoo style, clean woodcut lines, condensed, not too complex. Bottom third has the word "ARSON" in a very bold straight horizontal line and "INVESTIGATOR" in a slightly smaller bold block condensed sans serif line beneath filling the whole width. No additional words, no outer frame, no enclosing circle, no rounded badge shape, just the four lines of text and the center artwork. Spelling must be perfect.
+
+### `src/assets/houston.webp`
+
+stylized-concept
+Ultra wide cinematic 2.5:1 horizontal panoramic environment texture for the far distance in a realistic gothic dark fantasy 3D game set in an inundated Texas city. An ominous, luminous warm storm breaks over the unmistakable downtown Houston skyline. Eerie modern skyscrapers, clustered downtown to the right, a couple of thin distant gothic church spires in haze left, all rising out of dense churning pearly mist. No trees, poles, wires, rocks, monuments, ships, people, flames, vehicles, text, borders, or nearby foreground whatsoever. Very far away from all the buildings, the entire lower quarter of frame fades into featureless luminous blue-grey fog over floodwater. Smooth low clean horizon, base of buildings at 73% image height, tallest buildings reach halfway up the frame. Top 60 percent a magnificent backdrop of towering volumetric storm clouds, streaks of rain, fractured beams of brilliant yellow-white late afternoon sun angling downward into the haze, brilliantly backlit billowing smoke. Deep slate blue, sepia, beautiful desaturated honey-gold highlights. Sun hidden behind the thinnest clouds at 40% from left 30% from top, soft-edged. Richly textured painterly realism, sweeping oil paint brush marks in the sky, fine detailed distant city silhouette. Clouds fill top corners while soft at the edges. This is a background panorama, open sky dominates, level horizon, no tilt.

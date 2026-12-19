@@ -25,6 +25,7 @@ export function hints() {
     document.body.dataset.input = device
     if (pad) document.querySelector('#pad-name')!.textContent = names[device]
     const table = pad ? labels[device] : keyboard
-    for (const node of nodes) node.textContent = table[node.dataset.bind as Binding] ?? ''
+    for (const node of nodes) node.textContent = !pad && node.dataset.use !== undefined
+      ? 'E' : table[node.dataset.bind as Binding] ?? ''
   }
 }

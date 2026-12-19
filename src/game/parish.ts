@@ -123,7 +123,7 @@ export class Parish {
       if (id === 'fiend') {
         if (distance(this.hero, bowl) < 9.2) return id
       } else if (id === 'bell') {
-        if (inside(this.hero, -5.65, 5.65, -33, -10.1)) return id
+        if (inside(this.hero, -9.45, 9.45, -33, -10.1)) return id
       } else {
         if (id === 'east' && this.hero.x < 40) continue
         if (id === 'road' && this.hero.z < 14) continue

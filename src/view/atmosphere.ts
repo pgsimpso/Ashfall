@@ -193,22 +193,24 @@ export class Ripples {
   }
 }
 
-export function atmosphere(scene: Scene, ground: Group, clock: { value: number }) {
+export function atmosphere(scene: Scene, ground: Group, clock: { value: number }, district = false) {
   const drops = rain(scene, clock)
   const haze = mist(scene, clock)
   const ripples = new Ripples(ground)
   const rand = randomSource(471)
-  for (const side of [-1, 1]) {
+  if (!district) for (const side of [-1, 1]) {
     for (const [x, z] of [[3.48, -9.8], [4.14, 8.57]]) shadow(ground, 2, 1.8).position.set(side * x, 0.017, z)
     for (const z of [-10, -5, 0, 5, 10]) shadow(ground, 4.4, 4.4).position.set(side * 6, 0.018, z)
   }
   let next = 0
   return {
     ripples,
-    update(dt: number) {
+    update(dt: number, x = 0, z = 0) {
+      drops.position.set(x, 0, z)
+      haze.position.set(x, 0, z)
       next -= dt
       if (next < 0) {
-        ripples.spawn(rand() * 9.6 - 4.8, rand() * 17 - 8.5, 0.15 + 0.21 * rand())
+        ripples.spawn(x + rand() * 9.6 - 4.8, z + rand() * 17 - 8.5, 0.15 + 0.21 * rand())
         next += 0.064
       }
       ripples.update(dt)

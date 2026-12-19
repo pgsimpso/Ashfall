@@ -9,6 +9,8 @@ import type { Maps } from '../art/materials.ts'
 // that reflection up with two scales of relief and the height of the individual slabs.
 export class WetFloor {
   readonly ground = new Group()
+  readonly stone: MeshStandardMaterial
+  readonly slate: MeshStandardMaterial
   private readonly mirror = new PerspectiveCamera()
   private readonly target: WebGLRenderTarget
   private readonly size = new Vector2()
@@ -16,11 +18,12 @@ export class WetFloor {
   private readonly direction = new Vector3()
   private readonly time = { value: 0 }
 
-  constructor(scene: Scene, maps: Maps, hdr: boolean) {
+  constructor(scene: Scene, maps: Maps, hdr: boolean, chapel = true) {
     this.target = new WebGLRenderTarget(1, 1, { type: hdr ? HalfFloatType : UnsignedByteType })
     scene.add(this.ground)
-    const floor = this.makeMaterial(maps('flagstone'), maps('flagstone-n'), maps)
-    const sides = this.makeMaterial(maps('slate'), maps('slate-n'), maps)
+    this.stone = this.makeMaterial(maps('flagstone'), maps('flagstone-n'), maps)
+    this.slate = this.makeMaterial(maps('slate'), maps('slate-n'), maps)
+    if (!chapel) return
     const strip = (material: MeshStandardMaterial, x: number, width: number, u: number, v: number) => {
       const shape = new PlaneGeometry(width, 27)
       const uv = shape.getAttribute('uv')
@@ -29,8 +32,8 @@ export class WetFloor {
       slab.rotation.x = -Math.PI / 2
       slab.castShadow = false
     }
-    strip(floor, 0, 5.4, 2, 14)
-    for (const side of [-1, 1]) strip(sides, side * 6.7, 8, 1.9, 7)
+    strip(this.stone, 0, 5.4, 2, 14)
+    for (const side of [-1, 1]) strip(this.slate, side * 6.7, 8, 1.9, 7)
   }
 
   resize(width: number, height: number, reflect: boolean) {

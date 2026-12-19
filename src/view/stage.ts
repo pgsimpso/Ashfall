@@ -10,14 +10,17 @@ import { illuminate } from './light.ts'
 import { ChaseCamera } from './camera.ts'
 import { HeroMotion } from './heroMotion.ts'
 import { FiendMotion } from './fiendMotion.ts'
-import type { Duel } from '../game/duel.ts'
+import { Duel } from '../game/duel.ts'
+import { enemies } from '../game/layout.ts'
+import type { Parish } from '../game/parish.ts'
+import { makeDistrict } from '../art/district.ts'
 import { Film } from './film.ts'
 import { WetFloor } from './wetFloor.ts'
 import { atmosphere, contactShadows } from './atmosphere.ts'
 import { makeEffects } from './effects.ts'
 import { preferences } from '../ui/preferences.ts'
 
-export async function createStage(canvas: HTMLCanvasElement) {
+export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   const renderer = new WebGLRenderer({ canvas, powerPreference: 'high-performance', alpha: false })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
@@ -25,8 +28,9 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const scene = new Scene()
   scene.background = new Color(0x21384d)
   scene.fog = new FogExp2(0x2d4050, 0.029)
-  const camera = new PerspectiveCamera(46, 1, 0.065, 92)
+  const camera = new PerspectiveCamera(46, 1, 0.065, 180)
   const chase = new ChaseCamera()
+  chase.district = !!parish
   const target = new Vector3()
 
   const moon = illuminate(renderer, scene, hdr)
@@ -34,17 +38,19 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const clock = { value: 0 }
   const map = await loadMaps()
   const m = materials(map)
-  const floor = new WetFloor(scene, map, hdr)
+  const floor = new WetFloor(scene, map, hdr, !parish)
   const film = new Film(hdr)
-  const chapel = makeChapel(scene, m, clock)
+  const chapel = parish ? undefined : makeChapel(scene, m, clock)
+  const district = parish ? makeDistrict(scene, m, clock, floor, parish, moon) : undefined
+  const idle = new Duel()
   const hero = investigator(scene, m, clock)
   const demon = fiend(scene, m, clock)
   const heroMotion = new HeroMotion()
   const fiendMotion = new FiendMotion()
-  const air = atmosphere(scene, floor.ground, clock)
+  const air = atmosphere(scene, floor.ground, clock, !!parish)
   const shadeHero = contactShadows(floor.ground, hero, 1)
   const shadeFiend = contactShadows(floor.ground, demon, 1.48)
-  const fx = makeEffects(scene, chase, clock, chapel.sources, air.ripples, hero, demon)
+  const fx = makeEffects(scene, chase, clock, chapel?.sources ?? [], air.ripples, hero, demon)
 
   function resize() {
     const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight)
@@ -73,18 +79,26 @@ export async function createStage(canvas: HTMLCanvasElement) {
     clock.value = time
     chase.update(camera, duel, dt, time, endTime)
     heroMotion.update(hero, duel, time, dt, endTime)
-    fiendMotion.update(demon, duel, time, dt, endTime)
+    const id = district?.nearest()
+    const enemy = id ? enemies[id] : undefined
+    if (duel.kind === 'roam' && enemy) Object.assign(idle.fiend, enemy)
+    fiendMotion.update(demon, duel.kind === 'roam' ? idle : duel, time, dt, endTime)
+    demon.root.scale.setScalar(enemy?.kind === 'watch' ? .74 : enemy?.kind === 'bell' ? 1.29 : 1)
+    if (parish && enemy) demon.root.position.y = enemy.y - parish.height
     const storm = time % 19.4
     const lightning = chase.reducedMotion ? 0 :
       Math.max(0, 1 - Math.abs(storm - 9.05) * 12, 0.62 - Math.abs(storm - 9.28) * 6)
     moon.intensity = 1.45 + 2.4 * lightning
-    chapel.update(time, lightning, camera.position, duel.hero)
+    chapel?.update(time, lightning, camera.position, duel.hero)
+    district?.update(dt, camera, lightning)
     fx.footfall(hero, heroMotion.gait.step)
     fx.footfall(demon, fiendMotion.gait.step)
     const { hurt, flash } = fx.draw(duel, dt, endTime)
+    if (district && !enemy) demon.root.visible = false
     shadeHero()
     shadeFiend()
-    air.update(dt)
+    if (parish) air.update(dt, duel.hero.x, duel.hero.z)
+    else air.update(dt)
     floor.render(renderer, scene, camera, clock.value)
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)

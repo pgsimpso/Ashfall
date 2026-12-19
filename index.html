@@ -8,7 +8,7 @@
     <title>Ashfall • St. Jude Parish</title>
   </head>
   <body>
-    <canvas id="game" aria-label="Ashfall, a third-person duel in St. Jude Parish"></canvas>
+    <canvas id="game" aria-label="Ashfall, a third-person adventure at St. Jude Parish"></canvas>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <symbol id="sound-on" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></symbol>
       <symbol id="sound-off" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
@@ -38,6 +38,7 @@
         </div>
       </div>
       <div class="location"><span>St. Jude Parish</span></div>
+      <div id="objective" hidden></div>
       <i id="target" aria-hidden="true" hidden></i>
       <nav class="menu" aria-label="Game options">
         <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg class="keys-icon"><use href="#keyboard"/></svg><svg class="pad-icon" viewBox="0 0 30 22"><path d="M8 4h14q3 0 4 4l2 9q-1 6-8-1H10q-7 7-8 1l2-9q1-4 4-4Z"/><path d="M7 10h6m-3-3v6m9-2h1m2-3h1"/></svg><span>Controls</span></button>
@@ -59,6 +60,7 @@
       </section>
       <section class="boss" aria-label="Boss">
         <div id="notice" role="status" aria-live="polite"></div>
+        <button id="use" data-action="use" hidden><kbd data-bind="start" data-use></kbd><span></span></button>
         <div class="boss-heading"><svg><use href="#ornament"/></svg><h1>Ash Fiend</h1><svg><use href="#ornament"/></svg></div>
         <div class="rail">
           <div id="boss-health" class="meter health" role="meter" aria-label="Ash Fiend health" aria-valuemin="0" aria-valuemax="680">
@@ -69,7 +71,7 @@
         <div class="instructions">
           <span class="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
           <button data-action="roll"><kbd data-bind="roll">Space</kbd> Dodge</button>
-          <button class="engage" data-action="start"><kbd data-bind="start">Enter</kbd><span>Tap to</span> Engage</button>
+          <button class="engage" data-action="start"><kbd data-bind="start">Enter</kbd><span>Tap to</span><b>Engage</b></button>
         </div>
         <div class="combat-hints"><kbd data-bind="roll"></kbd> Dodge <kbd data-bind="lock"></kbd> <span id="lock-label">Unlock</span></div>
       </section>
@@ -96,6 +98,7 @@
             <div>Pause <span><kbd>Esc</kbd></span></div>
             <div>Target lock <span>Middle click <kbd>T</kbd></span></div>
             <div>Free look <span>Drag or arrows</span></div>
+            <div class="journey">Interact <span><kbd>E</kbd></span></div>
           </div>
           <p class="touch-help">Move with the left stick. Tap the axe to strike, the flask to heal, or the lantern for a burst. Tap the crosshair to toggle lock. Drag the view when free.</p>
           <div class="pad-help">
@@ -111,6 +114,7 @@
               <div>Healing flask <kbd data-bind="heal"></kbd></div>
               <div>Lantern burst <span><kbd data-bind="burst"></kbd> or <kbd data-bind="alt"></kbd></span></div>
               <div>Pause <kbd data-bind="pause"></kbd></div>
+              <div class="journey">Interact <kbd data-bind="start"></kbd></div>
             </div>
           </div>
           <p class="tip">Roll as the mace flares. Strike while the fiend recovers. Axe hits and well-timed dodges recharge your lantern.</p>
@@ -119,6 +123,7 @@
             <button data-action="motion">Motion <em>Full</em></button>
             <button data-action="quality">Graphics <em>High</em></button>
           </div>
+          <button id="mode" data-action="mode">Explore the parish</button>
           <div id="vigils" hidden>
             <button aria-label="Previous vigil">‹</button>
             <span aria-live="polite"></span>

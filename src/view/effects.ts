@@ -172,10 +172,10 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     ashTime += dt
     while (ashTime > 0.012) {
       ashTime -= 0.012
-      sparks.cinder(point.set(...sources[Math.floor(rnd() * sources.length)]))
+      if (sources.length) sparks.cinder(point.set(...sources[Math.floor(rnd() * sources.length)]))
       if (swinging) sparks.cinder(blade)
       if (rnd() < 0.49) {
-        point.set(rnd() * 13 - 6.5, 0.33 + rnd() * 5.4, rnd() * 20 - 10)
+        point.set(h.x + rnd() * 13 - 6.5, 0.33 + rnd() * 5.4, h.z + rnd() * 20 - 10)
         const dust = sparks.emit(point, rnd() < 0.57 ? 0xff842a : 0xc0e2ff, 0.106 + rnd() ** 5 * 2.09,
           0.004 + rnd() * 0.012, 3 + rnd() * 3.44, -0.019, 0.016, 0.1)
         dust.velocity.set(0.08 + rnd() * 0.35, rnd() * 0.46 - 0.17, rnd() * 0.25)

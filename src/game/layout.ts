@@ -32,7 +32,7 @@ export const evidence = [
     text: 'A saint’s red halo, still hot under the water. The forebay crew tried to seal the fire below the nave.',
   },
   {
-    x: -17.3, z: -32.6, y: 0, name: 'Bell wire', reward: '+35% lantern damage',
+    x: -22, z: -32.6, y: 0, name: 'Bell wire', reward: '+35% lantern damage',
     text: 'Copper from a bell pull. Each toll carried fire down the wire to the pumps. The bell keeper started the blaze.',
   },
 ] as const
@@ -40,7 +40,7 @@ export const evidence = [
 export const enemies = {
   road: { x: 20, z: 18.5, y: -3, yaw: -Math.PI / 2, kind: 'watch', name: 'Drowned Watchman' },
   east: { x: 44, z: -16.5, y: -9, yaw: Math.PI, kind: 'watch', name: 'Sluice Watchman' },
-  west: { x: -14.5, z: -18, y: 0, yaw: 0, kind: 'watch', name: 'Choir Watchman' },
+  west: { x: -19.8, z: -18, y: 0, yaw: 0, kind: 'watch', name: 'Choir Watchman' },
   fiend: { x: 25, z: -44.4, y: -9, yaw: Math.PI, kind: 'fiend', name: 'Ash Fiend' },
   bell: { x: 0, z: -23, y: 0, yaw: Math.PI, kind: 'bell', name: 'The Bell Keeper' },
 } as const
@@ -66,12 +66,12 @@ export function areaAt(p: Point, gates: GateState): Area | undefined {
   if (distance(p, bowl) <= 9.74) return 'cistern'
   if (gates.sluice && inside(p, 2.3, 16, -43.77, -40.23)) return 'cistern'
   if (inside(p, -2.3, 2.3, -44.05, -39.95)) return 'lift'
-  if (inside(p, -18.9, -2.3, -44, -40) || inside(p, -18.9, -10.8, -40, -1.54)) return 'gallery'
-  if (inside(p, -10.8, -6.3, -6.16, -2.84)) return 'porch'
-  if (inside(p, -6.3, 6.3, -7.53, -0.58)) return 'porch'
+  if (inside(p, -24, -2.3, -44, -40) || inside(p, -24, -15.8, -40, -1.54)) return 'gallery'
+  if (inside(p, -15.8, -6.3, -6.16, -2.84)) return 'porch'
+  if (inside(p, -9.45, 9.45, -7.53, -0.58)) return 'porch'
   if (gates.doors && inside(p, -1.88, 1.88, -0.59, 0.59)) return 'porch'
   if (gates.veil && inside(p, -2.56, 2.56, -9.05, -7.52)) return 'nave'
-  if (inside(p, -5.65, 5.65, -32.9, -9)) return 'nave'
+  if (inside(p, -9.45, 9.45, -32.9, -9)) return 'nave'
 }
 
 export function elevation(area: Area, z: number, gates: GateState) {
@@ -120,8 +120,8 @@ export function battleBoundary(id: EnemyId) {
       }
       return
     }
-    const [minX, maxX, minZ, maxZ] = id === 'bell' ? [-5.58, 5.58, -32.6, -9.34]
-      : id === 'road' ? [9, 30, 14, 24] : id === 'east' ? [40, 49, -27, -4] : [-18.9, -10.8, -40, -2]
+    const [minX, maxX, minZ, maxZ] = id === 'bell' ? [-9.38, 9.38, -32.6, -9.34]
+      : id === 'road' ? [9, 30, 14, 24] : id === 'east' ? [40, 49, -27, -4] : [-24, -15.8, -40, -2]
     p.x = clamp(p.x, minX, maxX)
     p.z = clamp(p.z, minZ, maxZ)
   }

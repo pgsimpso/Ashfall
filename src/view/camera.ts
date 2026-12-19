@@ -17,6 +17,7 @@ export class ChaseCamera {
   private readonly from = new Vector3()
   private readonly rotation = new Quaternion()
   reducedMotion = false
+  district = false
 
   kick(size: number) {
     this.shake = Math.max(this.shake, size)
@@ -26,11 +27,12 @@ export class ChaseCamera {
     const h = duel.hero, f = duel.fiend
     const target = bearing(h, f)
     if (this.last !== duel) {
+      const blend = this.district && this.last && distance(this.last.hero, h) < 1.1
       this.last = duel
       this.shake = 0
       this.yaw = target
       this.close = this.combat = this.rise = 0
-      this.locked = duel.locked
+      if (!blend) this.locked = duel.locked
       this.transition = 0
     }
     if (this.locked !== duel.locked) {
@@ -51,7 +53,7 @@ export class ChaseCamera {
     this.shake *= Math.exp(-dt * 13)
     // Clear the exterior wall if the shoulder camera travels outside the nave.
     const over = camera.position
-    camera.near = Math.max(0.065, (Math.abs(over.x) - 8.3) * 1.4, (Math.abs(over.z) - 10.54) * 1.4)
+    camera.near = this.district ? 0.065 : Math.max(0.065, (Math.abs(over.x) - 8.3) * 1.4, (Math.abs(over.z) - 10.54) * 1.4)
     camera.updateProjectionMatrix()
   }
 

@@ -2,9 +2,9 @@ import { still, type Move } from './duel.ts'
 import type { Command } from './moves.ts'
 import { Devices } from './devices.ts'
 
-export type Request = Command | 'start' | 'move' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen' | 'quality' | 'motion' | 'lock'
+export type Request = Command | 'start' | 'move' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen' | 'quality' | 'motion' | 'lock' | 'use' | 'mode'
 const keys: Record<string, Request> = {
-  KeyJ: 'light', KeyK: 'heavy', KeyQ: 'burst', KeyF: 'heal', Space: 'roll', KeyT: 'lock',
+  KeyJ: 'light', KeyK: 'heavy', KeyQ: 'burst', KeyF: 'heal', Space: 'roll', KeyT: 'lock', KeyE: 'use',
   Enter: 'start', Escape: 'pause', KeyP: 'pause', KeyM: 'mute', KeyH: 'help', KeyR: 'retry',
 }
 const directions = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight'])

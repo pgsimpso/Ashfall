@@ -279,6 +279,25 @@ h1 {
 .engage kbd { color: #ffe8bd; border-color: #dcb579 }
 .playing .instructions { opacity: 0; transition: opacity .5s; visibility: hidden }
 .playing .boss { bottom: .38em }
+.engage b { font-weight: 400 }
+body:not(.parish) .pairs .journey { display: none }
+.roam .boss-heading, .roam .rail, .roam .combat-hints { display: none !important }
+.roam.playing .instructions { display: none }
+.roam.playing .boss, .pad .roam.playing .boss { bottom: 3.6em }
+.parish .roam .location { opacity: 1 }
+#objective {
+  position: absolute; top: 5.1em; left: 50%; transform: translateX(-50%); color: #ffedcf;
+  text-align: center; font-size: .93em; letter-spacing: .03em; width: min(39vw, 32em);
+}
+#use, #mode {
+  padding: .64em 2.2em; gap: .73em; font: 500 .94em var(--serif); letter-spacing: .044em;
+  border-block: 1px solid #c49e60a3; color: #ffebc9;
+  background: linear-gradient(90deg, transparent, #130f0bdd 17%, #130f0bdd 83%, transparent);
+}
+#mode { color: var(--gold); margin-top: .47em; font-size: .84em }
+@media (max-aspect-ratio: 5/4), (max-width: 760px) {
+  #objective { top: 9.6em; width: 54vw }
+}
 
 /* Pause and end-of-fight menus share the same frame. */
 #panel {

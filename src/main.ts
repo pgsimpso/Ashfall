@@ -2,21 +2,23 @@ import './styles.css'
 import { createStage } from './view/stage.ts'
 import { controls, type Request } from './game/controls.ts'
 import { Duel } from './game/duel.ts'
+import { Parish } from './game/parish.ts'
 import { tick } from './game/moves.ts'
 import { hud } from './ui/hud.ts'
-import { progress, toggle } from './ui/preferences.ts'
+import { loadCase, progress, saveCase, toggle } from './ui/preferences.ts'
 import { sound } from './audio/sound.ts'
 
 async function main() {
   const canvas = document.querySelector('canvas')!
   const audio = sound()
-  const stage = await createStage(canvas)
-  let duel = new Duel(progress.selected)
+  const parish = new URLSearchParams(location.search).has('duel') ? undefined : new Parish(loadCase(), saveCase)
+  const stage = await createStage(canvas, parish)
+  let duel = parish?.duel ?? new Duel(progress.selected)
   let active = false, paused = false, finished = false
   let time = 0, endTime = 0, remaining = 0, previous = 0
   let redraw = true
   const input = controls(canvas, dispatch, () => duel.locked)
-  const ui = hud(dispatch, input.analog)
+  const ui = hud(dispatch, input.analog, parish)
 
   function dispatch(action: Request) {
     request(action)
@@ -24,8 +26,14 @@ async function main() {
   }
 
   function reset(level: number, begin: boolean) {
-    progress.selected = level
-    duel = new Duel(level)
+    if (parish) {
+      if (duel.result === 'win') parish.leaveBattle()
+      else parish.respawn()
+      duel = parish.duel
+    } else {
+      progress.selected = level
+      duel = new Duel(level)
+    }
     endTime = remaining = 0
     paused = finished = false
     active = begin
@@ -45,10 +53,25 @@ async function main() {
 
   function request(action: Request) {
     switch (action) {
+      case 'mode':
+        location.search = parish ? '?duel' : '?parish'
+        return
+      case 'use':
+        if (parish && !paused && !duel.result) {
+          active = true
+          parish.interact()
+        }
+        return
       case 'lock':
         if (paused || duel.result) return
+        if (parish && !parish.enemy) {
+          parish.acquire()
+          duel = parish.duel
+          return
+        }
         if (duel.locked) stage.unlock(duel)
         else duel.locked = true
+        if (parish) parish.autoLock = duel.locked
         ui.message(duel.locked ? 'Target locked' : 'Free camera', time, 0.8)
         return
       case 'fullscreen': {
@@ -80,7 +103,8 @@ async function main() {
         if (!paused && !duel.result) active = true
         return
       case 'start':
-        if (finished) reset(duel.level + (duel.result === 'win' ? 1 : 0), true)
+        if (finished) return reset(duel.level + (duel.result === 'win' ? 1 : 0), true)
+        if (parish && active && !paused) return parish.interact()
         if (paused && ui.choice !== duel.level) return reset(ui.choice, true)
         if (paused) {
           paused = false
@@ -92,7 +116,10 @@ async function main() {
       default:
         if (paused || duel.result) return
         active = true
-        duel.command(action)
+        if (parish) {
+          parish.command(action)
+          duel = parish.duel
+        } else duel.command(action)
     }
   }
 
@@ -118,7 +145,10 @@ async function main() {
         remaining += dt
         const movement = input.move()
         while (remaining >= tick) {
-          duel.step(movement)
+          if (parish) {
+            parish.step(movement)
+            duel = parish.duel
+          } else duel.step(movement)
           remaining -= tick
         }
       }
@@ -126,7 +156,11 @@ async function main() {
       if (active) audio.update(duel, steps.hero, steps.fiend)
       ui.update(duel, time, active, steps.target)
       duel.events.length = 0
-      if (endTime >= (duel.result === 'win' ? 2.41 : 1.68)) {
+      if (parish && duel.result === 'win' && parish.enemy !== 'bell' && endTime >= (duel.kind === 'watch' ? 1.52 : 2.32)) {
+        parish.leaveBattle()
+        duel = parish.duel
+        endTime = 0
+      } else if (endTime >= (duel.result === 'win' ? 2.41 : 1.68)) {
         finished = true
         ui.finish(duel)
       }

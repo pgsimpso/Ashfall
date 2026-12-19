@@ -2,6 +2,8 @@ import { hints } from './hints.ts'
 import type { Request } from '../game/controls.ts'
 import type { Cue, Duel, Move } from '../game/duel.ts'
 import { maxFocus } from '../game/moves.ts'
+import { areas, enemies } from '../game/layout.ts'
+import type { Parish } from '../game/parish.ts'
 import { duration, preferences, progress, record } from './preferences.ts'
 
 function find<T extends HTMLElement = HTMLElement>(selector: string) {
@@ -29,7 +31,7 @@ const warnings = {
   healthy: 'Health is full',
 }
 
-export function hud(dispatch: (request: Request) => void, analog: Move) {
+export function hud(dispatch: (request: Request) => void, analog: Move, parish?: Parish) {
   const ui = find('#hud')
   const panel = find<HTMLDialogElement>('#panel')
   const title = find('#heading'), primary = find<HTMLButtonElement>('#primary'), restart = find('#restart')
@@ -41,6 +43,9 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   const lock = find('.menu [data-action=lock]'), target = find('#target')
   const lockLabel = find('#lock-label')
   const starting = find('.engage')
+  const objective = find('#objective'), where = find('.location span')
+  const interact = find('#use'), label = find('#use span')
+  const mode = find('#mode')
   const stick = find('#stick')
   const vigils = find('#vigils')
   let choice = 1, current = 1, inCombat = false
@@ -51,6 +56,11 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   let resultTime: ReturnType<typeof record> | undefined
 
   function ready() {
+    document.body.classList.toggle('parish', !!parish)
+    if (parish) {
+      find('.engage b').textContent = 'Explore'
+      mode.textContent = 'Practice the Ash Fiend duel'
+    }
     find('#loading').remove()
     ui.hidden = false
     settings()
@@ -99,7 +109,17 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
       bossName.textContent = duel.level === 1 ? 'Ash Fiend' : 'Ash Fiend · ' + duel.level
     }
     // Save on the decisive hit, even if the player skips the ending with R.
-    if (duel.result) resultTime ??= record(duel.level, duel.elapsed, duel.result === 'win')
+    if (parish) {
+      const zone = areas[parish.area]
+      if (where.textContent !== zone) where.textContent = zone
+      ui.classList.toggle('roam', !parish.enemy)
+      objective.hidden = !!parish.enemy
+      if (objective.textContent !== parish.objective) objective.textContent = parish.objective
+      const prompt = parish.prompt()
+      interact.hidden = !prompt
+      if (prompt && label.textContent !== prompt.text) label.textContent = prompt.text
+      if (parish.enemy && bossName.textContent !== enemies[parish.enemy].name) bossName.textContent = enemies[parish.enemy].name
+    } else if (duel.result) resultTime ??= record(duel.level, duel.elapsed, duel.result === 'win')
     ui.classList.toggle('playing', active)
     if (lock.getAttribute('aria-pressed') !== String(duel.locked)) {
       lock.setAttribute('aria-pressed', String(duel.locked))
@@ -123,6 +143,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
     find('.burst').classList.toggle('empty', h.focus < 1)
     for (const event of duel.events) process(event, time)
     if (time > expires && notice.textContent) notice.textContent = ''
+    if (parish && parish.noticeTime > 0 && notice.textContent !== parish.notice) message(parish.notice, time, parish.noticeTime)
     if (time > damageUntil && damage.textContent) damage.textContent = ''
   }
 
@@ -142,13 +163,18 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   function select(level: number) {
     const last = progress.unlocked
     choice = level < 1 ? last : level > last ? 1 : level
-    vigils.hidden = last === 1
+    vigils.hidden = !!parish || last === 1
     find('#vigils span').textContent = 'Vigil ' + choice + ' of ' + last
     const change = current !== choice
     primary.textContent = change ? 'Start vigil ' + choice : inCombat ? 'Resume' : 'Begin duel'
     const retry = inCombat && !change
     restart.dataset.action = retry ? 'retry' : 'pause'
     restart.textContent = retry ? 'Restart' : 'Back'
+    if (parish) {
+      primary.textContent = inCombat ? 'Resume' : 'Explore'
+      if (retry) restart.textContent = 'Return to lantern'
+      find('#guide .tip').textContent = parish.objective + ' · Rest at blue flames to save and refill supplies.'
+    }
   }
   find('#vigils button:first-child').addEventListener('click', () => select(choice - 1))
   find('#vigils button:last-child').addEventListener('click', () => select(choice + 1))
@@ -166,7 +192,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
 
   function finish(duel: Duel) {
     const won = duel.result === 'win'
-    const { best, improved } = resultTime!
+    const { best, improved } = resultTime ?? { best: 0, improved: false }
     const left = Math.ceil(duel.fiend.health / duel.fiend.maxHealth * 100)
     guide.hidden = true
     result.hidden = false
@@ -187,6 +213,14 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
     primary.textContent = won ? 'Vigil ' + (duel.level + 1) : 'Try again'
     restart.textContent = won ? 'Rematch' : 'Controls'
     restart.dataset.action = won ? 'retry' : 'help'
+    if (parish) {
+      title.textContent = won ? 'Bell Keeper slain' : 'You fell'
+      find('#summary').textContent = won ? 'The bells fall silent. St. Jude stands.' : 'Return to ' + parish.rested + '. Your case file is safe.'
+      find('#debrief').textContent = won ? 'The flooded district is open for further investigation.' : 'Roll as the weapon flares. Use the lantern to break a wind-up.'
+      primary.textContent = won ? 'Keep exploring' : 'Return to lantern'
+      restart.textContent = won ? 'Practice duel' : 'Controls'
+      restart.dataset.action = won ? 'mode' : 'help'
+    }
     open()
   }
 
