@@ -1,11 +1,11 @@
 import { angleDelta, bearing, clamp, distance, offset, ramp, type Point } from './math.ts'
 import {
-  actions, arena, attacks, flaskHealth, isRing, maxFlasks, maxFocus, rollEnd, rollStart, staggerDuration, tick,
+  actions, arena, attacks, knellDelay, comboWindow, flaskHealth, isRing, maxFlasks, maxFocus, rollEnd, rollStart, staggerDuration, tick,
   type Action, type Command, type Attack,
 } from './moves.ts'
 
 export type Move = { right: number; forward: number; sprint: boolean }
-export type Opponent = 'fiend' | 'watch' | 'bell' | 'roam'
+export type Opponent = keyof typeof profiles | 'roam'
 type Boundary = (body: Point, before: Point) => void
 export const still: Move = { right: 0, forward: 0, sprint: false }
 
@@ -61,11 +61,27 @@ function position(p: Point): Point {
   return { x: p.x, z: p.z }
 }
 
-const pattern: Attack[] = ['slam', 'sweep', 'slam', 'nova', 'sweep', 'leap']
-const enraged: Attack[] = ['sweep', 'leap', 'nova', 'slam', 'sweep', 'nova', 'leap']
-const watch: Attack[] = ['jab', 'sweep', 'jab']
-const bells: Attack[] = ['lash', 'reap', 'knell', 'lash', 'sweep']
-const tolling: Attack[] = ['reap', 'knell', 'lash', 'knell', 'sweep', 'leap']
+const guard = { hp: 118, speed: 2.65, clearance: 0.91, regular: true }
+const profiles = {
+  watch: guard,
+  choir: guard,
+  hound: { hp: 108, speed: 3.35, clearance: 1.42, regular: true },
+  fiend: { hp: 680, speed: 1.78, clearance: 1.17, regular: false },
+  bell:  { hp: 860, speed: 1.78, clearance: 1.39, regular: false },
+}
+
+// Return strikes and the half-health transition can never open a combo.
+type Opening = Exclude<Attack, 'return' | 'rage'>
+const startRange: Record<Opening, number> = {
+  slam: 3.7, sweep: 3.13, leap: 7.3, nova: 7.2, jab: 2.78,
+  pounce: 5.9, maul: 2.68, tail: 2.9, lash: 6, reap: 4.05, knell: 7.2,
+}
+const pattern: Opening[] = ['slam', 'sweep', 'slam', 'nova', 'sweep', 'leap']
+const enraged: Opening[] = ['sweep', 'leap', 'nova', 'slam', 'sweep', 'nova', 'leap']
+const watch: Opening[] = ['jab', 'sweep', 'jab']
+const choir: Opening[] = ['sweep', 'jab', 'sweep']
+const bells: Opening[] = ['lash', 'reap', 'knell', 'lash', 'sweep']
+const tolling: Opening[] = ['reap', 'knell', 'lash', 'knell', 'sweep', 'leap']
 
 /** A fixed-step encounter. All presentation, input devices and wall time live outside this class. */
 export class Duel {
@@ -87,6 +103,7 @@ export class Duel {
   readonly level: number
   readonly kind: Opponent
   readonly boundary: Boundary
+  private readonly profile
   axePower = 1
   burstPower = 1
   locked = true
@@ -101,10 +118,14 @@ export class Duel {
     this.level = level
     this.kind = kind
     this.boundary = boundary
+    this.profile = profiles[kind === 'roam' ? 'fiend' : kind]
     this.locked = kind !== 'roam'
-    const hp = kind === 'watch' ? 118 : kind === 'bell' ? 860 : 680
-    this.fiend.health = this.fiend.maxHealth = hp + (level - 1) * 145
+    if (kind === 'hound') this.fiend.cooldown = 0.24
+    this.fiend.health = this.fiend.maxHealth = this.profile.hp + (level - 1) * 145
   }
+
+  get regular() { return this.profile.regular }
+  get queued() { return this.buffered !== null }
 
   look(yaw: number, pitch: number) {
     if (this.locked || this.result) return
@@ -142,7 +163,7 @@ export class Duel {
 
   private separate(before: Point) {
     const h = this.hero, f = this.fiend
-    const clearance = this.kind === 'watch' ? 0.91 : this.kind === 'bell' ? 1.39 : 1.17
+    const { clearance } = this.profile
     const gap = distance(h, f)
     if (gap >= clearance) return
     const yaw = gap > 0.001 ? bearing(f, h) : f.yaw
@@ -191,7 +212,7 @@ export class Duel {
     h.stamina -= cost
     if (cost) h.regenDelay = actions[action].duration + 0.12
     h.combo = action === 'light' ? 1 : action === 'return' ? 2 : 0
-    h.comboTime = actions[action].duration + 0.39
+    h.comboTime = actions[action].duration + comboWindow
     this.events.push({ kind: 'action', action })
   }
 
@@ -263,14 +284,14 @@ export class Duel {
 
     if (f.health <= 0) {
       this.finish('win')
-    } else if (this.kind !== 'watch' && f.phase === 1 && f.health <= f.maxHealth * 0.5) {
+    } else if (!this.regular && f.phase === 1 && f.health <= f.maxHealth * 0.5) {
       f.phase = 2
       f.stun = f.poise = f.sequence = 0
       f.followUp = false
       this.beginAttack('rage')
       this.events.push({ kind: 'rage', at: position(f) })
     } else if (f.attack !== 'rage' && f.stun <= 0) {
-      f.poise += this.kind === 'watch' ? a.poise * 2.25 : a.poise
+      f.poise += this.regular ? a.poise * 2.25 : a.poise
       if (f.poise >= 100) {
         f.stun = staggerDuration
         f.attack = null
@@ -281,6 +302,24 @@ export class Duel {
         this.events.push({ kind: 'stagger', at: position(f) })
       }
     }
+  }
+
+  private chooseAttack(dist: number): Opening {
+    const { sequence, phase } = this.fiend
+    if (this.kind === 'hound') {
+      if (dist > 3.25) return 'pounce'
+      return sequence > 0 && sequence % 2 === 0 ? 'tail' : 'maul'
+    }
+    if (this.kind === 'watch') return watch[sequence % watch.length]
+    if (this.kind === 'choir') return choir[sequence % choir.length]
+    if (this.kind === 'bell') {
+      const list = phase === 1 ? bells : tolling
+      const next = list[sequence % list.length]
+      return dist > 5.3 && !isRing(next) && next !== 'leap' ? 'lash' : next
+    }
+    const list = phase === 1 ? pattern : enraged
+    const next = list[sequence % list.length]
+    return dist > 5.1 && sequence > 0 && next !== 'nova' ? 'leap' : next
   }
 
   private stepFiend(before: Point) {
@@ -295,18 +334,12 @@ export class Duel {
     if (!f.attack) {
       f.cooldown -= tick
       face(f, h, 4.8)
-      const list = this.kind === 'watch' ? watch : this.kind === 'bell'
-        ? (f.phase === 1 ? bells : tolling) : (f.phase === 1 ? pattern : enraged)
-      let next = list[f.sequence % list.length]
-      if (this.kind === 'fiend' && dist > 5.1 && f.sequence > 0 && next !== 'nova') next = 'leap'
-      if (this.kind === 'bell' && dist > 5.3 && !isRing(next) && next !== 'leap') next = 'lash'
-      const startRange = next === 'leap' ? 7.3 : isRing(next) ? 7.2 : next === 'slam' ? 3.7
-        : next === 'lash' ? 6.28 : next === 'reap' ? 4.05 : next === 'jab' ? 2.78 : 3.13
-      if (dist <= startRange && f.cooldown <= 0 && Math.abs(angleDelta(f.yaw, bearing(f, h))) < 0.25) {
+      const next = this.chooseAttack(dist)
+      if (dist <= startRange[next] && f.cooldown <= 0 && Math.abs(angleDelta(f.yaw, bearing(f, h))) < 0.25) {
         f.sequence++
         this.beginAttack(next)
       } else if (dist > 2.25) {
-        const speed = this.kind === 'watch' ? 2.65 : f.phase === 2 ? 2.55 : 1.78
+        const speed = f.phase === 2 ? 2.55 : this.profile.speed
         move(f, f.yaw, tick * speed)
       }
       return
@@ -316,7 +349,7 @@ export class Duel {
     const spec = attacks[attack]
     const prev = f.time
     f.time += tick * (1 + 0.035 * Math.min(5, this.level - 1))
-    const lock = spec.contact - (attack === 'leap' ? 0.72 : 0.33)
+    const lock = spec.contact - (attack === 'leap' ? 0.72 : attack === 'pounce' ? 0.48 : 0.33)
     if (prev < lock) {
       face(f, h, 4)
       f.stride = clamp(dist - 1.5, 0, spec.step)
@@ -331,7 +364,7 @@ export class Duel {
     }
     if (prev < spec.contact && f.time >= spec.contact) this.resolveAttack(attack)
     // In the second phase each bell toll has a visible, delayed echo.
-    if (attack === 'knell' && f.phase === 2 && prev < spec.contact + 1.07 && f.time >= spec.contact + 1.07) {
+    if (attack === 'knell' && f.phase === 2 && prev < spec.contact + knellDelay && f.time >= spec.contact + knellDelay) {
       this.resolveAttack(attack)
     }
     if (f.followUp && f.time >= spec.contact + 0.36) {
@@ -347,14 +380,16 @@ export class Duel {
     f.attack = attack
     f.time = 0
     f.stride = 0
-    f.followUp = (attack === 'sweep' || attack === 'reap') && (f.phase === 2 || f.sequence > 3)
+    f.followUp = (attack === 'sweep' || attack === 'reap') && (this.regular
+      ? this.kind === 'choir' && f.sequence % choir.length === 0
+      : f.phase === 2 || f.sequence > 3)
   }
 
   private resolveAttack(attack: Attack) {
     const f = this.fiend, h = this.hero
     const spec = attacks[attack]
     const radial = isRing(attack)
-    const at = radial ? position(f) : offset(f, f.yaw, attack === 'lash' ? 4.97 : 2.02)
+    const at = radial ? position(f) : offset(f, f.yaw, attack === 'lash' || attack === 'reap' ? spec.reach : 2.02)
     this.events.push({ kind: 'impact', attack, at })
     const inArc = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= spec.arc
     const contact = distance(f, h) <= spec.reach && inArc

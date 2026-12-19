@@ -11,6 +11,7 @@ export const actions = {
 }
 export type Action = keyof typeof actions
 export type Command = Exclude<Action, 'hurt' | 'return' | 'cleave'>
+export const comboWindow = 0.39
 
 export const attacks = {
   slam:   { contact: 0.96, duration: 2.16, reach: 3.45, arc: 0.52, step: 1.14, damage: 31 },
@@ -20,13 +21,17 @@ export const attacks = {
   nova:   { contact: 1.46, duration: 2.85, reach: 2.25, arc: Math.PI, step: 0, damage: 32 },
   rage:   { contact: 1.92, duration: 3.06, reach: 2.25, arc: Math.PI, step: 0, damage: 30 },
   jab:    { contact: 0.73, duration: 1.54, reach: 2.46, arc: 0.68, step: 0.84, damage: 16 },
-  lash:   { contact: 1.32, duration: 2.48, reach: 5.51, arc: 0.38, step: 1.12, damage: 34 },
+  pounce: { contact: 0.87, duration: 1.66, reach: 2.10, arc: 0.64, step: 3.82, damage: 20 },
+  maul:   { contact: 0.52, duration: 1.21, reach: 2.20, arc: 0.82, step: 0.68, damage: 13 },
+  tail:   { contact: 0.76, duration: 1.48, reach: 2.78, arc: 2.40, step: 0.24, damage: 18 },
+  lash:   { contact: 1.32, duration: 2.48, reach: 4.97, arc: 0.38, step: 1.12, damage: 34 },
   reap:   { contact: 1.04, duration: 2.03, reach: 4.13, arc: 2.04, step: 0.47, damage: 26 },
   knell:  { contact: 1.59, duration: 3.13, reach: 2.25, arc: Math.PI, step: 0, damage: 29 },
 }
 export type Attack = keyof typeof attacks
 export const isRing = (attack: Attack) => attack === 'rage' || attack === 'nova' || attack === 'knell'
-export const isSweep = (attack: Attack) => attack === 'sweep' || attack === 'return' || attack === 'reap'
+export const isSweep = (attack: Attack) => attack === 'sweep' || attack === 'return' || attack === 'reap' || attack === 'tail'
+export const knellDelay = 1.07
 export const rollStart = 0.025
 export const rollEnd = 0.373
 export const staggerDuration = 1.64

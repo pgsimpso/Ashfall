@@ -1,12 +1,23 @@
 import encounter from '../assets/encounter.mp3?url'
-import type { Cue, Duel } from '../game/duel.ts'
+import type { Cue, Duel, Opponent } from '../game/duel.ts'
+import type { Parish, Signal } from '../game/parish.ts'
 import { actions, isRing, isSweep } from '../game/moves.ts'
 import { preferences } from '../ui/preferences.ts'
 import { Mix } from './mix.ts'
 
 // C minor matches the sustained voices behind the impacts in the clip.
 const chords = [[0, 7, 12, 15], [-4, 3, 8, 12], [-7, 0, 5, 8], [-5, 2, 7, 11]]
-function score(m: Mix, beat: number, rage: boolean, period: number) {
+function score(m: Mix, beat: number, duel: Duel, period: number) {
+  if (duel.kind === 'roam') {
+    // Let the weather and machinery carry the beat between encounters.
+    if (beat % 8 === 0) {
+      const root = 65.406 * 2 ** (chords[(beat / 8) % chords.length][0] / 12)
+      m.note(root, 0.06, 7.7, 0, 1.4, root, true)
+      m.note(root * 3, 0.019, 6.3, 0.7, 1.7)
+    }
+    return
+  }
+  const rage = duel.fiend.phase === 2
   const n = beat % 4
   const chord = chords[Math.floor(beat / 4) % chords.length]
   if (!n) {
@@ -27,7 +38,74 @@ function score(m: Mix, beat: number, rage: boolean, period: number) {
   }
 }
 
-function cue(m: Mix, event: Cue) {
+function parishCue(m: Mix, signal: Signal) {
+  switch (signal) {
+    case 'denied':
+      m.rustle(520, 0.6, 0.18)
+      m.note(118, 0.16, 0.28, 0, 0.003, 53, true)
+      m.note(104, 0.08, 0.23, 0.12, 0.003, 48, true)
+      break
+    case 'door':
+      m.rustle(740, 0.47, 1.23)
+      m.note(94, 0.096, 1.27, 0, 0.28, 51, true)
+      m.note(184, 0.039, 0.59, 0.26, 0.17, 283, true)
+      m.note(81, 0.16, 0.5, 1.06, 0.008, 38)
+      break
+    case 'gate':
+    case 'lift': {
+      // Wheel ratchet, then the slower winding drum and passing chain links.
+      const lift = signal === 'lift'
+      m.note(lift ? 57 : 81, 0.087, lift ? 4.08 : 0.91, 0, lift ? 0.63 : 0.15, lift ? 73 : 44, true)
+      m.rustle(370, 0.45, lift ? 1.8 : 0.89)
+      for (let i = 0; i < (lift ? 17 : 7); i++) {
+        const delay = i * (lift ? 0.22 : 0.107)
+        m.rustle(1730, 0.17, 0.11, delay)
+        m.note(i % 2 ? 436 : 361, 0.036, 0.13, delay, 0.003, 307, true)
+      }
+      break
+    }
+    case 'arrival':
+      m.rustle(283, 0.57, 0.56)
+      m.note(96, 0.22, 0.54, 0, 0.004, 34)
+      m.bell(392, 0.056, 0.15)
+      break
+    case 'clue':
+      m.rustle(2860, 0.14, 0.48, 0.12)
+      m.bell(784, 0.046, 0.41)
+      m.bell(1175, 0.031, 0.56)
+      break
+    case 'rest':
+      m.rustle(1930, 0.18, 1.3)
+      m.bell(261.63, 0.072, 0.27)
+      m.bell(392, 0.052, 0.55)
+      break
+    case 'veil':
+      m.rustle(590, 0.36, 1.74)
+      m.bell(65.4, 0.14, 0.23)
+      break
+    case 'victory':
+      m.bell(65.4, 0.087, 0.46)
+      break
+  }
+}
+
+function footstep(m: Mix, kind: Opponent, step: number) {
+  if (kind === 'hound') {
+    // Paired paw strikes and a light tap from the claws.
+    m.rustle(850, 0.32, 0.19)
+    m.rustle(1890, 0.19, 0.11, 0.069)
+    m.note(step > 0 ? 1250 : 1392, 0.014, 0.096, 0.07)
+  } else if (kind !== 'roam') {
+    const guard = kind === 'watch' || kind === 'choir'
+    const from = step > 0 ? 0.203 : 0.928
+    m.clip(from, from + 0.559, guard ? 0.32 : 0.53, guard ? 1.24 : kind === 'bell' ? 0.72 : 0.91)
+    m.note(guard ? 105 : 71, guard ? 0.063 : 0.105, 0.29, 0, 0.043, 42)
+    if (kind === 'bell') m.note(327, 0.031, 0.69, 0.059, 0.009, 327, true)
+  }
+}
+
+function cue(m: Mix, event: Cue, duel: Duel) {
+  const kind = duel.kind
   switch (event.kind) {
     case 'action': {
       const a = event.action
@@ -48,11 +126,30 @@ function cue(m: Mix, event: Cue) {
       break
     }
     case 'warning':
-      m.clip(3.258, 3.68, 0.66, 1.4, 0, 0.045)
-      m.rustle(460, 0.56, 0.351)
+      if (kind === 'hound') {
+        m.note(68, 0.12, 0.34, 0, 0.026, event.attack === 'pounce' ? 178 : 113, true)
+        m.note(73, 0.076, 0.33, 0, 0.019, 121, true)
+        m.rustle(807, 0.54, 0.31)
+      } else if (kind === 'watch' || kind === 'choir') {
+        m.rustle(1590, 0.42, 0.32)
+        if (kind === 'choir') m.bell(311, 0.078)
+        else m.note(548, 0.071, 0.26, 0, 0.023, 206, true)
+      } else {
+        m.clip(3.258, 3.68, 0.66, 1.4, 0, 0.045)
+        m.rustle(460, 0.56, 0.351)
+        if (kind === 'bell') m.rustle(3100, 0.27, 0.28, 0.081)
+      }
       break
     case 'impact':
-      if (isSweep(event.attack)) {
+      if (kind === 'hound') {
+        m.rustle(event.attack === 'tail' ? 1160 : 520, 0.54, 0.37)
+        m.note(176, 0.16, 0.21, 0, 0.003, 46, true)
+        m.note(1610, 0.037, 0.21, 0.029)
+        m.note(2381, 0.026, 0.17, 0.063)
+      } else if (event.attack === 'jab') {
+        m.rustle(980, 0.48, 0.21)
+        m.note(672, 0.052, 0.23, 0, 0.003, 420, true)
+      } else if (isSweep(event.attack)) {
         m.rustle(674, 0.49, 0.45)
       } else {
         const wave = isRing(event.attack)
@@ -90,6 +187,11 @@ function cue(m: Mix, event: Cue) {
       m.note(48, 0.17, 1.92, 0, 1.4, 123, true)
       break
     case 'win':
+      if (duel.regular) {
+        m.rustle(470, 0.41, 0.61, 0.35)
+        m.bell(kind === 'hound' ? 988 : 196, 0.042, 0.49)
+        break
+      }
       m.clip(7.24, 9.93, 0.5, 0.83)
       m.bell(196, 0.13, 0.46)
       m.bell(261.63, 0.1, 1)
@@ -129,8 +231,8 @@ export function sound() {
     mix?.volume(!preferences.muted)
   }
 
-  function update(duel: Duel, heroStep: number, fiendStep: number) {
-    mix?.weather(!duel.result)
+  function update(duel: Duel, heroStep: number, fiendStep: number, parish?: Parish) {
+    mix?.weather(!duel.result && (!parish || (parish.height >= -3 && parish.area !== 'porch' && parish.area !== 'nave')))
     if (!mix || preferences.muted || mix.ctx.state !== 'running') return
     const m = mix
     if (last !== duel) {
@@ -139,22 +241,18 @@ export function sound() {
       next = m.ctx.currentTime
     }
     if (!duel.result && m.ctx.currentTime >= next) {
-      const rage = duel.fiend.phase === 2
-      const period = rage ? 0.56 : 0.795
-      score(m, beat++, rage, period)
+      const period = duel.fiend.phase === 2 ? 0.56 : 0.795
+      score(m, beat++, duel, period)
       next = Math.max(next + period, m.ctx.currentTime + 0.1)
     }
     if (intro && duel.elapsed > 0.22 && (duel.elapsed > 1.4 || m.clip(1.62, 3.193, 0.86))) intro = false
-    if (fiendStep) {
-      const from = fiendStep > 0 ? 0.203 : 0.928
-      m.clip(from, from + 0.559, 0.53, 0.91)
-      m.note(71, 0.105, 0.29, 0, 0.043, 42)
-    }
+    if (fiendStep) footstep(m, duel.kind, fiendStep)
     if (heroStep) {
       m.clip(0.935, 1.418, 0.33, heroStep > 0 ? 1.45 : 1.59)
       m.rustle(1760, 0.17, 0.24, 0.029)
     }
-    for (const event of duel.events) cue(m, event)
+    for (const event of duel.events) cue(m, event, duel)
+    if (parish) for (const signal of parish.signals) parishCue(m, signal)
   }
   return { sync, update }
 }

@@ -157,10 +157,11 @@ async function main() {
         }
       }
       const steps = stage.draw(duel, time, dt, endTime)
-      if (active) audio.update(duel, steps.hero, steps.fiend)
+      if (active) audio.update(duel, steps.hero, steps.fiend, parish)
       ui.update(duel, time, active, steps.target)
       duel.events.length = 0
-      if (parish && duel.result === 'win' && parish.enemy !== 'bell' && endTime >= (duel.kind === 'watch' ? 1.52 : 2.32)) {
+      if (parish) parish.signals.length = 0
+      if (parish && duel.result === 'win' && parish.enemy !== 'bell' && endTime >= (duel.regular ? 1.52 : 2.32)) {
         parish.leaveBattle()
         duel = parish.duel
         endTime = 0

@@ -46,6 +46,7 @@ export class Gait {
   private body?: Strider
   phase = 0
   amount = 0
+  travel = 0
   forward = 0
   right = 0
   step = 0
@@ -53,18 +54,20 @@ export class Gait {
   update(body: Strider, moving: boolean, dt: number, giant = false) {
     if (this.body !== body) {
       this.body = body
-      this.phase = this.amount = this.forward = this.right = 0
+      this.phase = this.amount = this.travel = this.forward = this.right = 0
     }
     const speed = Math.hypot(body.vx, body.vz)
     const blend = 1 - Math.exp(-dt * 14)
     this.amount = lerp(this.amount, moving ? clamp(speed / 1.7) : 0, blend)
+    const rate = giant ? 3.3 + 1.38 * Math.min(speed, 3) : 5 + 1.85 * Math.min(speed, 5.4)
     if (moving && speed > 0.1) {
+      this.travel = lerp(this.travel, speed / rate, blend)
       const { yaw, vx, vz } = body
       this.forward = lerp(this.forward, (vx * Math.sin(yaw) - vz * Math.cos(yaw)) / speed, blend)
       this.right = lerp(this.right, (vx * Math.cos(yaw) + vz * Math.sin(yaw)) / speed, blend)
     }
     const phase = this.phase
-    this.phase += dt * this.amount * (giant ? 3.3 + 1.38 * Math.min(speed, 3) : 5 + 1.85 * Math.min(speed, 5.4))
+    this.phase += dt * this.amount * rate
     this.step = (Math.floor(phase / Math.PI) !== Math.floor(this.phase / Math.PI) && this.amount > 0.4)
       ? (Math.cos(this.phase) > 0 ? 1 : -1) : 0
   }
