@@ -43,7 +43,7 @@ button {
 }
 button:hover { color: white; filter: brightness(1.27) }
 button:active { filter: brightness(1.7) }
-button:focus-visible { outline: 1px solid #ffe4bb; outline-offset: 4px }
+button:focus-visible, .pad #panel button:focus { outline: 1px solid #ffe4bb; outline-offset: 4px }
 button svg {
   width: 1.28em; height: 1.28em; fill: none; stroke: currentColor; stroke-width: 1.65;
   stroke-linecap: round; stroke-linejoin: round;
@@ -269,7 +269,6 @@ h1 {
 .engage kbd { color: #ffe8bd; border-color: #dcb579 }
 .playing .instructions { opacity: 0; transition: opacity .5s; visibility: hidden }
 .playing .boss { bottom: .38em }
-#hud.obscured { opacity: 0 }
 
 /* Pause and end-of-fight menus share the same frame. */
 #panel {
@@ -324,6 +323,12 @@ h2 {
 .settings { display: flex; gap: 1em; justify-content: center; flex-wrap: wrap }
 .settings button { font-size: .92em; color: #e3d7c6; gap: .42em; padding: .57em 0 }
 .settings em { font-style: normal; color: var(--gold); border-bottom: 1px dotted var(--line) }
+#vigils {
+  display: flex; align-items: center; justify-content: center; gap: .85em; margin-top: .65em;
+  font: 500 .95em var(--serif); letter-spacing: .05em;
+}
+#vigils span { min-width: 8em }
+#vigils button { width: 1.65em; height: 1.42em; color: var(--gold); font: 1.91em/1 Georgia, serif }
 .dialog-actions { display: flex; justify-content: center; gap: 1.14em; margin-top: 1.6em }
 .dialog-actions button {
   min-width: 11em; min-height: 3.16em; border: 1px solid #775e3e; padding: .75em 1.19em;

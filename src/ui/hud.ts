@@ -1,7 +1,7 @@
 import type { Request } from '../game/controls.ts'
 import type { Cue, Duel, Move } from '../game/duel.ts'
 import { maxFocus } from '../game/moves.ts'
-import { duration, preferences, record } from './preferences.ts'
+import { duration, preferences, progress, record } from './preferences.ts'
 
 function find<T extends HTMLElement = HTMLElement>(selector: string) {
   return document.querySelector<T>(selector)!
@@ -39,11 +39,14 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   const sound = find('.menu [data-action=mute]'), fullscreen = find('.menu [data-action=fullscreen]')
   const starting = find('.engage')
   const stick = find('#stick')
+  const vigils = find('#vigils')
+  let choice = 1, current = 1, inCombat = false
   let touch = matchMedia('(pointer: coarse)').matches
   let pad = false
   let pointer: number | null = null
   let expires = 0, damageUntil = 0, accumulated = 0
   let prevDuel: Duel | undefined
+  let resultTime: ReturnType<typeof record> | undefined
 
   function ready() {
     find('#loading').remove()
@@ -89,10 +92,13 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   function update(duel: Duel, time: number, active: boolean, hasPad: boolean) {
     if (prevDuel !== duel) {
       prevDuel = duel
+      resultTime = undefined
       notice.textContent = damage.textContent = ''
       expires = damageUntil = 0
       bossName.textContent = duel.level === 1 ? 'Ash Fiend' : 'Ash Fiend · ' + duel.level
     }
+    // Save on the decisive hit, even if the player skips the ending with R.
+    if (duel.result) resultTime ??= record(duel.level, duel.elapsed, duel.result === 'win')
     if (pad !== hasPad) {
       pad = hasPad
       document.body.classList.toggle('pad', pad)
@@ -121,7 +127,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
   }
 
   function open() {
-    ui.classList.add('obscured')
+    ui.hidden = true
     panel.showModal()
     primary.focus({ preventScroll: true })
     panel.scrollTop = 0
@@ -129,24 +135,38 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
 
   function close() {
     panel.close()
-    ui.classList.remove('obscured')
+    ui.hidden = false
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }
 
-  function pause(active: boolean, help: boolean) {
+  function select(level: number) {
+    const last = progress.unlocked
+    choice = level < 1 ? last : level > last ? 1 : level
+    vigils.hidden = last === 1
+    find('#vigils span').textContent = 'Vigil ' + choice + ' of ' + last
+    const change = current !== choice
+    primary.textContent = change ? 'Start vigil ' + choice : inCombat ? 'Resume' : 'Begin duel'
+    const retry = inCombat && !change
+    restart.dataset.action = retry ? 'retry' : 'pause'
+    restart.textContent = retry ? 'Restart' : 'Back'
+  }
+  find('#vigils button:first-child').addEventListener('click', () => select(choice - 1))
+  find('#vigils button:last-child').addEventListener('click', () => select(choice + 1))
+
+  function pause(active: boolean, help: boolean, level: number) {
     panel.classList.remove('defeat')
     guide.hidden = false
     result.hidden = true
     title.textContent = help ? 'Controls' : 'Paused'
-    primary.textContent = active ? 'Resume' : 'Begin duel'
-    restart.dataset.action = active ? 'retry' : 'pause'
-    restart.textContent = active ? 'Restart' : 'Back'
+    inCombat = active
+    current = level
+    select(level)
     open()
   }
 
   function finish(duel: Duel) {
     const won = duel.result === 'win'
-    const { best, improved } = record(duel.level, duel.elapsed, won)
+    const { best, improved } = resultTime!
     const left = Math.ceil(duel.fiend.health / duel.fiend.maxHealth * 100)
     guide.hidden = true
     result.hidden = false
@@ -160,7 +180,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
     find('#dodges').textContent = String(duel.stats.dodges)
     find('#best').textContent = best ? duration(best) : '—'
     find('#debrief').textContent = won
-      ? 'The next vigil brings a faster, stronger fiend.'
+      ? 'A stronger fiend awaits. You can switch vigils in Controls.'
       : !duel.stats.bursts ? 'Fire the lantern as the fiend winds up to interrupt it, then close in with your axe.'
       : !duel.stats.dodges ? 'Watch the mace. Roll as it flares, then counter before the fiend recovers.'
       : 'Save stamina for a roll. Dodge into the expanding fire ring to pass through it.'
@@ -223,5 +243,5 @@ export function hud(dispatch: (request: Request) => void, analog: Move) {
     dispatch('pause')
   })
   document.addEventListener('fullscreenchange', settings)
-  return { ready, update, close, pause, finish, settings, message, releaseStick }
+  return { ready, update, close, pause, finish, settings, message, releaseStick, get choice() { return choice } }
 }

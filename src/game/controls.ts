@@ -7,9 +7,13 @@ const keys: Record<string, Request> = {
   Enter: 'start', Escape: 'pause', KeyP: 'pause', KeyM: 'mute', KeyH: 'help', KeyR: 'retry',
 }
 const directions = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight'])
+const padActions: [number, Request][] = [
+  [0, 'start'], [1, 'roll'], [2, 'heal'], [3, 'burst'], [4, 'burst'], [5, 'light'], [7, 'heavy'], [9, 'pause'],
+]
 
 export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request) => void) {
   const down = new Set<string>()
+  const panel = document.querySelector<HTMLDialogElement>('#panel')!
   const analog = { ...still }
   let gamepad: Move = { ...still }
   let lastButtons: boolean[] = []
@@ -20,6 +24,11 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
     Object.assign(analog, still)
     gamepad = { ...still }
   }
+  function navigate(delta: number) {
+    const buttons = [...panel.querySelectorAll('button')].filter(b => b.offsetWidth && !b.disabled)
+    const i = buttons.findIndex(b => b === document.activeElement)
+    buttons[(Math.max(0, i) + delta + buttons.length) % buttons.length]?.focus()
+  }
   window.addEventListener('keydown', event => {
     if (event.altKey || event.metaKey || event.ctrlKey) return
     if (event.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(event.code)) return
@@ -27,6 +36,10 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
     if (!keys[code] && !directions.has(code)) return
     event.preventDefault()
     if (event.repeat) return
+    if (panel.open && code.startsWith('Arrow')) {
+      navigate(code === 'ArrowUp' || code === 'ArrowLeft' ? -1 : 1)
+      return
+    }
     if (keys[code]) dispatch(keys[code])
     else {
       down.add(code)
@@ -60,12 +73,15 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
       return false
     }
     const pressed = pad.buttons.map(b => b.pressed)
-    const actions: [number, Request][] = [
-      [0, 'start'], [1, 'roll'], [2, 'heal'], [3, 'burst'], [4, 'burst'], [5, 'light'], [7, 'heavy'], [9, 'pause'],
-    ]
+    const hit = (i: number) => pressed[i] && !lastButtons[i]
     if (document.hasFocus()) {
-      for (const [i, action] of actions) {
-        if (pressed[i] && !lastButtons[i]) dispatch(action)
+      if (panel.open) {
+        if (hit(12) || hit(14)) navigate(-1)
+        if (hit(13) || hit(15)) navigate(1)
+        if (hit(1) || hit(9)) dispatch('pause')
+        else if (hit(0) && document.activeElement instanceof HTMLButtonElement) document.activeElement.click()
+      } else {
+        for (const [i, action] of padActions) if (hit(i)) dispatch(action)
       }
     }
     lastButtons = pressed

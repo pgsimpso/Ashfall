@@ -93,12 +93,17 @@
             <div>Pause <span><kbd>Esc</kbd></span></div>
           </div>
           <p class="touch-help">Move with the left stick. Tap the axe to strike, the flask to heal, or the lantern for a burst.</p>
-          <p class="pad-help">Move with the left stick and hold it down to sprint. Use RB and RT to attack, B to dodge, X to heal and Y to fire the lantern. Press Menu to pause.</p>
+          <p class="pad-help">Move with the left stick and hold it down to sprint. Use RB and RT to attack, B to dodge, X to heal and Y to fire the lantern. Press Menu to pause. Use the D-pad and A to choose.</p>
           <p class="tip">Roll as the mace flares. Strike while the fiend recovers. Axe hits and well-timed dodges recharge your lantern.</p>
           <div class="settings">
             <button data-action="mute">Sound <em>On</em></button>
             <button data-action="motion">Motion <em>Full</em></button>
             <button data-action="quality">Graphics <em>High</em></button>
+          </div>
+          <div id="vigils" hidden>
+            <button aria-label="Previous vigil">‹</button>
+            <span aria-live="polite"></span>
+            <button aria-label="Next vigil">›</button>
           </div>
         </section>
         <section id="result" hidden>
