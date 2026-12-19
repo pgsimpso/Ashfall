@@ -58,23 +58,7 @@ export class Parish {
   get riding() { return this.ride > 0 }
   get rested() { return lanterns[this.file.rest].name }
 
-  get objective(): string {
-    if (this.file.bell) return this.file.clues === 7 ? 'Case closed · St. Jude stands' : 'Search for the remaining evidence'
-    if (this.enemy) return 'Defeat ' + enemies[this.enemy].name
-    switch (this.area) {
-      case 'street':
-      case 'quay':
-      case 'steps': return this.file.doors ? 'Enter through the parish doors' : 'Follow the yellow hose to the spillway'
-      case 'descent': return 'Descend to the intake lantern'
-      case 'lift': return this.height < -4 ? 'Ride the lift to the cloister' : 'Take the west gallery around the church'
-      case 'gallery': return 'Follow the cloister to the side entrance'
-      case 'porch': return this.file.doors ? 'Cross the veil into the nave' : 'Unbar the red doors from inside'
-      case 'nave': return 'Silence the Bell Keeper'
-      case 'foundry': return this.file.clues & 2 ? 'Return to the Chainwalk' : 'Investigate the forebay'
-      default: return !this.file.fiend ? 'Cross the Chainwalk to the hanging fire'
-        : this.file.sluice ? 'Take the west bridge to the service lift' : 'Turn the brass wheel west of the brazier'
-    }
-  }
+  get clueCount() { return evidence.filter((_, i) => this.file.clues & (1 << i)).length }
 
   private empower() {
     this.duel.axePower = this.file.clues & 2 ? 1.2 : 1
@@ -153,7 +137,7 @@ export class Parish {
     this.autoLock = true
     const id = this.nearby(true)
     if (this.riding || this.gesture > 0 || !id) {
-      this.say('No target in reach', 1)
+      this.say('No target', 1)
       return
     }
     this.engage(id)
@@ -178,22 +162,22 @@ export class Parish {
     const h = this.hero
     for (let i = 0; i < evidence.length; i++) {
       if (!(this.file.clues & (1 << i)) && distance(h, evidence[i]) < 2.65) {
-        return { use: 'clue', index: i, text: 'Examine evidence ' + (i + 1) }
+        return { use: 'clue', index: i, text: 'Examine #' + (i + 1) }
       }
     }
     for (let i = 0; i < lanterns.length; i++) {
-      if (distance(h, lanterns[i]) < 2.82) return { use: 'rest', index: i, text: 'Rest at ' + lanterns[i].name }
+      if (distance(h, lanterns[i]) < 2.82) return { use: 'rest', index: i, text: 'Rest & save' }
     }
     if (!this.file.doors && Math.hypot(h.x, h.z) < 3.05) {
-      return { use: 'door', text: h.z > 0 ? 'Try the parish doors' : 'Unbar the front doors' }
+      return { use: 'door', text: h.z > 0 ? 'Try doors' : 'Open shortcut' }
     }
     if (this.file.fiend && !this.file.sluice && distance(h, { x: 17.62, z: -42 }) < 3.5) {
-      return { use: 'gate', text: 'Raise the sluice gate' }
+      return { use: 'gate', text: 'Raise gate' }
     }
-    if (this.area === 'lift') return { use: 'lift', text: this.gates.lift === 0 ? 'Descend to cistern' : 'Ascend to cloister' }
-    if (distance(h, hoist) < 4.8 && this.height !== this.gates.lift) return { use: 'lift', text: 'Call the lift' }
-    if (!this.gates.veil && Math.hypot(h.x, h.z + 8) < 3.12) return { use: 'veil', text: 'Cross the veil' }
-    if (this.file.bell && Math.hypot(h.x, h.z + 33) < 3.25) return { use: 'altar', text: 'Offer a prayer' }
+    if (this.area === 'lift') return { use: 'lift', text: this.gates.lift === 0 ? 'Descend' : 'Ascend' }
+    if (distance(h, hoist) < 4.8 && this.height !== this.gates.lift) return { use: 'lift', text: 'Call lift' }
+    if (!this.gates.veil && Math.hypot(h.x, h.z + 8) < 3.12) return { use: 'veil', text: 'Cross veil' }
+    if (this.file.bell && Math.hypot(h.x, h.z + 33) < 3.25) return { use: 'altar', text: 'Pray' }
     return null
   }
 
@@ -210,18 +194,18 @@ export class Parish {
     switch (prompt.use) {
       case 'door':
         if (this.hero.z > 0) {
-          this.say('Barred from inside · Follow the yellow hose east', 4)
+          this.say('Barred inside · Follow hose', 4)
           this.signals.push('denied')
           return
         }
         this.gates.doors = this.file.doors = true
-        this.say('Shortcut opened · Engine 7')
+        this.say('Shortcut opened')
         break
       case 'rest':
         this.file.rest = i
         this.replenish()
         this.gesture = 1.24
-        this.say('Rested · ' + this.rested + '   /   Watchmen return')
+        this.say('Saved · Watchmen return')
         break
       case 'clue':
         this.file.clues |= 1 << i
@@ -229,11 +213,11 @@ export class Parish {
         if (i === 0) this.hero.flasks++
         this.hero.yaw = bearing(this.hero, evidence[i])
         this.gesture = 1.24
-        this.say(evidence[i].name + '   /   ' + evidence[i].reward, 3.8)
+        this.say(evidence[i].reward, 3.8)
         break
       case 'gate':
         this.gates.sluice = this.file.sluice = true
-        this.say('Sluice raised · West bridge open')
+        this.say('Bridge open')
         break
       case 'lift':
         this.ride = 3.85
@@ -242,10 +226,9 @@ export class Parish {
         break
       case 'veil':
         this.gates.veil = true
-        this.say('The bell calls for you')
         break
       case 'altar':
-        this.say(this.file.clues === 7 ? 'St. Jude remembers the crew of Engine 7' : 'Three traces of fire remain in the parish')
+        this.say(this.file.clues === 7 ? 'Case closed' : 'Evidence ' + this.clueCount + '/3')
         this.gesture = 1.24
         this.signals.push('rest')
         return
@@ -305,7 +288,6 @@ export class Parish {
     const id = this.enemy
     if (!id || this.duel.result !== 'win') return
     this.explore()
-    if (id === 'fiend') this.say('Ash Fiend slain · Turn the brass wheel', 4.2)
-    if (id === 'bell') this.say('The bells fall silent', 4)
+    if (id === 'fiend') this.say('Fiend slain')
   }
 }

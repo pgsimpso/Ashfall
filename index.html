@@ -17,6 +17,15 @@
       <symbol id="exit-full" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
       <symbol id="keyboard" viewBox="0 0 28 24"><rect x="1" y="4" width="26" height="16" rx="2"/><path d="M5 8h1m3 0h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1m3 0h1M9 16h10"/></symbol>
       <symbol id="mouse" viewBox="0 0 18 24"><rect x="2" y="1" width="14" height="22" rx="7"/><path d="M9 1v9m-7 0h14"/><path d="M3.8 8.2Q4 4 7.5 3v5.2z" fill="currentColor"/></symbol>
+      <symbol id="map" viewBox="0 0 24 24"><path d="M2 5l6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></symbol>
+      <symbol id="lock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="swipe" viewBox="0 0 24 24"><path d="M2 20Q9 5 23 4 13 7 2 20Zm4 0Q11 11 21 8" stroke-width="1.3" fill="currentColor"/></symbol>
+      <symbol id="chop" viewBox="0 0 24 24"><path d="M5 2Q21 7 18 21 14 9 5 2Z" fill="currentColor"/><path d="M2 18l8 2m-4-7 6 4m9 4h-9"/></symbol>
+      <symbol id="roll" viewBox="0 0 24 24"><path d="M6 5a9 9 0 1 1-3 9m0-5 4-1-3-3"/><circle cx="11" cy="11" r="2.4"/><path d="M10 16q7 1 6-6"/></symbol>
+      <symbol id="dpad" viewBox="0 0 24 24"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z"/></symbol>
+      <symbol id="mouse-middle" viewBox="0 0 18 24"><rect x="2" y="1" width="14" height="22" rx="7"/><path d="M2 10h14M9 4v3" stroke-width="2.4"/></symbol>
+      <symbol id="drag" viewBox="0 0 24 24"><path d="M2 12h20M6 8l-4 4 4 4m12 0 4-4-4-4M12 2v20M8 6l4-4 4 4M8 18l4 4 4-4"/></symbol>
+      <symbol id="pin" viewBox="0 0 24 24"><path d="m12 1 8 20-8-4-8 4Z" fill="currentColor"/><path d="M12 5v11l-5 2Z" fill="#876344" stroke="none"/></symbol>
       <symbol id="ornament" viewBox="0 0 120 18">
         <path d="m0 9 86-1 12-4 8 5-8 5-12-4Zm78 0 14 3 6 5 5-4-5 2-5-4Zm0 0 14-3 6-5 5 4-5-2-5 4Z"/>
         <path d="m99 9 9-2 5-5-2 5 8 2-8 2 2 5-5-5Z"/>
@@ -37,11 +46,14 @@
           </div>
         </div>
       </div>
-      <div class="location"><span>St. Jude Parish</span></div>
-      <div id="objective" hidden></div>
+      <div id="objective" hidden>
+        <i><svg aria-hidden="true"><use href="#pin"/></svg></i>
+        <span></span>
+      </div>
       <i id="target" aria-hidden="true" hidden></i>
       <nav class="menu" aria-label="Game options">
-        <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg class="keys-icon"><use href="#keyboard"/></svg><svg class="pad-icon" viewBox="0 0 30 22"><path d="M8 4h14q3 0 4 4l2 9q-1 6-8-1H10q-7 7-8 1l2-9q1-4 4-4Z"/><path d="M7 10h6m-3-3v6m9-2h1m2-3h1"/></svg><span>Controls</span></button>
+        <button class="journey" data-action="map" title="Map (G)" aria-label="Map"><svg><use href="#map"/></svg></button>
+        <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg class="keys-icon"><use href="#keyboard"/></svg><svg class="pad-icon" viewBox="0 0 30 22"><path d="M8 4h14q3 0 4 4l2 9q-1 6-8-1H10q-7 7-8 1l2-9q1-4 4-4Z"/><path d="M7 10h6m-3-3v6m9-2h1m2-3h1"/></svg></button>
         <button data-action="lock" title="Unlock camera (T)" aria-label="Target lock" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle class="pupil" cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/></svg></button>
         <button data-action="mute" title="Mute (M)" aria-label="Mute sound"><svg><use href="#sound-on"/></svg></button>
         <button data-action="fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen"><svg><use href="#full"/></svg></button>
@@ -53,8 +65,8 @@
       </section>
       <section class="weapon" aria-label="Halligan axe">
         <div class="attack-list">
-          <button data-action="light" title="Light attack (J)"><span>Light attack</span><svg><use href="#mouse"/></svg><kbd data-bind="light">J</kbd></button>
-          <button data-action="heavy" title="Heavy attack (K)"><span>Heavy attack</span><svg><use href="#mouse"/></svg><kbd data-bind="heavy">K</kbd></button>
+          <button data-action="light" aria-label="Light attack" title="Light attack (J)"><svg><use href="#swipe"/></svg><svg class="keys"><use href="#mouse"/></svg><kbd data-bind="light">J</kbd></button>
+          <button data-action="heavy" aria-label="Heavy attack" title="Heavy attack (K)"><svg><use href="#chop"/></svg><svg class="keys mirror"><use href="#mouse"/></svg><kbd data-bind="heavy">K</kbd></button>
         </div>
         <button class="item axe" data-action="light" aria-label="Swing axe" title="Ember-forged Halligan axe"><span class="frame"><i class="sprite"></i></span></button>
       </section>
@@ -69,85 +81,75 @@
           <span id="damage" aria-hidden="true"></span>
         </div>
         <div class="instructions">
-          <span class="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
-          <button data-action="roll"><kbd data-bind="roll">Space</kbd> Dodge</button>
-          <button class="engage" data-action="start"><kbd data-bind="start">Enter</kbd><span>Tap to</span><b>Engage</b></button>
+          <span class="move" aria-label="Move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+          <button class="engage" data-action="start"><kbd data-bind="start">Enter</kbd><b>Fight</b></button>
+          <button data-action="roll" title="Dodge" aria-label="Dodge"><kbd data-bind="roll">Space</kbd><svg><use href="#roll"/></svg></button>
         </div>
-        <div class="combat-hints"><kbd data-bind="roll"></kbd> Dodge <kbd data-bind="lock"></kbd> <span id="lock-label">Unlock</span></div>
+        <div class="combat-hints">
+          <button data-action="roll" title="Dodge" aria-label="Dodge"><kbd data-bind="roll"></kbd><svg><use href="#roll"/></svg></button>
+          <button data-action="lock" title="Target lock" aria-label="Target lock"><kbd data-bind="lock"></kbd><svg><use href="#lock"/></svg></button>
+        </div>
       </section>
       <section class="touch" aria-label="Touch controls">
         <div id="stick" aria-label="Move"><span></span></div>
-        <button class="roll" data-action="roll">Dodge</button>
-        <button class="heavy" data-action="heavy">Heavy</button>
+        <button class="roll" data-action="roll" aria-label="Dodge"><svg><use href="#roll"/></svg></button>
+        <button class="heavy" data-action="heavy" aria-label="Heavy attack"><svg><use href="#chop"/></svg></button>
       </section>
     </main>
     <dialog id="panel" aria-labelledby="heading">
       <div class="paper">
-        <div class="eyebrow">Ashfall <span>✦</span> St. Jude Parish</div>
         <h2 id="heading">Paused</h2>
         <div class="divider"></div>
-        <section id="guide">
-          <div class="pairs">
-            <div>Move <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
-            <div>Sprint <span><kbd>Shift</kbd></span></div>
-            <div>Light attack <span>Left click <kbd>J</kbd></span></div>
-            <div>Heavy attack <span>Right click <kbd>K</kbd></span></div>
-            <div>Dodge <span><kbd>Space</kbd></span></div>
-            <div>Healing flask <span><kbd>F</kbd></span></div>
-            <div>Lantern burst <span><kbd>Q</kbd></span></div>
-            <div>Pause <span><kbd>Esc</kbd></span></div>
-            <div>Target lock <span>Middle click <kbd>T</kbd></span></div>
-            <div>Free look <span>Drag or arrows</span></div>
-            <div class="journey">Interact <span><kbd>E</kbd></span></div>
+        <section id="options">
+          <div class="links">
+            <button data-action="help"><svg><use href="#keyboard"/></svg>Controls</button>
+            <button data-action="map" class="journey"><svg><use href="#map"/></svg>Map</button>
+            <button id="mode" data-action="mode">Parish</button>
           </div>
-          <p class="touch-help">Move with the left stick. Tap the axe to strike, the flask to heal, or the lantern for a burst. Tap the crosshair to toggle lock. Drag the view when free.</p>
-          <div class="pad-help">
-            <div class="pad-heading"><span id="pad-name"></span> controller</div>
-            <div class="pairs">
-              <div>Move <span>Left stick</span></div>
-              <div>Look <span>Right stick</span></div>
-              <div>Sprint <span>Hold <kbd data-bind="sprint"></kbd></span></div>
-              <div>Target lock <kbd data-bind="lock"></kbd></div>
-              <div>Light attack <kbd data-bind="light"></kbd></div>
-              <div>Heavy attack <kbd data-bind="heavy"></kbd></div>
-              <div>Dodge <kbd data-bind="roll"></kbd></div>
-              <div>Healing flask <kbd data-bind="heal"></kbd></div>
-              <div>Lantern burst <span><kbd data-bind="burst"></kbd> or <kbd data-bind="alt"></kbd></span></div>
-              <div>Pause <kbd data-bind="pause"></kbd></div>
-              <div class="journey">Interact <kbd data-bind="start"></kbd></div>
-            </div>
-          </div>
-          <p class="tip">Roll as the mace flares. Strike while the fiend recovers. Axe hits and well-timed dodges recharge your lantern.</p>
           <div class="settings">
-            <button data-action="mute">Sound <em>On</em></button>
+            <button data-action="mute" aria-label="Mute"><svg><use href="#sound-on"/></svg></button>
             <button data-action="motion">Motion <em>Full</em></button>
             <button data-action="quality">Graphics <em>High</em></button>
           </div>
-          <button id="mode" data-action="mode">Explore the parish</button>
           <div id="vigils" hidden>
             <button aria-label="Previous vigil">‹</button>
             <span aria-live="polite"></span>
             <button aria-label="Next vigil">›</button>
           </div>
         </section>
-        <section id="result" hidden>
-          <p id="summary"></p>
-          <div class="record">
-            <div><strong id="duration"></strong>Time</div>
-            <div><strong id="hits"></strong>Hits</div>
-            <div><strong id="dodges"></strong>Dodges</div>
-            <div><strong id="best"></strong>Best time</div>
+        <section id="guide" hidden>
+          <div class="pad-heading" id="pad-name"></div>
+          <div class="pairs">
+            <div>Move <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span class="controller">L</span><span class="finger">Stick</span></div>
+            <div>Look <span class="keys"><svg aria-label="Drag"><use href="#drag"/></svg><kbd>←↑↓→</kbd></span><span class="controller">R</span><span class="finger">Drag</span></div>
+            <div>Sprint <kbd data-bind="sprint"></kbd><span class="finger">Extend stick</span></div>
+            <div>Lock <span><svg class="keys" aria-label="Middle click"><use href="#mouse-middle"/></svg><kbd data-bind="lock"></kbd><svg class="finger"><use href="#lock"/></svg></span></div>
+            <div>Light <span><svg class="keys" aria-label="Left click"><use href="#mouse"/></svg><kbd data-bind="light"></kbd><i class="finger axe icon"></i></span></div>
+            <div>Heavy <span><svg class="keys mirror" aria-label="Right click"><use href="#mouse"/></svg><kbd data-bind="heavy"></kbd><svg class="finger"><use href="#chop"/></svg></span></div>
+            <div>Dodge <kbd data-bind="roll"></kbd><svg class="finger"><use href="#roll"/></svg></div>
+            <div>Heal <kbd data-bind="heal"></kbd><i class="finger heal icon"></i></div>
+            <div>Burst <span><kbd data-bind="burst"></kbd><kbd class="controller" data-bind="alt"></kbd><i class="finger burst icon"></i></span></div>
+            <div>Pause <kbd data-bind="pause"></kbd><svg class="finger"><use href="#pause"/></svg></div>
+            <div class="journey">Interact <kbd data-bind="start" data-use></kbd><span class="finger">Tap</span></div>
+            <div class="journey">Map <kbd data-bind="map"></kbd><svg class="finger"><use href="#map"/></svg></div>
           </div>
-          <p id="debrief" class="tip"></p>
+        </section>
+        <section id="chart" hidden></section>
+        <section id="result" hidden>
+          <div class="record">
+            <div><strong></strong><span></span></div>
+            <div><strong></strong><span></span></div>
+            <div><strong></strong><span></span></div>
+          </div>
         </section>
         <div class="dialog-actions">
           <button id="primary" class="primary" data-action="start">Resume</button>
           <button id="restart" data-action="retry">Restart</button>
         </div>
-        <div class="pad-nav">D-pad to move <kbd data-bind="start"></kbd> Confirm <span><kbd data-bind="roll"></kbd> Back</span></div>
+        <div class="pad-nav"><svg><use href="#dpad"/></svg><kbd data-bind="start"></kbd> Select <span><kbd data-bind="roll"></kbd> Back</span></div>
       </div>
     </dialog>
-    <div id="loading" role="status"><div class="crest"></div><span>Entering St. Jude Parish</span></div>
+    <div id="loading" role="status"><div class="crest"></div><span>Ashfall</span></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

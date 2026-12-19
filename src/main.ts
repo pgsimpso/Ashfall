@@ -42,11 +42,11 @@ async function main() {
     ui.releaseStick()
   }
 
-  function pause(guide: boolean) {
+  function pause(view: 'pause' | 'help' | 'map') {
     if (paused || duel.result) return
     input.clear()
     ui.releaseStick()
-    ui.pause(active, guide, duel.level)
+    ui.pause(active, view, duel.level)
     paused = true
     audio.sync(true)
   }
@@ -72,7 +72,6 @@ async function main() {
         if (duel.locked) stage.unlock(duel)
         else duel.locked = true
         if (parish) parish.autoLock = duel.locked
-        ui.message(duel.locked ? 'Target locked' : 'Free camera', time, 0.8)
         return
       case 'fullscreen': {
         const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
@@ -87,14 +86,18 @@ async function main() {
         ui.settings()
         redraw = true
         return
+      case 'map':
       case 'pause':
       case 'help':
-        if (finished && action === 'help') reset(duel.level, false)
-        if (paused) {
-          paused = false
-          input.clear()
-          ui.close()
-        } else pause(action === 'help')
+        if (!parish && action === 'map') return
+        if (paused || finished) {
+          if (action !== 'pause' && action !== ui.screen) ui.page(action)
+          else if (!ui.back() && paused) {
+            paused = false
+            input.clear()
+            ui.close()
+          }
+        } else pause(action)
         return
       case 'retry':
         if (paused || finished || endTime > 0.72) reset(duel.level, true)
@@ -123,8 +126,8 @@ async function main() {
     }
   }
 
-  window.addEventListener('blur', () => { if (active) pause(false) })
-  document.addEventListener('visibilitychange', () => { if (document.hidden && active) pause(false) })
+  window.addEventListener('blur', () => { if (active) pause('pause') })
+  document.addEventListener('visibilitychange', () => { if (document.hidden && active) pause('pause') })
   window.addEventListener('resize', () => { redraw = true })
 
   function frame(now: number) {
@@ -175,5 +178,5 @@ async function main() {
 
 main().catch(error => {
   console.error(error)
-  document.getElementById('loading')!.textContent = 'Unable to load the parish. Check that WebGL 2 is enabled and reload.'
+  document.getElementById('loading')!.textContent = 'Enable WebGL 2 and reload.'
 })

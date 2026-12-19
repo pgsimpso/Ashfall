@@ -4,6 +4,7 @@ import { Parish } from '../src/game/parish.ts'
 import { still } from '../src/game/duel.ts'
 import { attacks, tick } from '../src/game/moves.ts'
 import { bearing, distance } from '../src/game/math.ts'
+import { waypoint } from '../src/game/wayfinder.ts'
 import { floorAt } from '../src/game/layout.ts'
 
 function wait(game, seconds) {
@@ -131,4 +132,33 @@ test('fences and the parked engine block walking and rolling', () => {
   for (let i = 0; i < 800; i++) game.step({ ...still, right: -1 })
   assert.ok(game.hero.x >= -10)
   assert.equal(game.area, 'street')
+})
+
+test('steering by the compass alone leads from the engine through the shortcut to the bell', () => {
+  const game = new Parish()
+  const path = new Set()
+  for (let i = 0; i < 110 / tick; i++) {
+    path.add(game.area)
+    if (game.enemy === 'bell') break
+    if (game.enemy) {
+      fight(game)
+      continue
+    }
+    const use = game.prompt()?.use
+    if (use === 'door' || use === 'gate' || use === 'veil' || (use === 'lift' && game.height < 0)) {
+      game.interact()
+      if (use === 'lift') wait(game, 4)
+      continue
+    }
+    const target = waypoint(game)
+    assert.ok(target, game.area)
+    const angle = bearing(game.hero, target) - game.duel.viewYaw
+    game.step({ forward: Math.cos(angle), right: Math.sin(angle), sprint: true })
+  }
+  assert.equal(game.enemy, 'bell', 'Stopped at ' + game.area + ' ' + game.hero.x + ', ' + game.hero.z)
+  assert.ok(game.gates.doors)
+  for (const area of ['street', 'quay', 'intake', 'bridge', 'cistern', 'lift', 'gallery', 'porch', 'nave']) {
+    assert.ok(path.has(area), area)
+  }
+  assert.equal(waypoint(game), null)
 })

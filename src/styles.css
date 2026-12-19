@@ -77,7 +77,7 @@ button svg {
 @keyframes flicker { from { opacity: .4 } to { opacity: 1 } }
 
 /* Vitality, stamina and two separately rechargeable lantern charges. */
-.vitals, .menu, .location, .boss, .items, .weapon { position: absolute }
+.vitals, .menu, .boss, .items, .weapon { position: absolute }
 .vitals {
   top: max(1.65em, env(safe-area-inset-top));
   left: max(var(--inset), env(safe-area-inset-left));
@@ -138,22 +138,6 @@ button svg {
 .vitals .stamina, .vitals .focus { margin-top: .26em; height: .87em }
 .vitals .focus { height: .74em }
 .vitals .meter::before { right: .44em }
-.location {
-  left: 50%; top: 2.4em; transform: translateX(-50%);
-  font: 500 1.04em/1 var(--serif);
-  color: #eddbbc;
-  letter-spacing: .185em;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: .9em;
-  transition: opacity 1s;
-}
-.location::before, .location::after {
-  content: ''; width: 4.6em; height: 1px; background: linear-gradient(to right, transparent, #d6b078);
-}
-.location::after { transform: scaleX(-1) }
-.playing .location { opacity: 0 }
 .menu {
   top: max(1.9em, env(safe-area-inset-top));
   right: max(var(--inset), env(safe-area-inset-right));
@@ -169,11 +153,6 @@ button svg {
 }
 #target::after {
   content: ''; position: absolute; inset: 25%; background: white; box-shadow: 0 0 .4em white;
-}
-.guide-link { gap: .59em; padding-right: 1.25em; position: relative }
-.guide-link span { font: 500 .872em var(--serif); letter-spacing: .057em }
-.guide-link::after {
-  position: absolute; right: 0; top: 24%; bottom: 24%; width: 1px; content: ''; background: #c5a5765c;
 }
 .guide-link svg { width: 1.51em }
 
@@ -230,8 +209,8 @@ kbd {
   font-size: .978em; color: #ecddc6; line-height: 1;
 }
 .attack-list svg { width: 1.13em; height: 1.42em }
-.attack-list button:last-child svg { transform: scaleX(-1) }
-.attack-list kbd, .touch, .touch-help, .pad-help { display: none }
+.mirror { transform: scaleX(-1) }
+.touch, .controller, .finger, .pad-heading { display: none }
 
 /* Boss health rail */
 .boss {
@@ -270,33 +249,41 @@ h1 {
   color: #ffe1a7; font-size: 1.04em; letter-spacing: .056em;
 }
 .instructions {
-  margin-top: 1.15em; display: flex; gap: 2.24em; justify-content: center;
+  margin-top: 1.1em; display: flex; gap: 1.95em; justify-content: center;
   font-size: .96em; color: #e7d8c2; white-space: nowrap;
 }
 .instructions > * { display: inline-flex; align-items: center; gap: .2em }
-.instructions kbd:last-of-type { margin-right: .38em }
-.instructions button.engage { color: #f2d4a4 }
+.instructions button, .combat-hints button { gap: .56em }
+.instructions button.engage { color: #ffe2ad }
+.engage b { font: 500 1.02em var(--serif); letter-spacing: .08em }
 .engage kbd { color: #ffe8bd; border-color: #dcb579 }
-.playing .instructions { opacity: 0; transition: opacity .5s; visibility: hidden }
-.playing .boss { bottom: .38em }
-.engage b { font-weight: 400 }
-body:not(.parish) .pairs .journey { display: none }
+.playing .instructions, body:not(.parish) .journey,
 .roam .boss-heading, .roam .rail, .roam .combat-hints { display: none !important }
-.roam.playing .instructions { display: none }
-.roam.playing .boss, .pad .roam.playing .boss { bottom: 3.6em }
-.parish .roam .location { opacity: 1 }
+.roam.playing .boss { bottom: 3.6em }
 #objective {
-  position: absolute; top: 5.1em; left: 50%; transform: translateX(-50%); color: #ffedcf;
-  text-align: center; font-size: .93em; letter-spacing: .03em; width: min(39vw, 32em);
+  position: absolute; top: 2.02em; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .78em; color: #fff0d3;
+  font: 500 1em/1.16 var(--serif); letter-spacing: .115em; white-space: nowrap;
 }
-#use, #mode {
-  padding: .64em 2.2em; gap: .73em; font: 500 .94em var(--serif); letter-spacing: .044em;
-  border-block: 1px solid #c49e60a3; color: #ffebc9;
+#objective::before, #objective::after {
+  content: ''; width: 3.72em; height: 1px; background: linear-gradient(to right, transparent, #d6b078);
+}
+#objective::after { transform: scaleX(-1) }
+#objective i {
+  display: grid; place-items: center; width: 2.12em; height: 2.12em; border-radius: 50%;
+  border: 1px solid #d6ad77; background: #100e0c9e; box-shadow: 0 0 0 .19em #120e096b, inset 0 0 .6em black;
+}
+#objective svg { width: 84%; height: 84%; color: #ffdf91 }
+#use {
+  padding: .64em 2.2em; gap: .73em; font: 500 .99em var(--serif); letter-spacing: .044em;
+  border-block: 1px solid #c49e60a3; color: #ffebc9; white-space: nowrap;
   background: linear-gradient(90deg, transparent, #130f0bdd 17%, #130f0bdd 83%, transparent);
 }
-#mode { color: var(--gold); margin-top: .47em; font-size: .84em }
-@media (max-aspect-ratio: 5/4), (max-width: 760px) {
-  #objective { top: 9.6em; width: 54vw }
+@media (max-aspect-ratio: 5/4), (max-width: 730px) {
+  #objective { top: 6.7em }
+}
+@media (max-width: 950px) {
+  #objective::before, #objective::after { display: none }
 }
 
 /* Pause and end-of-fight menus share the same frame. */
@@ -322,14 +309,10 @@ body:not(.parish) .pairs .journey { display: none }
   background: radial-gradient(ellipse at top, #2e2822ba, #0c1012d9 61%, #08080a);
   border: 1px solid #b4935c66;
 }
-.eyebrow {
-  font: 500 .78em var(--serif); letter-spacing: .23em; color: var(--gold);
-}
-.eyebrow span { margin: 0 .47em }
 h2 {
   font: 500 2.44em/1 var(--serif);
   letter-spacing: .07em;
-  margin: .53em 0 .47em;
+  margin: 0 0 .55em;
   color: #fff1d5;
   text-shadow: 0 0 .73em #eeaf663d;
 }
@@ -341,16 +324,19 @@ h2 {
 .divider::before { content: ''; position: absolute; left: 50%; top: 50%; width: .45em; height: .45em; transform: translate(-50%,-50%) rotate(45deg); background: #d3ad6b; box-shadow: 0 0 0 3px #211f1a, 0 0 0 4px #735739 }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: .18em 2.45em; text-align: left; line-height: 2.45em }
 .pairs div { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #c5a57624 }
-.pairs span { font-size: .88em; color: #c8bda8; white-space: nowrap }
-.pairs kbd { margin-left: .24em; font-size: .91em }
-.tip, .pad-help, .touch-help, #summary {
-  margin: 1.5em auto;
-  color: #dbceb7;
-  font: 400 1.01em/1.52 Georgia, serif;
-  max-width: 29em;
+.pairs span, .pairs .controller { font-size: .91em; color: #e6d6b8; white-space: nowrap }
+.pairs span:not(.finger, .controller) { display: inline-flex; align-items: center; gap: .26em }
+.pairs svg, .pad-nav svg {
+  width: 1.54em; height: 1.6em; stroke: currentColor; stroke-width: 1.53;
+  stroke-linecap: round; stroke-linejoin: round; fill: none;
 }
-.settings { display: flex; gap: 1em; justify-content: center; flex-wrap: wrap }
-.settings button { font-size: .92em; color: #e3d7c6; gap: .42em; padding: .57em 0 }
+.pairs kbd { margin-left: .18em; font-size: .9em }
+.links, .settings { display: flex; align-items: center; gap: 1.8em; justify-content: center; flex-wrap: wrap }
+.links { border-bottom: 1px solid #96784b59; padding: .24em 0 1.05em; margin-bottom: .92em }
+.links button, .settings button { gap: .62em; padding: .65em 0 }
+.links button { font: 500 .92em var(--serif); letter-spacing: .06em }
+.links button svg { color: var(--gold) }
+.settings button { font-size: .96em; color: #e3d7c6 }
 .settings em { font-style: normal; color: var(--gold); border-bottom: 1px dotted var(--line) }
 #vigils {
   display: flex; align-items: center; justify-content: center; gap: .85em; margin-top: .65em;
@@ -374,11 +360,13 @@ h2 {
 .record div { font: 500 .81em var(--serif); letter-spacing: .071em; color: #ccb994 }
 .record strong { display: block; font: 400 1.79em/1.68 Georgia; color: #fff1d9; white-space: nowrap }
 .pad-icon, .combat-hints, .pad-nav { display: none }
-.pad .pad-icon, .pad .pad-help { display: block }
-.pad .keys-icon, .pad #guide > .pairs, .pad .instructions .move, .pad .attack-list svg { display: none }
-.pad .attack-list kbd { display: inline-flex }
-.pad .playing .instructions { display: none }
-.pad .playing .boss { bottom: 1.55em }
+.pad .pad-icon, .pad .pad-heading { display: block }
+.pad .keys-icon, .pad .instructions .move, .pad .keys, .mobile .keys { display: none !important }
+.pad .controller, .mobile .finger { display: inline-flex }
+.mobile .icon { width: 2.2em; height: 2.2em; background-image: var(--art); background-repeat: no-repeat; mix-blend-mode: screen }
+.mobile .axe.icon { background-size: 187%; background-position: 100% 91% }
+.mobile .heal.icon { background-size: 219%; background-position: 95.5% -1.3% }
+.mobile .burst.icon { background-size: 188%; background-position: 2% 92% }
 .pad .combat-hints, .pad .pad-nav {
   justify-content: center; gap: .52em; align-items: center; margin-top: .93em;
   font: .91em Georgia, serif; color: #eee2cb; white-space: nowrap;
@@ -386,8 +374,7 @@ h2 {
 .pad .playing .combat-hints, .pad .pad-nav { display: flex }
 .pad .pad-nav span { display: inline-flex; gap: .44em; align-items: center }
 #result:not([hidden]) ~ .pad-nav span { display: none }
-.combat-hints kbd:nth-child(2), .pad-nav > kbd, .pad-nav span { margin-left: 1em }
-.pad .pad-help { margin: .67em auto; max-width: none }
+.combat-hints button + button, .pad-nav > kbd, .pad-nav span { margin-left: 1em }
 .pad-heading { color: var(--gold); font: 500 .94em var(--serif); margin-bottom: .6em }
 .pad kbd[data-bind] {
   font: bold .89em/1 Arial, sans-serif; min-width: 2.1em; min-height: 1.58em; padding: .22em .49em;
@@ -409,8 +396,6 @@ h2 {
   font-size: 1.12em; width: 1.44em; min-width: 1.44em; height: 1.44em; min-height: 1.44em;
 }
 @media (max-aspect-ratio: 5/4) {
-  .location { font-size: .87em; top: 7em }
-  .location::before, .location::after { width: 2.5em }
   .boss { width: 48vw }
   .attack-list { font-size: .91em }
   .weapon { gap: .61em }
@@ -421,23 +406,19 @@ h2 {
   .attack-list { gap: .63em }
   .menu { gap: .22em }
   .boss { width: 48vw }
-  .location::before, .location::after { width: 2.7em }
 }
 @media (max-width: 760px), (max-height: 490px) {
   :root { --inset: 14px; --unit: .72px }
   .vitals { top: 1.24em }
   .menu { top: 1.25em; gap: .38em }
   .menu button { min-width: 2.8em; min-height: 2.8em }
-  .location { top: 2.1em; font-size: 1em }
-  .location::before, .location::after, .guide-link span, .guide-link::after { display: none }
-  .menu .guide-link { padding: 0 }
   .attack-list { font-size: 1em }
   .frame { width: 4.12em; height: 4.12em }
   .axe .frame { width: 4.6em; height: 4.6em }
   .items, .weapon, .boss { bottom: 1.23em }
-  .playing .boss { bottom: -.61em }
   .instructions { gap: .91em; font-size: .96em }
   .instructions .move { display: none }
+  .attack-list .keys { display: none }
   .boss-heading svg { width: 4.6em }
   .paper { padding: 1.46em }
   .pairs { gap: .18em 1.17em }
@@ -445,18 +426,20 @@ h2 {
 }
 @media (max-width: 600px) {
   .menu { font-size: 1.08em; gap: .05em }
-  .location { top: 7.75em; font-size: 1.17em }
   .vitals .crest { width: 4.58em; height: 4.58em }
   .meters { width: 27vw }
   .boss { width: min(81vw, 32em); bottom: 10.56em }
   .boss-heading svg { width: 5.6em }
   .boss-heading h1 { font-size: 1.61em }
-  .playing .boss { bottom: 8.8em }
   .items, .weapon { bottom: 2.33em }
   .instructions { font-size: 1.12em; gap: 2em }
   .pairs { grid-template-columns: 1fr }
+  .links { gap: 1.05em }
+  .links button { font-size: .89em }
+  .links svg { display: none }
+  .record strong { font-size: 1.47em }
   .paper { padding: 1.5em 1.17em }
-  .record { gap: 1em }
+  .record { gap: 1em; flex-wrap: wrap }
   .record div { font-size: .72em }
   .settings { column-gap: 1.07em; row-gap: .2em }
   .dialog-actions { gap: .77em }
@@ -466,11 +449,9 @@ h2 {
 @media (max-height: 490px) {
   #panel { width: min(87vw, 56em); font-size: 12.5px }
   .paper { padding: 1.24em 2.44em }
-  .eyebrow { display: none }
   h2 { font-size: 1.93em; margin: 0 0 .59em }
   .divider { margin-bottom: 1em }
   .pairs { line-height: 1.89em; column-gap: 3.16em }
-  .tip, .touch-help, .pad-help, #summary { margin: 1em auto; max-width: 36em }
   .dialog-actions { margin-top: .94em }
   #notice { bottom: calc(100% + .41em) }
 }
@@ -479,12 +460,12 @@ h2 {
 }
 
 /* Touch layout keeps both thumbs clear of the central fight. */
-.engage span, .mobile .attack-list, .mobile .pairs, .mobile kbd, .mobile .instructions > :not(.engage), .mobile .playing .instructions { display: none }
+.mobile .attack-list, .mobile kbd, .mobile .instructions > :not(.engage) { display: none }
 .mobile .instructions { margin: 0 }
 .mobile .engage { font: 500 1.08em var(--serif); letter-spacing: .07em; min-height: 2.78em }
-.mobile .engage span { display: inline }
-.mobile .touch, .mobile .touch-help { display: block }
-.mobile .menu button { min-width: 3.36em; min-height: 3.36em }
+.mobile .touch { display: block }
+.touch button svg { width: 2.3em; height: 2.3em }
+.mobile .menu button { min-width: 3.18em; min-height: 3.36em }
 .mobile .menu { top: max(.74em, env(safe-area-inset-top)) }
 .mobile .weapon { right: max(1.73em, env(safe-area-inset-right)); bottom: max(1.96em, env(safe-area-inset-bottom)) }
 .mobile .items { bottom: auto; top: max(6.86em, calc(env(safe-area-inset-top) + 6.4em)) }
@@ -517,14 +498,37 @@ h2 {
     bottom: max(16em, calc(env(safe-area-inset-bottom) + 15em));
   }
   .mobile #hud:not(.playing) .boss { bottom: max(13em, calc(env(safe-area-inset-bottom) + 12em)) }
-  .mobile .location { top: 6.49em; font-size: 1.1em }
-  .mobile .items { top: 10.34em; gap: .5em }
-  .mobile .menu button { min-width: 3.03em }
+  .mobile .items { top: 11em; gap: .5em }
+  .mobile .menu button { min-width: 3em }
+  .mobile .menu [data-action=mute], .mobile .guide-link { display: none }
 }
 @media (max-height: 525px) {
   .mobile .items { top: max(6.49em, calc(env(safe-area-inset-top) + 6em)); flex-direction: column }
   .mobile .items .frame { width: 4em; height: 4em }
   .mobile .boss, .mobile .playing .boss, .mobile #hud:not(.playing) .boss { width: 39vw; bottom: max(1.13em, env(safe-area-inset-bottom)) }
-  .mobile .location { top: 2.16em }
   .mobile #stick { width: 8.46em; height: 8.46em; bottom: max(1.9em, env(safe-area-inset-bottom)) }
+}
+#panel[data-page="map"] { width: min(95vw, 37em) }
+#panel[data-page="map"] .paper { padding: 1.55em 1.18em }
+#panel[data-page="map"] h2 { font-size: 1.77em }
+#panel[data-page="map"] .divider { margin-bottom: .73em }
+.plan { width: 100%; height: min(50dvh, 83vw); display: block; margin: auto }
+.plan text { fill: #eddbb9; font: 2.9px Georgia, serif; text-anchor: middle; paint-order: stroke; stroke: #19120d; stroke-width: .62 }
+.plan .evidence path { fill: #f0c372; stroke: #291c12; stroke-width: .36 }
+.plan .evidence text { fill: #201913; font: bold 2.6px Georgia, serif; stroke: none }
+.plan .found { opacity: .42 }
+.legend { display: flex; justify-content: center; gap: 1.3em; margin-top: .71em; font-size: .94em }
+.legend span + span { color: #ffdb97 }
+@media (max-height: 525px) and (min-width: 600px) {
+  #objective { top: 1.74em; font-size: .92em }
+  #panel[data-page="map"] .paper { padding: .55em 1em }
+  #panel[data-page="map"] :is(.divider, h2, .pad-nav) { display: none }
+  .plan { height: 63dvh }
+  .legend { margin-top: .22em }
+}
+@media (max-width: 600px) {
+  .menu [data-action=mute], .menu [data-action=fullscreen] { display: none }
+  #objective { top: 6.76em; font-size: 1.13em }
+  .playing .boss, .roam.playing .boss { bottom: 10.7em }
+  .attack-list { gap: .77em }
 }

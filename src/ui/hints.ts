@@ -9,7 +9,7 @@ export const labels = {
 }
 type Binding = keyof typeof labels.xbox
 const keyboard: Partial<Record<Binding, string>> = {
-  start: 'Enter', roll: 'Space', heal: 'F', burst: 'Q', heavy: 'K', light: 'J', lock: 'T', map: 'G',
+  pause: 'Esc', sprint: 'Shift', start: 'Enter', roll: 'Space', heal: 'F', burst: 'Q', heavy: 'K', light: 'J', lock: 'T', map: 'G',
 }
 
 export function hints() {
@@ -24,6 +24,8 @@ export function hints() {
     document.body.classList.toggle('mobile', device === 'touch')
     document.body.dataset.input = device
     if (pad) document.querySelector('#pad-name')!.textContent = names[device]
+    const map = document.querySelector<HTMLButtonElement>('.menu [data-action=map]')!
+    map.title = pad ? 'Map (' + labels[device].map + ')' : 'Map (G)'
     const table = pad ? labels[device] : keyboard
     for (const node of nodes) node.textContent = !pad && node.dataset.use !== undefined
       ? 'E' : table[node.dataset.bind as Binding] ?? ''

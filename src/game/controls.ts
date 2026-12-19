@@ -2,14 +2,14 @@ import { still, type Move } from './duel.ts'
 import type { Command } from './moves.ts'
 import { Devices } from './devices.ts'
 
-export type Request = Command | 'start' | 'move' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen' | 'quality' | 'motion' | 'lock' | 'use' | 'mode'
+export type Request = Command | 'start' | 'move' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen' | 'quality' | 'motion' | 'lock' | 'use' | 'mode' | 'map'
 const keys: Record<string, Request> = {
   KeyJ: 'light', KeyK: 'heavy', KeyQ: 'burst', KeyF: 'heal', Space: 'roll', KeyT: 'lock', KeyE: 'use',
-  Enter: 'start', Escape: 'pause', KeyP: 'pause', KeyM: 'mute', KeyH: 'help', KeyR: 'retry',
+  Enter: 'start', Escape: 'pause', KeyP: 'pause', KeyM: 'mute', KeyH: 'help', KeyR: 'retry', KeyG: 'map',
 }
 const directions = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight'])
 const padActions: [number, Request][] = [
-  [0, 'start'], [1, 'roll'], [2, 'heal'], [3, 'burst'], [4, 'burst'], [5, 'light'], [7, 'heavy'], [9, 'pause'], [11, 'lock'],
+  [0, 'start'], [1, 'roll'], [2, 'heal'], [3, 'burst'], [4, 'burst'], [5, 'light'], [7, 'heavy'], [8, 'map'], [9, 'pause'], [11, 'lock'],
 ]
 
 export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request) => void, locked: () => boolean = () => true) {
@@ -127,6 +127,7 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
         if (hit(12) || hit(14)) navigate(-1)
         if (hit(13) || hit(15)) navigate(1)
         if (hit(1) || hit(9)) dispatch('pause')
+        else if (hit(8)) dispatch('map')
         else if (hit(0) && document.activeElement instanceof HTMLButtonElement) document.activeElement.click()
       } else {
         if (!active && Math.hypot(gamepad.right, gamepad.forward) > 0.35) dispatch('move')
