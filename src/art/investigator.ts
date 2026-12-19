@@ -122,16 +122,3 @@ export function investigator(scene: Object3D, m: Materials, clock: { value: numb
 }
 
 export type Investigator = ReturnType<typeof investigator>
-
-export function idleHero(hero: Investigator, t: number) {
-  const breath = Math.sin(t * 2.3)
-  hero.pelvis.position.y = 0.95 + 0.004 * breath
-  hero.chest.rotation.set(-0.102 + 0.015 * breath, 0.034, 0.015)
-  hero.head.rotation.y = -0.23
-  hero.legs[0].pose([-0.181, -0.84, -0.14], [-0.19, 0, -1], [0, 0.26, 0])
-  hero.legs[1].pose([0.19, -0.84, 0.16], [0.25, 0, -1], [0, -0.32, 0])
-  hero.left.pose([-0.59, 0.04 + 0.02 * breath, 0.033], [-0.16, -0.63, 1], [0, 0.43, 0])
-  hero.right.pose([0.445, -0.074 + 0.018 * breath, -0.17], [0.32, -0.44, 1], [0.04, 1.21, -1.69 + breath * 0.04])
-  hero.lamp.hanger.rotation.z = Math.sin(t * 1.9) * 0.06
-  hero.axe.light.intensity = 2.3 + 0.21 * Math.sin(12 * t) + 0.17 * Math.cos(21.5 * t)
-}

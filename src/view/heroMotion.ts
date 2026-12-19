@@ -1,0 +1,140 @@
+import { Vector3 } from 'three'
+import type { Investigator } from '../art/investigator.ts'
+import { tau } from '../art/model.ts'
+import { angleDelta, clamp, ramp } from '../game/math.ts'
+import { actions } from '../game/moves.ts'
+import type { Duel } from '../game/duel.ts'
+import { blend, Gait, sequence, upperBody, type Pose } from './motion.ts'
+
+function stance(t: number): Pose {
+  const breath = Math.sin(t * 2.3)
+  return {
+    height: 0.95 + 0.004 * breath, torso: [-0.102 + 0.015 * breath, 0.034, 0.015], head: [0, -0.23, 0],
+    left: [-0.59, 0.04 + 0.02 * breath, 0.033], right: [0.445, -0.074 + 0.018 * breath, -0.17],
+    grip: [0.04, 1.21, -1.69 + breath * 0.04],
+  }
+}
+
+const cock: Pose = {
+  height: 0.867, torso: [-0.18, -0.88, -0.16], head: [0.1, 0.68, 0],
+  left: [-0.33, 0.32, -0.64], right: [0.74, 0.66, 0.18], grip: [0.21, -0.74, -0.91],
+}
+const slash: Pose = {
+  height: 0.808, torso: [-0.37, 0.46, 0.08], head: [0.26, -0.45, 0],
+  left: [-0.72, 0.19, 0.23], right: [0.09, 0.538, -0.978], grip: [-0.19, 1.55, -1.39],
+}
+const cross: Pose = {
+  height: 0.837, torso: [-0.28, 1.015, 0.165], head: [0.13, -0.8, -0.03],
+  left: [-0.46, 0.055, 0.45], right: [-0.472, 0.321, -0.672], grip: [-0.42, 3.21, -1.788],
+}
+const raised: Pose = {
+  height: 0.979, torso: [0.151, -0.515, 0.176], head: [-0.201, 0.46, 0],
+  left: [-0.48, 0.542, -0.63], right: [0.392, 1.124, 0.073], grip: [0.173, 1.45, 0.997],
+}
+const chop: Pose = {
+  height: 0.784, torso: [-0.59, 0.291, -0.073], head: [0.46, -0.261, 0],
+  left: [-0.69, 0.083, -0.048], right: [0.088, 0.482, -1.06], grip: [0.04, 1.6, -1.687],
+}
+const low: Pose = {
+  height: 0.727, torso: [-0.786, 0.476, -0.117], head: [0.54, -0.408, 0],
+  left: [-0.764, 0.27, 0.127], right: [-0.086, 0.067, -0.94], grip: [0, 1.87, -2.472],
+}
+const tuck: Pose = {
+  height: 0.542, torso: [-0.984, 0.018, -0.32], head: [-0.53, 0.016, 0.04],
+  left: [-0.39, 0.152, -0.522], right: [0.312, 0.118, -0.517], grip: [0, 0.17, -1.52],
+}
+const hurt: Pose = {
+  height: 0.804, torso: [0.45, -0.44, 0.18], head: [0.23, 0, 0.33],
+  left: [-0.681, 0.115, 0.433], right: [0.576, -0.021, 0.183], grip: [-0.15, 0.84, -1.985],
+}
+const fallen: Pose = {
+  height: 0.364, torso: [-1.3, 0.13, 0.21], head: [-0.38, -0.12, -0.19],
+  left: [-0.387, -0.144, -0.665], right: [0.387, -0.148, -0.631], grip: [0, 0.76, -1.58],
+}
+
+export class HeroMotion {
+  readonly gait = new Gait()
+  private readonly axis = new Vector3()
+
+  update(model: Investigator, duel: Duel, t: number, dt: number, endTime: number) {
+    const h = duel.hero
+    const active = h.action
+    const idle = stance(t)
+    const gait = this.gait
+    gait.update(h, !active && !duel.result, dt)
+    gait.walk(idle)
+    model.root.position.set(h.x, 0, h.z)
+    model.root.rotation.y = -h.yaw
+    model.pelvis.quaternion.identity()
+    let pose = idle, fold = 0, lead = 0, cast = 0, roll = 0
+    if (active && duel.result !== 'lose') {
+      const { contact, duration } = actions[active]
+      const time = h.time + (duel.result === 'win' ? endTime : 0)
+      const at = time - contact, end = duration - contact
+      const weight = ramp(0, 0.16, time) * (1 - ramp(duration - 0.23, duration, time))
+      switch (active) {
+        case 'light':
+          pose = sequence(at, [-contact, idle], [-0.132, cock], [0, slash], [0.133, cross], [end, idle])
+          lead = weight * 0.157
+          break
+        case 'return':
+          pose = sequence(at, [-contact, idle], [-0.157, cross], [0, { ...slash, grip: [0.36, 1.55, -1.62] }],
+            [0.129, cock], [end, idle])
+          lead = -0.194 * weight
+          break
+        case 'heavy':
+        case 'cleave':
+          pose = sequence(at, [-contact, idle], [-0.179, raised], [0, chop], [0.124, low],
+            [end * 0.52, low], [end, idle])
+          lead = 0.205 * weight
+          break
+        case 'roll': {
+          fold = ramp(0, 0.162, time) * (1 - ramp(0.394, 0.59, time))
+          roll = tau * ramp(0.025, 0.557, time)
+          const dir = angleDelta(h.yaw, h.rollYaw)
+          model.pelvis.quaternion.setFromAxisAngle(this.axis.set(Math.cos(dir), 0, Math.sin(dir)), -roll)
+          pose = blend(idle, tuck, fold)
+          pose.height += 0.108 * fold * (0.5 - 0.5 * Math.cos(roll))
+          break
+        }
+        case 'burst': {
+          const draw: Pose = { ...cock, left: [-0.374, 0.767, -0.24], right: [0.52, -0.04, 0.19], grip: [0, 1, -1.96] }
+          const release: Pose = {
+            height: 0.894, torso: [-0.29, -0.91, -0.109], head: [0.23, 0.713, 0.089],
+            left: [-0.426, 0.984, -0.812], right: [0.628, 0.101, 0.401], grip: [0.17, 0.12, -1.849],
+          }
+          pose = sequence(at, [-contact, idle], [-0.115, draw], [0, release], [0.219, release], [end, idle])
+          cast = weight
+          lead = weight * 0.131
+          break
+        }
+        case 'heal':
+          pose = blend(idle, { ...idle, torso: [0.12, -0.22, 0], head: [0.34, 0.16, 0],
+            left: [-0.177, 0.622, -0.284], right: [0.445, -0.1, 0], grip: [0.14, 1.02, -1.98] },
+          ramp(0, 0.39, time) * (1 - ramp(0.69, duration, time)))
+          break
+        case 'hurt':
+          pose = blend(idle, hurt, ramp(0, 0.09, time) * (1 - ramp(0.126, duration, time)))
+          break
+      }
+    } else if (duel.result === 'lose') {
+      pose = sequence(endTime, [0, idle], [0.21, hurt], [0.52, { ...hurt, height: 0.58 }], [1.37, fallen])
+      fold = ramp(0.25, 0.99, endTime)
+    }
+
+    upperBody(model, pose, false)
+    gait.legs(model, pose.height, false, fold, lead)
+    model.tails.rotation.x = -0.071 - gait.amount * (0.23 + Math.sin(gait.phase * 2.1) * 0.092) - fold * 0.18
+    model.tails.rotation.z = gait.amount * Math.sin(gait.phase) * 0.09
+    const { lamp, axe } = model
+    lamp.hanger.rotation.set(-cast * 0.633 - 0.25 * gait.amount * Math.cos(gait.phase), 0,
+      Math.sin(t * 1.9) * 0.059 + 0.2 * Math.sin(gait.phase) * gait.amount)
+    const power = 0.23 + 0.76 * clamp(h.focus) + cast * 2.4
+    lamp.light.intensity = 1.67 * power
+    lamp.glass.opacity = 0.124 * power
+    lamp.aura.material.opacity = power
+    lamp.core.visible = h.focus > 0 || cast > 0
+    axe.light.intensity = 2.3 + 0.21 * Math.sin(12 * t) + 0.17 * Math.cos(21.5 * t)
+    for (const fire of axe.fires) fire.material.uniforms.drift.value = -gait.amount * 0.24
+  }
+}

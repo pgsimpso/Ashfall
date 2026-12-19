@@ -97,7 +97,7 @@ export function lantern(hand: Group, m: Materials, clock: { value: number }) {
   const core = group(lamp)
   flame(core, [0, -0.11, 0], 0.155, 0.26, clock, 622, true)
   const light = new PointLight(0x2c96ff, 1.7, 3.2, 1.55)
-  core.add(light)
+  lamp.add(light)
   const aura = halo(lamp, [0, 0, 0], 0x208cff, 0.99, 0.87)
   return { hanger, lamp, light, core, aura, glass }
 }

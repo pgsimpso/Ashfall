@@ -3,12 +3,18 @@ import {
   Scene, WebGLRenderer, type Vector3,
 } from 'three'
 import { makeChapel } from '../art/chapel.ts'
-import { investigator, idleHero } from '../art/investigator.ts'
-import { fiend, idleFiend } from '../art/fiend.ts'
+import { investigator } from '../art/investigator.ts'
+import { fiend } from '../art/fiend.ts'
 import { loadMaps, materials } from '../art/materials.ts'
 import { illuminate } from './light.ts'
+import { ChaseCamera } from './camera.ts'
+import { HeroMotion } from './heroMotion.ts'
+import { FiendMotion } from './fiendMotion.ts'
+import type { Duel } from '../game/duel.ts'
 import { Film } from './film.ts'
 import { WetFloor } from './wetFloor.ts'
+import { atmosphere, contactShadows } from './atmosphere.ts'
+import { makeEffects } from './effects.ts'
 
 export async function createStage(canvas: HTMLCanvasElement) {
   const renderer = new WebGLRenderer({ canvas, powerPreference: 'high-performance', alpha: false })
@@ -19,10 +25,9 @@ export async function createStage(canvas: HTMLCanvasElement) {
   scene.background = new Color(0x21384d)
   scene.fog = new FogExp2(0x2d4050, 0.029)
   const camera = new PerspectiveCamera(46, 1, 0.065, 92)
-  camera.position.set(0.58, 1.42, 6.26)
-  camera.lookAt(-0.61, 1.31, -2.25)
+  const chase = new ChaseCamera()
 
-  illuminate(renderer, scene, hdr)
+  const moon = illuminate(renderer, scene, hdr)
 
   const clock = { value: 0 }
   const map = await loadMaps()
@@ -31,11 +36,13 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const film = new Film(hdr)
   const chapel = makeChapel(scene, m, clock)
   const hero = investigator(scene, m, clock)
-  hero.root.position.set(-0.68, 0, 3.9)
-  hero.root.rotation.y = -0.14
   const demon = fiend(scene, m, clock)
-  demon.root.position.set(0.22, 0, -2.25)
-  demon.root.rotation.y = -Math.PI - 0.14
+  const heroMotion = new HeroMotion()
+  const fiendMotion = new FiendMotion()
+  const air = atmosphere(scene, floor.ground, clock)
+  const shadeHero = contactShadows(floor.ground, hero, 1)
+  const shadeFiend = contactShadows(floor.ground, demon, 1.48)
+  const fx = makeEffects(scene, chase, clock, chapel.sources, air.ripples, hero, demon)
 
   function resize() {
     const aspect = innerWidth / innerHeight
@@ -50,15 +57,26 @@ export async function createStage(canvas: HTMLCanvasElement) {
   }
   resize()
   window.addEventListener('resize', resize)
-  function draw(time: number) {
+  function draw(duel: Duel, time: number, dt: number, endTime: number) {
     clock.value = time
-    idleHero(hero, time)
-    idleFiend(demon, time)
-    chapel.update(time, 0)
+    chase.update(camera, duel, dt, time, endTime)
+    heroMotion.update(hero, duel, time, dt, endTime)
+    fiendMotion.update(demon, duel, time, dt, endTime)
+    const storm = time % 19.4
+    const lightning = chase.reducedMotion ? 0 :
+      Math.max(0, 1 - Math.abs(storm - 9.05) * 12, 0.62 - Math.abs(storm - 9.28) * 6)
+    moon.intensity = 1.45 + 2.4 * lightning
+    chapel.update(time, lightning)
+    fx.footfall(hero, heroMotion.gait.step)
+    fx.footfall(demon, fiendMotion.gait.step)
+    const { hurt, flash } = fx.draw(duel, dt, endTime)
+    shadeHero()
+    shadeFiend()
+    air.update(dt)
     floor.render(renderer, scene, camera, clock.value)
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)
-    film.finish(renderer, time, 0, 0)
+    film.finish(renderer, time, hurt, flash)
   }
   return { draw, project: (p: Vector3) => p.project(camera) }
 }

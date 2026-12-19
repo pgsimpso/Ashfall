@@ -178,7 +178,7 @@ function mace(hand: Group, m: Materials, clock: { value: number }) {
   const power = group(tip)
   const aura = halo(power, [0, 0, 0], 0xff1802, 1.44, 1.92)
   const light = new PointLight(0xff3811, 0, 4)
-  power.add(light)
+  tip.add(light)
   for (const s of [-1, 1]) flame(power, [s * 0.183, 0, 0.043], 0.49, 0.8, clock, s * 67)
   return { tip, power, aura, light }
 }
@@ -202,17 +202,3 @@ export function fiend(scene: Object3D, m: Materials, clock: { value: number }) {
 }
 
 export type Fiend = ReturnType<typeof fiend>
-
-export function idleFiend(f: Fiend, t: number) {
-  const breath = Math.sin(t * 2.1)
-  f.pelvis.position.y = 1.261 + breath * 0.01
-  f.chest.rotation.set(-0.154 + breath * 0.03, 0.179, 0.03)
-  f.head.rotation.set(0.062, -0.156, -0.038)
-  f.legs[0].pose([-0.324, -1.095, -0.155], [-0.4, 0, -1], [0, 0.255, 0])
-  f.legs[1].pose([0.366, -1.095, 0.218], [0.4, 0, -1], [0, -0.31, 0])
-  f.right.pose([0.566, 0.046 + breath * 0.037, -0.47], [0.64, -0.29, 1], [-0.13, 0.45, -1.65 + 0.032 * breath])
-  f.left.pose([-0.695, -0.129 + breath * 0.021, -0.46], [-0.69, -0.35, 1], [0.28, 0.15, 0.11])
-  f.weapon.power.visible = false
-  f.blaze.visible = false
-  f.furnace.intensity = 0.28 + 0.06 * Math.sin(7 * t)
-}
