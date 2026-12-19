@@ -58,7 +58,7 @@ export class WetFloor {
   private makeMaterial(map: Texture, normalMap: Texture, maps: Maps) {
     const mat = new MeshStandardMaterial({
       map, normalMap, color: new Color(0xa9b5c0), roughness: 0.34, metalness: 0.1,
-      normalScale: new Vector2(0.84, 0.84),
+      normalScale: new Vector2(0.84, 0.84), envMapIntensity: 0.08,
     })
     mat.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, {
@@ -88,6 +88,7 @@ export class WetFloor {
           vec3 reflected = texture2D(tMirror, clamp(coords, 0.001, 0.999)).rgb;
           float weight = (0.035 + 0.42 * pow(grazing, 2.4)) * (0.30 + wet * 0.83);
           outgoingLight -= reflectedLight.directSpecular * (0.91 - wet * 0.28);
+          outgoingLight -= reflectedLight.indirectSpecular * 0.998;
           outgoingLight += min(vec3(3.5), reflected) * weight * uReflection;
           #include <opaque_fragment>
         `)

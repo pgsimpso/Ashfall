@@ -1,9 +1,12 @@
 import {
-  Color, DirectionalLight, FogExp2, HemisphereLight, PCFShadowMap, PerspectiveCamera,
+  Color, FogExp2, PCFShadowMap, PerspectiveCamera,
   Scene, WebGLRenderer, type Vector3,
 } from 'three'
 import { makeChapel } from '../art/chapel.ts'
+import { investigator, idleHero } from '../art/investigator.ts'
+import { fiend, idleFiend } from '../art/fiend.ts'
 import { loadMaps, materials } from '../art/materials.ts'
+import { illuminate } from './light.ts'
 import { Film } from './film.ts'
 import { WetFloor } from './wetFloor.ts'
 
@@ -16,23 +19,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
   scene.background = new Color(0x21384d)
   scene.fog = new FogExp2(0x2d4050, 0.029)
   const camera = new PerspectiveCamera(46, 1, 0.065, 92)
-  camera.position.set(0.56, 1.51, 6.17)
-  camera.lookAt(-0.45, 1.39, -2.25)
+  camera.position.set(0.58, 1.42, 6.26)
+  camera.lookAt(-0.61, 1.31, -2.25)
 
-  const moon = new DirectionalLight(0xc7e5ff, 1.45)
-  moon.position.set(-1.2, 5.2, -17)
-  moon.castShadow = true
-  moon.shadow.mapSize.set(2048, 2048)
-  moon.shadow.camera.left = moon.shadow.camera.bottom = -10
-  moon.shadow.camera.right = moon.shadow.camera.top = 10
-  moon.shadow.camera.near = 0.1
-  moon.shadow.camera.far = 36
-  moon.shadow.normalBias = 0.022
-  moon.shadow.bias = -0.00025
-  moon.shadow.radius = 2.2
-  const fill = new DirectionalLight(0xb8d6ff, 0.75)
-  fill.position.set(4, 6, 5)
-  scene.add(moon, fill, new HemisphereLight(0xbbdcff, 0x735749, 0.92))
+  illuminate(renderer, scene, hdr)
 
   const clock = { value: 0 }
   const map = await loadMaps()
@@ -40,6 +30,12 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const floor = new WetFloor(scene, map, hdr)
   const film = new Film(hdr)
   const chapel = makeChapel(scene, m, clock)
+  const hero = investigator(scene, m, clock)
+  hero.root.position.set(-0.68, 0, 3.9)
+  hero.root.rotation.y = -0.14
+  const demon = fiend(scene, m, clock)
+  demon.root.position.set(0.22, 0, -2.25)
+  demon.root.rotation.y = -Math.PI - 0.14
 
   function resize() {
     const aspect = innerWidth / innerHeight
@@ -56,6 +52,8 @@ export async function createStage(canvas: HTMLCanvasElement) {
   window.addEventListener('resize', resize)
   function draw(time: number) {
     clock.value = time
+    idleHero(hero, time)
+    idleFiend(demon, time)
     chapel.update(time, 0)
     floor.render(renderer, scene, camera, clock.value)
     renderer.setRenderTarget(film.input)
