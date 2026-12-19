@@ -46,12 +46,19 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const fx = makeEffects(scene, chase, clock, chapel.sources, air.ripples, hero, demon)
 
   function resize() {
-    const aspect = innerWidth / innerHeight
+    const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight)
+    const shadowSize = preferences.low ? 1024 : 2048
+    if (moon.shadow.mapSize.x !== shadowSize) {
+      // Let Three rebuild the target and its separate depth texture together.
+      moon.shadow.map?.dispose()
+      moon.shadow.map = null
+      moon.shadow.mapSize.set(shadowSize, shadowSize)
+    }
     const budget = preferences.low ? 860000 : 3400000
-    const scale = Math.min(devicePixelRatio, preferences.low ? 1 : 1.65, Math.sqrt(budget / (innerWidth * innerHeight)))
-    const w = Math.floor(innerWidth * scale)
-    const h = Math.floor(innerHeight * scale)
-    camera.aspect = aspect
+    const scale = Math.min(devicePixelRatio, preferences.low ? 1 : 1.65, Math.sqrt(budget / (width * height)))
+    const w = Math.max(1, Math.floor(width * scale))
+    const h = Math.max(1, Math.floor(height * scale))
+    camera.aspect = width / height
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
     film.resize(w, h)

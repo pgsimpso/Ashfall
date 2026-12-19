@@ -140,7 +140,10 @@ export function batch(root: Group) {
   const parts = new Map<Material, BufferGeometry[]>()
   root.traverse(node => {
     if (!(node instanceof Mesh)) return
-    const geo = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry.clone()
+    // mergeGeometries needs a consistent index format. Preserve shared vertices
+    // on curved surfaces instead of expanding every triangle for every pass.
+    const geo = new BufferGeometry().copy(node.geometry)
+    if (!geo.index) geo.setIndex(Array.from({ length: geo.getAttribute('position').count }, (_, i) => i))
     geo.applyMatrix4(new Matrix4().multiplyMatrices(inverse, node.matrixWorld))
     if (!parts.has(node.material)) parts.set(node.material, [])
     parts.get(node.material)!.push(geo)

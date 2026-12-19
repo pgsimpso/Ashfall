@@ -93,9 +93,14 @@ async function main() {
   window.addEventListener('resize', () => { redraw = true })
 
   function frame(now: number) {
-    const dt = Math.min(0.067, (now - previous) * 0.001)
-    previous = now
     const pad = input.poll(active && !paused)
+    // Keep high refresh rates for the duel, but spare the GPU on the opening shot.
+    if (!active && !redraw && now - previous < 15.5) {
+      requestAnimationFrame(frame)
+      return
+    }
+    const dt = Math.max(0, Math.min(0.067, (now - previous) * 0.001))
+    previous = now
     if (!paused && !finished) {
       time += dt
       if (duel.result) endTime += dt

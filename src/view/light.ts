@@ -37,7 +37,6 @@ export function illuminate(renderer: WebGLRenderer, scene: Scene, hdr: boolean) 
   const moon = new DirectionalLight(0xc7e5ff, 1.45)
   moon.position.set(-1.2, 5.2, -17)
   moon.castShadow = true
-  moon.shadow.mapSize.set(2048, 2048)
   moon.shadow.camera.left = moon.shadow.camera.bottom = -10
   moon.shadow.camera.right = moon.shadow.camera.top = 10
   moon.shadow.camera.near = 0.1
