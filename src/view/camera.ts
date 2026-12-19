@@ -36,14 +36,14 @@ export class ChaseCamera {
     const side = lerp(1.594 - narrow * 0.93, 1.48 + near * 1.18 - narrow * 0.57, combat)
     const back = lerp(2.149 + narrow * 1.25, 3.44 - near * 1.65 + portrait, combat)
     const over = offset(offset(h, this.yaw, -back), this.yaw + Math.PI / 2, side)
-    const height = lerp(1.42 + narrow * 0.47, 1.854 + 0.667 * near + portrait * 0.79, combat) - defeat * 0.46
+    const height = lerp(1.309 + narrow * 0.47, 1.854 + 0.667 * near + portrait * 0.79, combat) - defeat * 0.46
     const bossAngle = bearing(over, f)
     const separation = angleDelta(bearing(over, h), bossAngle)
     const centre = clamp(separation * 0.43, 0.035, 0.156)
     const yaw = bossAngle - lerp(0.095 - narrow * 0.041, centre, combat)
     const heroPitch = Math.atan2(height - 1.059 + defeat * 0.53, distance(over, h))
     const fiendPitch = Math.atan2(height - 1.41, distance(over, f))
-    const pitch = lerp(0.013 + narrow * 0.092, lerp(heroPitch, fiendPitch, 0.56) + 0.005, combat)
+    const pitch = lerp(0.022 + narrow * 0.092, lerp(heroPitch, fiendPitch, 0.56) + 0.005, combat)
     const trauma = this.reducedMotion ? 0 : this.shake
     this.shake *= Math.exp(-dt * 13)
     camera.fov = lerp(46, 52 + 4 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21

@@ -9,7 +9,115 @@
   </head>
   <body>
     <canvas id="game" aria-label="Ashfall, a third-person duel in St. Jude Parish"></canvas>
-    <div id="loading" role="status">Entering St. Jude Parish</div>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="sound-on" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></symbol>
+      <symbol id="sound-off" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M6 5h3v14H6zM15 5h3v14h-3z" fill="currentColor"/></symbol>
+      <symbol id="full" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+      <symbol id="exit-full" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
+      <symbol id="keyboard" viewBox="0 0 28 24"><rect x="1" y="4" width="26" height="16" rx="2"/><path d="M5 8h1m3 0h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1m3 0h1M9 16h10"/></symbol>
+      <symbol id="mouse" viewBox="0 0 18 24"><rect x="2" y="1" width="14" height="22" rx="7"/><path d="M9 1v9m-7 0h14"/><path d="M3.8 8.2Q4 4 7.5 3v5.2z" fill="currentColor"/></symbol>
+      <symbol id="ornament" viewBox="0 0 120 18">
+        <path d="m0 9 86-1 12-4 8 5-8 5-12-4Zm78 0 14 3 6 5 5-4-5 2-5-4Zm0 0 14-3 6-5 5 4-5-2-5 4Z"/>
+        <path d="m99 9 9-2 5-5-2 5 8 2-8 2 2 5-5-5Z"/>
+      </symbol>
+    </svg>
+    <main id="hud" hidden>
+      <div class="vitals">
+        <div class="crest"></div>
+        <div class="meters">
+          <div id="health" class="meter health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100">
+            <i class="loss"></i><i class="fill"></i>
+          </div>
+          <div id="stamina" class="meter stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100">
+            <i class="fill"></i>
+          </div>
+          <div id="focus" class="meter focus" role="meter" aria-label="Lantern power" aria-valuemin="0" aria-valuemax="2">
+            <i class="fill"></i>
+          </div>
+        </div>
+      </div>
+      <div class="location"><span>St. Jude Parish</span></div>
+      <nav class="menu" aria-label="Game options">
+        <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg><use href="#keyboard"/></svg><span>Controls</span></button>
+        <button data-action="mute" title="Mute (M)" aria-label="Mute sound"><svg><use href="#sound-on"/></svg></button>
+        <button data-action="fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen"><svg><use href="#full"/></svg></button>
+        <button data-action="pause" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
+      </nav>
+      <section class="items" aria-label="Equipment">
+        <button data-action="heal" class="item heal" aria-label="Healing flask" aria-describedby="flasks" title="Healing flask (F)"><span class="frame"><i class="sprite"></i><b id="flasks">3</b></span><kbd>F</kbd></button>
+        <button data-action="burst" class="item burst" aria-label="Lantern burst" aria-describedby="charges" title="Lantern burst (Q)"><span class="frame"><i class="sprite"></i><b id="charges">2</b></span><kbd>Q</kbd></button>
+      </section>
+      <section class="weapon" aria-label="Halligan axe">
+        <div class="attack-list">
+          <button data-action="light" title="Light attack (J)"><span>Light attack</span><svg><use href="#mouse"/></svg><kbd>J</kbd></button>
+          <button data-action="heavy" title="Heavy attack (K)"><span>Heavy attack</span><svg><use href="#mouse"/></svg><kbd>K</kbd></button>
+        </div>
+        <button class="item axe" data-action="light" aria-label="Swing axe" title="Ember-forged Halligan axe"><span class="frame"><i class="sprite"></i></span></button>
+      </section>
+      <section class="boss" aria-label="Boss">
+        <div id="notice" role="status" aria-live="polite"></div>
+        <div class="boss-heading"><svg><use href="#ornament"/></svg><h1>Ash Fiend</h1><svg><use href="#ornament"/></svg></div>
+        <div class="rail">
+          <div id="boss-health" class="meter health" role="meter" aria-label="Ash Fiend health" aria-valuemin="0" aria-valuemax="680">
+            <i class="loss"></i><i class="fill"></i>
+          </div>
+          <span id="damage" aria-hidden="true"></span>
+        </div>
+        <div class="instructions">
+          <span class="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+          <button data-action="roll"><kbd>Space</kbd> Dodge</button>
+          <button class="engage" data-action="start"><kbd>Enter</kbd><span>Tap to</span> Engage</button>
+        </div>
+      </section>
+      <section class="touch" aria-label="Touch controls">
+        <div id="stick" aria-label="Move"><span></span></div>
+        <button class="roll" data-action="roll">Dodge</button>
+        <button class="heavy" data-action="heavy">Heavy</button>
+      </section>
+    </main>
+    <dialog id="panel" aria-labelledby="heading">
+      <div class="paper">
+        <div class="eyebrow">Ashfall <span>✦</span> St. Jude Parish</div>
+        <h2 id="heading">Paused</h2>
+        <div class="divider"></div>
+        <section id="guide">
+          <div class="pairs">
+            <div>Move <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
+            <div>Sprint <span><kbd>Shift</kbd></span></div>
+            <div>Light attack <span>Left click <kbd>J</kbd></span></div>
+            <div>Heavy attack <span>Right click <kbd>K</kbd></span></div>
+            <div>Dodge <span><kbd>Space</kbd></span></div>
+            <div>Healing flask <span><kbd>F</kbd></span></div>
+            <div>Lantern burst <span><kbd>Q</kbd></span></div>
+            <div>Pause <span><kbd>Esc</kbd></span></div>
+          </div>
+          <p class="touch-help">Move with the left stick. Tap the axe to strike, the flask to heal, or the lantern for a burst.</p>
+          <p class="pad-help">Move with the left stick and hold it down to sprint. Use RB and RT to attack, B to dodge, X to heal and Y to fire the lantern. Press Menu to pause.</p>
+          <p class="tip">Roll as the mace flares. Strike while the fiend recovers. Axe hits and well-timed dodges recharge your lantern.</p>
+          <div class="settings">
+            <button data-action="mute">Sound <em>On</em></button>
+            <button data-action="motion">Motion <em>Full</em></button>
+            <button data-action="quality">Graphics <em>High</em></button>
+          </div>
+        </section>
+        <section id="result" hidden>
+          <p id="summary"></p>
+          <div class="record">
+            <div><strong id="duration"></strong>Time</div>
+            <div><strong id="hits"></strong>Hits</div>
+            <div><strong id="dodges"></strong>Dodges</div>
+            <div><strong id="best"></strong>Best time</div>
+          </div>
+          <p id="debrief" class="tip"></p>
+        </section>
+        <div class="dialog-actions">
+          <button id="primary" class="primary" data-action="start">Resume</button>
+          <button id="restart" data-action="retry">Restart</button>
+        </div>
+      </div>
+    </dialog>
+    <div id="loading" role="status"><div class="crest"></div><span>Entering St. Jude Parish</span></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

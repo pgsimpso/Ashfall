@@ -1,35 +1,94 @@
 import './styles.css'
 import { createStage } from './view/stage.ts'
-import { controls } from './game/controls.ts'
+import { controls, type Request } from './game/controls.ts'
 import { Duel } from './game/duel.ts'
 import { tick } from './game/moves.ts'
+import { hud } from './ui/hud.ts'
+import { toggle } from './ui/preferences.ts'
 
 async function main() {
   const canvas = document.querySelector('canvas')!
   const stage = await createStage(canvas)
   let duel = new Duel()
-  let active = false, paused = false
+  let active = false, paused = false, finished = false
   let time = 0, endTime = 0, remaining = 0, previous = 0
-  const input = controls(canvas, request => {
-    if (request === 'pause') paused = !paused
-    if (request === 'retry') {
-      duel = new Duel()
-      endTime = 0
-      paused = active = false
+  let redraw = true
+  const input = controls(canvas, request)
+  const ui = hud(request, input.analog)
+
+  function reset(level: number, begin: boolean) {
+    duel = new Duel(level)
+    endTime = remaining = 0
+    paused = finished = false
+    active = begin
+    ui.close()
+    input.clear()
+    ui.releaseStick()
+  }
+
+  function pause(guide: boolean) {
+    if (paused || duel.result) return
+    input.clear()
+    ui.releaseStick()
+    ui.pause(active, guide)
+    paused = true
+  }
+
+  function request(action: Request) {
+    switch (action) {
+      case 'fullscreen': {
+        const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+        change.catch(() => ui.message('Fullscreen unavailable', time))
+        return
+      }
+      case 'mute':
+      case 'quality':
+      case 'motion':
+        toggle(action === 'quality' ? 'low' : action === 'motion' ? 'reduced' : 'muted')
+        if (action !== 'mute') stage.resize()
+        ui.settings()
+        redraw = true
+        return
+      case 'pause':
+      case 'help':
+        if (finished && action === 'help') reset(duel.level, false)
+        if (paused) {
+          paused = false
+          input.clear()
+          ui.close()
+        } else pause(action === 'help')
+        return
+      case 'retry':
+        if (paused || finished || endTime > 0.72) reset(duel.level, true)
+        return
+      case 'move':
+        if (!paused && !duel.result) active = true
+        return
+      case 'start':
+        if (finished) reset(duel.level + (duel.result === 'win' ? 1 : 0), true)
+        if (paused) {
+          paused = false
+          input.clear()
+          ui.close()
+        }
+        active = true
+        return
+      default:
+        if (paused || duel.result) return
+        active = true
+        duel.command(action)
     }
-    if (paused) return
-    if (request === 'start') active = true
-    if (request === 'light' || request === 'heavy' || request === 'heal' || request === 'roll' || request === 'burst') {
-      active = true
-      duel.command(request)
-    }
-  })
-  document.querySelector('#loading')!.remove()
+  }
+
+  window.addEventListener('blur', () => { if (active) pause(false) })
+  document.addEventListener('visibilitychange', () => { if (document.hidden && active) pause(false) })
+  window.addEventListener('resize', () => { redraw = true })
+
   function frame(now: number) {
     const dt = Math.min(0.067, (now - previous) * 0.001)
     previous = now
-    input.poll(active)
-    if (!paused) {
+    const pad = input.poll(active && !paused)
+    if (!paused && !finished) {
       time += dt
       if (duel.result) endTime += dt
       if (active && !duel.result) {
@@ -41,11 +100,18 @@ async function main() {
         }
       }
       stage.draw(duel, time, dt, endTime)
+      ui.update(duel, time, active, pad)
       duel.events.length = 0
-    }
+      if (endTime >= (duel.result === 'win' ? 2.41 : 1.68)) {
+        finished = true
+        ui.finish(duel)
+      }
+    } else if (redraw) stage.draw(duel, time, 0, endTime)
+    redraw = false
     requestAnimationFrame(frame)
   }
-  requestAnimationFrame(frame)
+  frame(performance.now())
+  ui.ready()
 }
 
 main().catch(error => {

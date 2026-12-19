@@ -3,7 +3,7 @@ import {
   SRGBColorSpace, TextureLoader, Vector2, type Texture,
 } from 'three'
 
-const files = import.meta.glob<string>('../assets/*.webp', {
+const files = import.meta.glob<string>(['../assets/*.webp', '!../assets/equipment.webp'], {
   eager: true, query: '?url', import: 'default',
 })
 
@@ -12,7 +12,6 @@ export async function loadMaps() {
   const maps = new Map<string, Texture>()
   await Promise.all(Object.entries(files).map(async ([file, url]) => {
     const name = file.split('/').pop()!.slice(0, -5)
-    if (name === 'equipment') return
     const image = await loader.loadAsync(url)
     image.name = name
     if (!name.endsWith('-n') && !name.endsWith('-height')) image.colorSpace = SRGBColorSpace

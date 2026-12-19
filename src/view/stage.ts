@@ -1,6 +1,6 @@
 import {
   Color, FogExp2, PCFShadowMap, PerspectiveCamera,
-  Scene, WebGLRenderer, type Vector3,
+  Scene, WebGLRenderer,
 } from 'three'
 import { makeChapel } from '../art/chapel.ts'
 import { investigator } from '../art/investigator.ts'
@@ -15,6 +15,7 @@ import { Film } from './film.ts'
 import { WetFloor } from './wetFloor.ts'
 import { atmosphere, contactShadows } from './atmosphere.ts'
 import { makeEffects } from './effects.ts'
+import { preferences } from '../ui/preferences.ts'
 
 export async function createStage(canvas: HTMLCanvasElement) {
   const renderer = new WebGLRenderer({ canvas, powerPreference: 'high-performance', alpha: false })
@@ -46,14 +47,17 @@ export async function createStage(canvas: HTMLCanvasElement) {
 
   function resize() {
     const aspect = innerWidth / innerHeight
-    const scale = Math.min(devicePixelRatio, 1.5, Math.sqrt(2600000 / (innerWidth * innerHeight)))
+    const budget = preferences.low ? 860000 : 3400000
+    const scale = Math.min(devicePixelRatio, preferences.low ? 1 : 1.65, Math.sqrt(budget / (innerWidth * innerHeight)))
     const w = Math.floor(innerWidth * scale)
     const h = Math.floor(innerHeight * scale)
     camera.aspect = aspect
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
     film.resize(w, h)
-    floor.resize(w, h, true)
+    floor.resize(w, h, !preferences.low)
+    air.quality(!preferences.low)
+    chase.reducedMotion = preferences.reduced
   }
   resize()
   window.addEventListener('resize', resize)
@@ -78,5 +82,5 @@ export async function createStage(canvas: HTMLCanvasElement) {
     renderer.render(scene, camera)
     film.finish(renderer, time, hurt, flash)
   }
-  return { draw, project: (p: Vector3) => p.project(camera) }
+  return { draw, resize }
 }

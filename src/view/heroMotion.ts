@@ -10,7 +10,7 @@ function stance(t: number): Pose {
   const breath = Math.sin(t * 2.3)
   return {
     height: 0.95 + 0.004 * breath, torso: [-0.102 + 0.015 * breath, 0.034, 0.015], head: [0, -0.23, 0],
-    left: [-0.59, 0.04 + 0.02 * breath, 0.033], right: [0.445, -0.074 + 0.018 * breath, -0.17],
+    left: [-0.573, 0.054 + 0.017 * breath, 0.036], right: [0.445, -0.046 + 0.018 * breath, -0.17],
     grip: [0.04, 1.21, -1.69 + breath * 0.04],
   }
 }

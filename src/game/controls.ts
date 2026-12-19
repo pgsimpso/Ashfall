@@ -1,7 +1,7 @@
 import { still, type Move } from './duel.ts'
 import type { Command } from './moves.ts'
 
-export type Request = Command | 'start' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen'
+export type Request = Command | 'start' | 'move' | 'pause' | 'mute' | 'help' | 'retry' | 'fullscreen' | 'quality' | 'motion'
 const keys: Record<string, Request> = {
   KeyJ: 'light', KeyK: 'heavy', KeyQ: 'burst', KeyF: 'heal', Space: 'roll',
   Enter: 'start', Escape: 'pause', KeyP: 'pause', KeyM: 'mute', KeyH: 'help', KeyR: 'retry',
@@ -13,6 +13,7 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
   const analog = { ...still }
   let gamepad: Move = { ...still }
   let lastButtons: boolean[] = []
+  let canPoll = !!navigator.getGamepads
 
   function clear() {
     down.clear()
@@ -29,7 +30,7 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
     if (keys[code]) dispatch(keys[code])
     else {
       down.add(code)
-      if (!code.startsWith('Shift')) dispatch('start')
+      if (!code.startsWith('Shift')) dispatch('move')
     }
   })
   window.addEventListener('keyup', e => down.delete(e.code))
@@ -44,7 +45,15 @@ export function controls(canvas: HTMLCanvasElement, dispatch: (request: Request)
   })
 
   function poll(active: boolean) {
-    const pad = navigator.getGamepads?.().find(pad => pad?.mapping === 'standard')
+    if (!canPoll) return false
+    let pad: Gamepad | null | undefined
+    try { pad = navigator.getGamepads().find(pad => pad?.mapping === 'standard') }
+    catch {
+      // Sandboxed frames can expose the API but deny access to it.
+      canPoll = false
+      gamepad = { ...still }
+      return false
+    }
     if (!pad) {
       gamepad = { ...still }
       lastButtons = []
