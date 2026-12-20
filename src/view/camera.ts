@@ -1,6 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import { angleDelta, bearing, clamp, distance, lerp, offset, ramp } from '../game/math.ts'
-import { attacks, hall } from '../game/moves.ts'
+import { attacks, hall, type Action } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
 
 const up = new Vector3(0, 1, 0)
@@ -16,6 +16,8 @@ export class ChaseCamera {
   private selected?: Duel['fiend']
   private last: Duel | undefined
   private shake = 0
+  private impactAge = 0
+  private strike?: Action
   private locked = true
   private transition = 0
   private readonly from = new Vector3()
@@ -28,8 +30,11 @@ export class ChaseCamera {
   reducedMotion = false
   district = false
 
-  kick(size: number) {
-    this.shake = Math.max(this.shake, size)
+  kick(size: number, action?: Action) {
+    if (size < this.shake) return
+    this.shake = size
+    this.impactAge = 0
+    this.strike = action
   }
 
   update(camera: PerspectiveCamera, duel: Duel, dt: number, t: number, endTime: number, opening = 0) {
@@ -58,7 +63,7 @@ export class ChaseCamera {
       this.transition = this.reducedMotion ? 0 : turnTime
       this.yaw = target
     }
-    if (duel.locked) this.follow(camera, duel, dt, t, endTime)
+    if (duel.locked) this.follow(camera, duel, dt, endTime)
     else {
       this.pack = 0
       this.free(camera, duel, t, opening)
@@ -81,6 +86,7 @@ export class ChaseCamera {
       eye.z += h.z
     }
     this.shake *= Math.exp(-dt * 13)
+    this.impactAge += dt
     // Clear the exterior wall if the shoulder camera travels outside the nave.
     const over = camera.position
     // Save the requested orbit before Sightline pulls it in. Starting a
@@ -106,7 +112,7 @@ export class ChaseCamera {
     camera.rotation.set(-viewPitch + trauma * 0.43 * Math.cos(t * 119), -viewYaw, 0, 'YXZ')
   }
 
-  private follow(camera: PerspectiveCamera, duel: Duel, dt: number, t: number, endTime: number) {
+  private follow(camera: PerspectiveCamera, duel: Duel, dt: number, endTime: number) {
     const h = duel.hero, f = duel.fiend
     const target = bearing(h, f)
     const d = distance(h, f)
@@ -121,8 +127,8 @@ export class ChaseCamera {
         flanked = Math.max(flanked, ramp(10, 7, range))
       }
     }
-    this.pack = lerp(this.pack, flanked, damp)
-    const pack = this.pack
+    this.pack = lerp(this.pack, flanked, 1 - Math.exp(-dt * 5))
+    const pack = ramp(0, 1, this.pack)
     this.yaw += angleDelta(this.yaw, target) * damp
     this.close = lerp(this.close, ramp(5.1, 1.26, d), damp)
     // Keep the mace in shot if the player rushes forward during the opening.
@@ -139,26 +145,37 @@ export class ChaseCamera {
     const portrait = 1 - ramp(0.54, 1, camera.aspect)
     const flail = duel.kind === 'bell' && !this.reducedMotion ? rise : 0
     const defeat = duel.result === 'lose' ? ramp(0, 2, endTime) : 0
-    const side = lerp(1.81 - narrow * 0.93, 1.8 + near * 1.42 - narrow * 0.69, combat)
-    const back = lerp(3.39 + narrow * 1.25, 4.82 - near * 1.53 + portrait + flail * (.65 + portrait), combat)
-      + pack * (.78 + portrait * 1.59)
+    // Offset the two silhouettes in melee. Smaller opponents can share a
+    // tighter view until flankers need the edges of a phone screen.
+    const side = lerp(1.81 - narrow * .93, 1.8 + near * (duel.regular ? 1.42 : 1.7) - narrow * .69, combat)
+      - pack * portrait * .72
+    const back = lerp(3.39 + narrow * 1.25,
+      4.82 - near * (duel.regular ? 2.64 : 2.33) + portrait + flail * (.65 + portrait), combat)
+      + pack * (.78 + portrait * 2.72)
     const over = offset(offset(h, this.yaw, -back), this.yaw + Math.PI / 2, side)
-    const height = lerp(1.65 + narrow * 0.47, 2.46 + 0.83 * near + portrait * 0.79, combat) - defeat * 0.46 + pack * 1.02
+    const height = lerp(1.65 + narrow * .47, 2.35 + .23 * near + portrait * .53, combat) - defeat * .46 + pack * 1.02
     const bossAngle = bearing(over, f)
     const separation = angleDelta(bearing(over, h), bossAngle)
     const centre = clamp(separation * 0.43, 0.035, 0.156)
-    const yaw = bossAngle - lerp(0.095 - narrow * 0.041, centre, combat) * (1 - pack * .5)
+    // On phones, aim just past the nearest hound to leave room on the
+    // right for the other runners as the camera swings out to the side.
+    const yaw = bossAngle - lerp(.095 - narrow * .041, centre, combat) * (1 - pack * (.5 + portrait * near))
     const heroPitch = Math.atan2(height - 1.11 + defeat * 0.53, distance(over, h))
     const focus = duel.kind === 'bell' ? 2.36 : duel.kind === 'hound' ? .93
       : duel.kind === 'watch' || duel.kind === 'choir' ? 1.18 : 1.554
     const elevation = duel.height(f) - duel.height(h)
     const fiendPitch = Math.atan2(height - elevation - focus - rise * 0.68 - flail * .74, distance(over, f))
     const pitch = lerp(0.022 + narrow * 0.092, lerp(heroPitch, fiendPitch, 0.56) + 0.005, combat)
-    const trauma = this.reducedMotion ? 0 : this.shake
-    camera.fov = lerp(53, 59 + 5.5 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21 + rise * 5
+    // Follow the cut through contact, rebound once, then settle. The
+    // direction and timing of a hit shouldn't depend on the world clock.
+    const swing = this.strike === 'light' ? 1 : this.strike === 'return' ? -1 : 0
+    const impulse = this.reducedMotion ? 0 : this.shake * (1 - 1.65 * ramp(0, swing ? .078 : .12, this.impactAge))
+    const tilt = swing ? -.08 : this.strike ? -.34 : .29
+    camera.fov = lerp(53, duel.regular ? 56 + 1.5 * near : 59 + 5.5 * near, combat)
+      + 11 * narrow + lerp(9, 8 * pack - 2, combat) * portrait + rise * 5
     if (duel.kind === 'bell') camera.fov += 5 * near + flail * 4
-    camera.fov += pack * 8
-    camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
-    camera.rotation.set(-pitch + trauma * 0.51 * Math.cos(t * 119), -yaw + trauma * 0.27 * Math.sin(t * 92), 0, 'YXZ')
+    camera.fov += pack * 8 + impulse * (this.strike ? -7 : 7)
+    camera.position.set(over.x, height, over.z)
+    camera.rotation.set(-pitch + impulse * tilt, -yaw + impulse * swing * .31, 0, 'YXZ')
   }
 }

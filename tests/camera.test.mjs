@@ -84,6 +84,52 @@ function onScreen(camera, actor, height) {
   return point
 }
 
+test('solo melee keeps both silhouettes large and separated on phones and wide screens', () => {
+  for (const aspect of [16 / 9, 9 / 20]) for (const kind of ['watch', 'choir', 'hound']) {
+    const duel = new Duel(1, kind)
+    Object.assign(duel.fiend, { x: duel.hero.x, z: duel.hero.z - 1.9 })
+    const camera = new PerspectiveCamera(61, aspect)
+    const chase = new ChaseCamera()
+    chase.district = true
+    chase.update(camera, duel, 1, 1, 0)
+    camera.updateMatrixWorld()
+    const boots = onScreen(camera, duel.hero, .1), helmet = onScreen(camera, duel.hero, 1.9)
+    const target = onScreen(camera, duel.fiend, 1)
+    // NDC spans two units. Measure both dimensions relative to frame height.
+    assert.ok((helmet.y - boots.y) / 2 > (aspect < 1 ? .25 : .34))
+    assert.ok((target.x - helmet.x) * aspect / 2 > (aspect < 1 ? .12 : .22))
+  }
+})
+
+test('locked impacts follow the cut, rebound once and respect reduced motion', () => {
+  function kick(action, time = 1, reduced = false) {
+    const duel = new Duel(1, 'watch')
+    const camera = new PerspectiveCamera(61, 16 / 9)
+    const chase = new ChaseCamera()
+    chase.district = true
+    chase.reducedMotion = reduced
+    chase.update(camera, duel, 1, time, 0)
+    const rest = camera.rotation.clone(), fov = camera.fov
+    chase.kick(action === 'heavy' ? .091 : .048, action)
+    const frames = []
+    for (let i = 0; i <= 30; i++) {
+      chase.update(camera, duel, 1 / 60, time + i / 60, 0)
+      const pitch = camera.rotation.x - rest.x, yaw = camera.rotation.y - rest.y
+      assert.ok(Math.hypot(pitch, yaw) < .035)
+      assert.ok(Math.abs(camera.fov - fov) < 1)
+      frames.push([pitch, yaw])
+    }
+    assert.ok(Math.hypot(...frames[30]) < .0001)
+    return frames
+  }
+  const light = kick('light'), heavy = kick('heavy')
+  assert.deepEqual(light, kick('light', 7.13))
+  assert.ok(light[0][1] > 0 && kick('return')[0][1] < 0)
+  assert.ok(heavy[0][0] < -light[0][1] && heavy[0][1] === 0)
+  assert.ok(heavy[7][0] > 0 && light[7][1] < 0)
+  assert.ok(kick('heavy', 1, true).every(([pitch, yaw]) => !pitch && !yaw))
+})
+
 test('locking onto a pursuer orbits around the investigator even across the yaw seam', () => {
   const camera = new PerspectiveCamera(61, 9 / 20)
   const chase = new ChaseCamera()
@@ -188,6 +234,26 @@ test('pack lock frames the group and eases both manual and automatic target chan
     assert.notEqual(duel.fiend, first)
     onScreen(camera, duel.fiend, 1.1)
   }
+})
+
+test('portrait melee leaves room for both flankers and eases in when they fall', () => {
+  const camera = new PerspectiveCamera(61, 9 / 20), chase = new ChaseCamera()
+  chase.district = true
+  const duel = Duel.world(gates)
+  Object.assign(duel.hero, { x: 18.13, z: 18.5, yaw: Math.PI / 2 })
+  assert.ok(duel.acquire())
+  const pack = duel.foes.filter(foe => foe.kind === 'hound')
+  for (const foe of pack) foe.alerted = true
+  chase.update(camera, duel, 1, 0, 0)
+  camera.updateMatrixWorld()
+  for (const foe of pack) assert.ok(Math.abs(onScreen(camera, foe, 1.1).x) < .84)
+  const wide = camera.fov, eye = camera.position.clone()
+  for (const foe of pack) if (foe !== duel.fiend) foe.health = 0
+  chase.update(camera, duel, 1 / 60, 0, 0)
+  assert.ok(camera.position.distanceTo(eye) < .1)
+  assert.ok(wide - camera.fov < .5)
+  chase.update(camera, duel, 1, 0, 0)
+  assert.ok(wide - camera.fov > 5)
 })
 
 test('a mixed chase can switch uphill and downhill without reapplying camera collision', () => {

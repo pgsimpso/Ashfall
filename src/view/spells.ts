@@ -2,20 +2,12 @@ import {
   AdditiveBlending, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
   Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Object3D,
 } from 'three'
-import { clamp, type Point } from '../game/math.ts'
+import { clamp, ramp, type Point } from '../game/math.ts'
 import type { Duel } from '../game/duel.ts'
 import { arena, attacks, knellDelay, isRing } from '../game/moves.ts'
 import { floorAt, type GateState } from '../game/layout.ts'
 import { clearFraction } from '../game/navigation.ts'
 import { noiseGLSL } from './flame.ts'
-
-const standardVertex = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-  }
-`
 
 // Four strips form a low trailing wake, a swept-back crest and a bright lip.
 // Offsets stay in metres so the danger line never widens as the wave expands.
@@ -159,43 +151,65 @@ export function fireRings(scene: Object3D, clock: { value: number }, gates?: Gat
 }
 
 const samples = 36
-const trailLife = .18
+const strip = samples * 2
 export class WeaponTrail {
+  // The same edge measurement drives the ribbon, shed sparks and hit direction.
+  readonly from = new Vector3()
+  readonly to = new Vector3()
+  readonly velocity = new Vector3()
+  travel = 0
   private readonly points = Array.from({ length: samples }, () => ({
-    tip: new Vector3(), inside: new Vector3(), time: -10,
+    tip: new Vector3(), inside: new Vector3(), time: -10, heat: 0,
   }))
-  private readonly position = new Float32BufferAttribute(samples * 6, 3).setUsage(DynamicDrawUsage)
-  private readonly uv = new Float32BufferAttribute(samples * 4, 2).setUsage(DynamicDrawUsage)
+  private readonly position = new Float32BufferAttribute(2 * strip * 3, 3).setUsage(DynamicDrawUsage)
+  private readonly profile = new Float32BufferAttribute(2 * strip * 3, 3).setUsage(DynamicDrawUsage)
   private readonly outer = new Vector3()
   private readonly inner = new Vector3()
+  private readonly normal = new Vector3()
+  private readonly edge = new Vector3()
   private readonly ribbon: Mesh
   private readonly geometry = new BufferGeometry()
   private drawing = false
 
   constructor(scene: Object3D, enemy = false) {
     const indices = []
-    for (let i = 0; i < (samples - 1) * 2; i += 2) indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3)
+    for (const start of [0, strip]) {
+      for (let i = start; i < start + strip - 2; i += 2) indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3)
+    }
     this.geometry.setIndex(indices)
     this.geometry.setAttribute('position', this.position)
-    this.geometry.setAttribute('uv', this.uv)
+    this.geometry.setAttribute('profile', this.profile)
     const mat = new ShaderMaterial({
       transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending,
-      vertexShader: standardVertex, uniforms: { red: { value: enemy ? 1 : 0 } },
+      uniforms: { red: { value: enemy ? 1 : 0 } },
+      vertexShader: `
+        attribute vec3 profile;
+        varying vec3 vProfile;
+        void main() {
+          vec4 eye = modelViewMatrix * vec4(position, 1.);
+          vProfile = vec3(profile.xy, profile.z * smoothstep(.6, 1.8, -eye.z));
+          gl_Position = projectionMatrix * eye;
+        }
+      `,
       fragmentShader: `
-        varying vec2 vUv;
+        varying vec3 vProfile;
         uniform float red;
         ${noiseGLSL}
         void main() {
-          float t = vUv.x;
-          float n = fbm(vUv * vec2(3.5, 14.));
-          float y = vUv.y + .12 * (n - .5);
-          float band = 1. - smoothstep(.02, .59, abs(y - .32));
-          float core = 1. - smoothstep(.01, .082 + fwidth(y), abs(y - .23));
-          float wisps = smoothstep(.49,.8,n) * smoothstep(.30,.58,y);
-          float a = smoothstep(0.,.18,vUv.y) * (1. - smoothstep(.69,1.,vUv.y)) * t;
-          vec3 c = mix(vec3(3.1,.55,.037), vec3(1.72,.044,.011), red);
-          vec3 hot = mix(vec3(3.2,1.7,.41), vec3(2.9,.41,.065), red);
-          gl_FragColor = vec4(c * (band * (.13 + n) + wisps) + hot * core, a);
+          float age = vProfile.x;
+          float n = noise(vProfile.xy * vec2(6., 11.));
+          float y = vProfile.y + (.023 + age * .12) * (n - .5);
+          float aa = min(.14, fwidth(y) * .5);
+          // A cutting edge and a shorter, broken filament off the heel.
+          float core = 1. - smoothstep(.012, .064 + aa, abs(y - .16));
+          float split = 1. - smoothstep(.0, .05 + aa, abs(y - .72 + age * .36));
+          float veil = 1. - smoothstep(.04, .49, abs(y - .36));
+          float fade = (1. - smoothstep(.04, 1., age)) * vProfile.z;
+          vec3 fire = mix(vec3(2.7,.44,.026), vec3(1.87,.032,.011), red);
+          vec3 hot = mix(vec3(4.8,2.57,.92), vec3(3.85,.56,.085), red);
+          vec3 light = fire * (veil * (.13 + n * .67) + split * (1. - age) * n);
+          light += hot * (core + split * smoothstep(.42,.83,n) * .63) * (1. - age);
+          gl_FragColor = vec4(light, fade * smoothstep(.0,.1,y));
         }
       `,
     })
@@ -206,18 +220,34 @@ export class WeaponTrail {
     scene.add(this.ribbon)
   }
 
-  update(now: number, drawing: boolean, grip: Vector3, tip: Vector3) {
+  update(now: number, drawing: boolean, tip: Vector3, inside: Vector3, reduced = false) {
+    this.travel = 0
+    this.velocity.set(0, 0, 0)
     if (drawing) {
-      if (!this.drawing) this.clear()
-      const p = this.points.pop()!
-      p.tip.copy(tip).lerp(grip, -.11)
-      p.inside.copy(tip).lerp(grip, .38)
-      p.time = now
-      this.points.unshift(p)
+      const previous = this.points[0], dt = now - previous.time
+      const moved = Math.max(previous.tip.distanceToSquared(tip), previous.inside.distanceToSquared(inside))
+      if (!this.drawing || dt > .11 || dt < 0 || moved > 6 ** 2) this.clear()
+      // During hit stop let existing sparks cool without stamping the same
+      // frame repeatedly, then pick up the blade at release.
+      if (!this.drawing || (dt > 0 && moved > .002 ** 2)) {
+        this.to.lerpVectors(tip, inside, .35)
+        this.from.lerpVectors(previous.tip, previous.inside, .35)
+        if (this.drawing) {
+          this.travel = this.from.distanceTo(this.to)
+          this.velocity.subVectors(this.to, this.from).multiplyScalar(1 / Math.max(1 / 240, dt))
+        } else this.from.copy(this.to)
+        const p = this.points.pop()!
+        p.tip.copy(tip)
+        p.inside.copy(inside)
+        p.time = now
+        p.heat = ramp(2, 22, this.velocity.length())
+        this.points.unshift(p)
+      }
     }
     this.drawing = drawing
+    const life = reduced ? .088 : .152
     let count = 0
-    while (count < samples && now - this.points[count].time < trailLife) count++
+    while (count < samples && now - this.points[count].time < life) count++
     this.ribbon.visible = count > 1
     if (!this.ribbon.visible) return
     // Sample a quadratic B-spline on both edges, even on slow frames.
@@ -227,21 +257,36 @@ export class WeaponTrail {
       const j = Math.min(count - 1, Math.floor(s)), t = s - j
       const a = this.points[Math.max(j - 1, 0)], b = this.points[j], c = this.points[Math.min(j + 1, count - 1)]
       const u = .5 * (1 - t) ** 2, w = .5 * t ** 2, v = 1 - u - w
-      const age = now - (u * a.time + v * b.time + w * c.time)
-      const weight = clamp(1 - age / trailLife)
+      const age = clamp((now - (u * a.time + v * b.time + w * c.time)) / life)
+      const heat = u * a.heat + v * b.heat + w * c.heat
+      const light = (.18 + heat) * (reduced ? .46 : 1)
+      const width = (1 - (i / (samples - 1)) ** 1.5) * (1 - age * age)
       const outer = this.outer.copy(a.tip).multiplyScalar(u).addScaledVector(b.tip, v).addScaledVector(c.tip, w)
       const inner = this.inner.copy(a.inside).multiplyScalar(u).addScaledVector(b.inside, v).addScaledVector(c.inside, w)
-      inner.lerp(outer, 1 - weight)
+      inner.lerp(outer, 1 - width)
       this.position.setXYZ(2 * i, outer.x, outer.y, outer.z)
       this.position.setXYZ(2 * i + 1, inner.x, inner.y, inner.z)
-      this.uv.setXY(2 * i, weight, 0)
-      this.uv.setXY(2 * i + 1, weight, 1)
+      this.profile.setXYZ(2 * i, age, 0, light)
+      this.profile.setXYZ(2 * i + 1, age, 1, light)
+
+      // The fire has some thickness. A narrow cross-section on the core
+      // keeps horizontal cuts legible when viewed edge-on from behind.
+      const edge = this.edge.subVectors(inner, outer)
+      const n = this.normal.subVectors(c.tip, a.tip).cross(edge).normalize().multiplyScalar(.041 * width)
+      edge.multiplyScalar(.16).add(outer)
+      const k = strip + 2 * i
+      this.position.setXYZ(k, edge.x - n.x, edge.y - n.y, edge.z - n.z)
+      this.position.setXYZ(k + 1, edge.x + n.x, edge.y + n.y, edge.z + n.z)
+      this.profile.setXYZ(k, age, 0, light * .71)
+      this.profile.setXYZ(k + 1, age, .36, light * .71)
     }
-    this.position.needsUpdate = this.uv.needsUpdate = true
+    this.position.needsUpdate = this.profile.needsUpdate = true
   }
 
   clear() {
     this.ribbon.visible = this.drawing = false
+    this.travel = 0
+    this.velocity.set(0, 0, 0)
     for (const p of this.points) p.time = -10
   }
 }
