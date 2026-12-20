@@ -4,7 +4,7 @@ import { Group, Scene, Texture, Vector3 } from 'three'
 import { materials } from '../src/art/materials.ts'
 import { Duel } from '../src/game/duel.ts'
 import { Parish } from '../src/game/parish.ts'
-import { attacks } from '../src/game/moves.ts'
+import { attacks, tick } from '../src/game/moves.ts'
 import { descent, steps } from '../src/game/stairs.ts'
 import { createEnemies } from '../src/view/enemies.ts'
 
@@ -70,6 +70,44 @@ test('roaming enemies plant each boot or paw on both flights, then return to lev
   Object.assign(hound, { x: 25, z: 18, attack: null })
   draw(duel, time, 1 / 60, 0)
   assert.equal(body.pelvis.quaternion.w, 1)
+})
+
+function checkHoundPursuit(slot, ticksPerFrame) {
+  const parish = new Parish()
+  const duel = parish.duel = Duel.world(parish.gates)
+  const draw = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, parish)
+  const index = duel.foes.findIndex(f => f.kind === 'hound' && f.slot === slot)
+  const hound = duel.foes[index]
+  for (const foe of duel.foes) if (foe !== hound) foe.health = 0
+  let previous, chased = false, returned = false
+  for (let i = 0; i < 2400; i++) {
+    // Sprint past the hound, then break contact near the bottom landing.
+    if (i === 480) Object.assign(duel.hero, { x: 25, z: 16.7, yaw: 0 })
+    if (i === 1310) Object.assign(duel.hero, { x: 0, z: 21 })
+    duel.step(i >= 480 && i < 1310 ? { sprint: true, forward: 1, right: 0 } : undefined)
+    if ((i + 1) % ticksPerFrame) continue
+    const { model } = draw(duel, duel.elapsed, ticksPerFrame * tick, 0).actors[index]
+    const paws = [model.left, model.right, ...model.legs]
+    const points = paws.map(limb => {
+      const p = world(limb.end)
+      if (hound.z < descent.z2 + 1.35) checkToes(limb.end, descent, parish.height)
+      p.y += parish.height
+      return p
+    })
+    if (hound.alerted && hound.z < 0) chased = true
+    if (chased && !hound.alerted && hound.z > descent.z2 + 1.5) returned = true
+    if (previous) {
+      const limit = ticksPerFrame * (returned ? .1 : hound.attack ? .22 : .18)
+      for (const [j, p] of points.entries()) assert.ok(p.distanceTo(previous[j]) < limit, 'paw snapped at tick ' + i)
+    }
+    previous = points
+  }
+  assert.ok(returned)
+}
+
+test('hounds turn back onto patrol without snapping between treads at 120 and 30 fps', () => {
+  checkHoundPursuit(2, 1)
+  checkHoundPursuit(1, 4)
 })
 
 test('the guards and Fiend carry their last stride into a windup on stairs', () => {

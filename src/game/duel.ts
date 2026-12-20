@@ -155,6 +155,7 @@ export class Duel {
   viewYaw = 0
   viewPitch = 0.19
   elapsed = 0
+  worldResets = 0
   hitStop = 0
   result: 'win' | 'lose' | null = null
   private buffered: { command: Command; until: number } | null = null
@@ -177,6 +178,7 @@ export class Duel {
 
   resetWorld() {
     if (!this.gates) return
+    this.worldResets++
     for (const f of this.foes) Object.assign(f, makeFoe(f.kind, f.home, f.slot, 1, false))
     this.locked = false
     this.selected = this.patrolTick = this.nextPackContact = this.hitStop = 0

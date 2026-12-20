@@ -11,17 +11,22 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
   const { model, target, jaw, glass, flare, tip, tail } = hound(scene, m, slot)
   const tint = new Color([0xffffff, 0x98d5ff, 0xff955e][slot])
   const paws = [model.left, model.right, ...model.legs]
+  const plants = paws.map(() => ({ x: 0, z: 0, yaw: 0, swing: 0, planted: false }))
   const lead = slot === 1 ? -1 : 1
   const tempo = slot === 1 ? 1.14 : slot === 2 ? .87 : 1
   let previous: Duel | undefined, attack: Attack | null = null
+  let worldResets = 0
   let phase = 0, trot = 0, at = 0, forward = 1, right = 0
   let facing = 0, bank = 0, pivot = 0, attention = 0
 
   function update(duel: Duel, time: number, dt: number, endTime: number, f = duel.foes[slot]) {
     const t = time * tempo + slot * .637
-    if (duel !== previous) {
+    // Resting at a lantern respawns the pack in the same world.
+    if (duel !== previous || duel.worldResets !== worldResets) {
       previous = duel
+      worldResets = duel.worldResets
       phase = trot = bank = pivot = 0
+      for (const plant of plants) plant.planted = false
       facing = f.yaw
       attention = f.alerted ? 1 : 0
       forward = 1
@@ -53,23 +58,29 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     bank = lerp(bank, spin / 5.7, 1 - Math.exp(-dt * 10))
     // Drive in-place turns by the distance the paws travel around the hips.
     const pace = Math.hypot(speed, .84 * spin)
+    // Leave stair contacts to the tread solver.
+    const stair = duel.inWorld && [steps, descent].find(s => Math.abs(f.x - s.x) < s.width / 2 + .65)
+    const overlap = stair ? ramp(.65, 0, Math.abs(f.x - stair.x) - stair.width / 2) : 0
+    const stairs = stair ? overlap * ramp(-1.75, -.44, Math.min(f.z - stair.z1, stair.z2 - f.z)) : 0
+    const patrol = walking ? resting * (1 - ramp(0, .2, stairs)) : 0
+    const cos = Math.cos(f.yaw), sin = Math.sin(f.yaw)
     // The outer hounds circle with jaws facing in. Shorten lateral strides
     // and widen the stance so the paws never cross under the ribcage.
     if (pace > .1) {
-      const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
       const blend = trot ? 1 - Math.exp(-dt * 22) : 1
-      forward = lerp(forward, (f.vx * s - f.vz * c) / pace, blend)
-      right = lerp(right, (f.vx * c + f.vz * s) / pace, blend)
+      forward = lerp(forward, (f.vx * sin - f.vz * cos) / pace, blend)
+      right = lerp(right, (f.vx * cos + f.vz * sin) / pace, blend)
       pivot = lerp(pivot, spin / pace, blend)
     }
-    const stepLength = (.77 - .26 * Math.abs(right) - .17 * Math.abs(pivot)) / Math.sqrt(tempo)
+    const stepLength = (.77 - .26 * Math.abs(right) - (.17 + .11 * patrol) * Math.abs(pivot))
+      / Math.sqrt(tempo) * (1 - .14 * patrol)
     // Slow stalking shortens both the stride and the cadence. Their product
     // must still equal ground speed during the planted half of the cycle.
     const amount = Math.sqrt(clamp(pace / 1.8))
     const last = Math.floor(phase)
     if (amount) phase += dt * pace / (stepLength * amount)
     trot = lerp(trot, amount, 1 - Math.exp(-dt * 15))
-    const strideWave = trot * Math.sin(Math.PI * phase)
+    const strideWave = trot * Math.sin(Math.PI * phase) * (1 - .29 * patrol)
     const stalk = Math.min(1, Math.abs(right) * trot + Math.abs(bank))
 
     let crouch = 0, spring = 0, snap = 0, gape = 0, turn = 0, lash = 0
@@ -115,17 +126,15 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     const lift = .588 * spring + hop
     // Stair IK already lowers the hips over the supporting feet. Reserve
     // clearance for the jaws, hanging chains and tail across several treads.
-    const stair = duel.inWorld && [steps, descent].find(s => Math.abs(f.x - s.x) < s.width / 2)
-    const stairs = stair ? ramp(-1.75, -.44, Math.min(f.z - stair.z1, stair.z2 - f.z)) : 0
-    const landing = stair ? ramp(2.9, .72, Math.abs(f.z - (stair.rise > 0 ? stair.z1 : stair.z2))) : 0
+    const landing = stair ? overlap * ramp(2.9, .72, Math.abs(f.z - (stair.rise > 0 ? stair.z1 : stair.z2))) : 0
     // Rock onto the haunches and turn the muzzle aside as the hunter closes.
     // This starts before hit-stop, but releases for the hound's own strike.
     const crowd = ramp(2.55, 1.85, distance(f, duel.hero)) * ramp(.44, .94, Math.cos(f.yaw - bearing(f, duel.hero)))
     const tuck = crowd * (attack ? 1 - pulse(-.34, -.15, .09, .38) : 1) * (1 - collapse) * (1 - crouch)
     const reaction = down ? age : attack ? f.time : 0
-    const sniff = resting * (1 - ramp(0, .12, reaction)) * (1 - trot) * (1 - crowd) * (1 - stairs)
+    const sniff = resting * (1 - ramp(0, .12, reaction)) * (1 - .48 * trot) * (1 - crowd) * (1 - stairs)
     const load = strideWave * .06 - .067 * bank + lead * (.09 * crouch - .087 * brace + .12 * flinch)
-    const height = 1.105 + .017 * breath - .11 * stalk - .078 * trot * Math.cos(Math.PI * phase) ** 2
+    const height = 1.105 + .017 * breath - .11 * stalk - (.078 - .034 * patrol) * trot * Math.cos(Math.PI * phase) ** 2
       - (attack === 'pounce' ? .299 : .234) * crouch - .117 * snap - .158 * brace + .05 * recoil
       + stairs * (.175 * crouch + .143 * brace + .12 * fall) + .063 * landing * crouch
       - .414 * fall - .21 * collapse - .047 * tuck * (1 - fall)
@@ -142,12 +151,20 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
       -.172 + .415 * gape + .177 * flinch + .114 * snap + .144 * fall + .09 * stalk - .147 * recoil - .112 * tuck
         - (.243 + .052 * Math.sin(8.4 * t)) * sniff,
       .105 * Math.sin(t * 1.63) * (1 - snap) * (1 - fall) * (1 - .82 * tuck)
-        - model.chest.rotation.y + lead * (.264 * recoil + .14 * flinch + .49 * tuck),
+        - model.chest.rotation.y - .23 * bank * patrol + lead * (.264 * recoil + .14 * flinch + .49 * tuck),
       .14 * Math.sin(t * 1.1) * (1 - fall) + lead * (.65 * snap - .32 * recoil) - .32 * fall, 'YXZ')
     jaw.rotation.x = -.032 - .025 * breath - (attack === 'maul' ? .645 : .89) * gape - .137 * flinch - .145 * recoil
 
-    // Alternating diagonals. In stance, cancel the body's exact forward travel.
-    // The elbows fold back and the rear knees fold forward.
+    function touch(plant: typeof plants[number], x: number, z: number, yaw: number) {
+      plant.x = f.x + cos * x - sin * z
+      plant.z = f.z + cos * z + sin * x
+      plant.yaw = f.yaw - yaw
+      plant.swing = 0
+      plant.planted = true
+    }
+
+    // Alternate diagonals at a trot. Patrols place each paw independently below.
+    let landingSide = 0
     for (const [i, paw] of paws.entries()) {
       const front = i < 2, side = i % 2 ? 1 : -1
       const pair = i === 0 || i === 3 ? 0 : 1
@@ -169,13 +186,48 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
         flight = Math.sin(Math.PI * clamp((at - start) / (end - start))) * weight
       }
       const span = (front ? .29 : .22) + .141 * flight + .26 * fall + .15 * Math.abs(right) * trot
+        + .122 * Math.abs(pivot) * patrol * trot
       const x = side * span - stride * right
-      const y = .105 - height - lift + .19 * up + (front ? 1.16 : .701) * flight + .54 * hop
       const stance = (1 - trot) * (1 - flight) * side * (front ? .102 : -.179)
       const reach = front ? -.57 + .164 * side * lead : .61 - .18 * side * lead - .96 * ramp(-.264, .02, at)
       const z = (front ? -.66 : .58) + travel + stance + reach * flight
-      const rotation = pivot * stride, c = Math.cos(rotation), s = Math.sin(rotation)
-      paw.pose([c * x + s * z - load, y, c * z - s * x - .39 - shift], [side * .19, 0, front ? 1 : -1],
+      let rotation = pivot * stride
+      const c = Math.cos(rotation), s = Math.sin(rotation)
+      let px = c * x + s * z, pz = c * z - s * x
+      // On patrol keep the actual footprint until the body moves past it.
+      // Step over to a spot just ahead, leaving the other paw supporting
+      // the shoulders or hips. An abrupt stop still finishes the last step.
+      const plant = plants[i]
+      if (!patrol) {
+        plant.planted = false
+        plant.swing = 0
+      } else {
+        if (!plant.planted || distance(plant, f) > 1.5) touch(plant, px, pz, rotation)
+        const dx = plant.x - f.x, dz = plant.z - f.z
+        let ax = cos * dx + sin * dz, az = cos * dz - sin * dx, angle = angleDelta(plant.yaw, f.yaw)
+        const hip = front ? -.66 : .58
+        const drift = Math.hypot(ax - side * span, az - hip)
+        if (plant.swing || (!plants[i ^ 1].swing && (drift > .255 || side * ax < .192))) {
+          plant.swing += dt * (3.9 + 1.95 * pace + .6 * Math.abs(spin)) * Math.sqrt(tempo)
+          const blend = ramp(0, 1, plant.swing)
+          const ahead = (.235 - .058 * Math.abs(pivot)) * trot
+          const yaw = -pivot * ahead
+          const u = side * span + right * ahead, v = hip - forward * ahead
+          ax = lerp(ax, Math.cos(yaw) * u + Math.sin(yaw) * v, blend)
+          az = lerp(az, Math.cos(yaw) * v - Math.sin(yaw) * u, blend)
+          angle = lerp(angle, yaw, blend)
+          if (plant.swing > .996) {
+            touch(plant, ax, az, angle)
+            if (!front) landingSide = side
+          }
+        }
+        up = lerp(up, .5 * Math.sin(Math.PI * plant.swing), patrol)
+        px = lerp(px, ax, patrol)
+        pz = lerp(pz, az, patrol)
+        rotation = lerp(rotation, angle, patrol)
+      }
+      const y = .105 - height - lift + .19 * up + (front ? 1.16 : .701) * flight + .54 * hop
+      paw.pose([px - load, y, pz - .39 - shift], [side * .19, 0, front ? 1 : -1],
         [-.43 * up - .79 * flight - .87 * hop, rotation - side * .108, 0])
     }
 
@@ -194,6 +246,8 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
       pitch = bend
       yaw = sway
     }
+    // Footstep sounds and water ripples follow the hind paws (model.legs).
+    if (patrol > .5) return landingSide
     return pace && last !== Math.floor(phase) ? (Math.floor(phase) % 2 ? -1 : 1) : 0
   }
   return { model, target, update }
