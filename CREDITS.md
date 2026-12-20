@@ -4,7 +4,26 @@ The supplied video and twelve design sheets guided the original Three.js models,
 
 The game samples the audio of the supplied `gemini_generated_video_1e71a765.mp4` via `src/assets/encounter.mp3`. Web Audio synthesizes additional music, weather, machinery, footsteps and combat sounds. The reference video and concept sheets are omitted from the game bundle. The README screenshots show the game running in a browser.
 
-The build includes the license texts for Three.js and the Cinzel typeface in `dist/THIRD-PARTY-NOTICES.txt`. The portable HTML also contains those notices.
+The build includes the license texts for Three.js and the Cinzel typeface and the motion capture acknowledgment in `dist/THIRD-PARTY-NOTICES.txt`. The portable HTML also contains those notices.
+
+## Human motion capture
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+The [CMU Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/) permits use in games, including commercial products, and prohibits selling the motion data itself, including conversions. The [BVH conversion](https://github.com/Shriinivas/cmubvh/blob/main/READMEFIRST.txt) adds no restrictions. The supplied animation reel guided the timing and poses.
+
+| Recording | Action | Source frames at 120 Hz |
+| --- | --- | --- |
+| [07_01](https://github.com/Shriinivas/cmubvh/blob/main/Sequence-001-009/07/Data/07_01.zip) | Walk | 130–260 |
+| [09_01](https://github.com/Shriinivas/cmubvh/blob/main/Sequence-001-009/09/Data/09_01.zip) | Run | 38–126 |
+| [127_23](https://github.com/Shriinivas/cmubvh/blob/main/Sequence-113-128/127/Data/127_23.zip) | Shoulder roll | 20–248 |
+| [02_08](https://github.com/Shriinivas/cmubvh/blob/main/Sequence-001-009/02/Data/02_08.zip) | Forehand and return | 140–456 |
+| [79_01](https://github.com/Shriinivas/cmubvh/blob/main/Sequence-076-080/79/Data/79_01.zip) | Overhead chop | 40–200 |
+| [14_01](https://github.com/Shriinivas/cmubvh/blob/main/Sequence-010-014/14/Data/14_01.zip) | Right punch | 1360–1450 |
+
+The runtime uses rig-space joint tracks in `src/view/captureData.json`. The game controls root travel, foot placement, equipment clearance and the moment each strike lands. The whole recordings are unnecessary for playing or building the game.
+
+To regenerate the tracks, unpack the linked archives into a single directory containing `07_01.bvh`, `09_01.bvh` and the other four matching filenames. From the repository root, run `node scripts/bake-mocap.mjs path/to/directory`. Frame numbers count from 1 and include the calibration pose. The bake samples at 60 Hz, overlaps adjacent strides to close the walk and run loops and rounds positions and angles to millimetres and milliradians.
 
 ## Surface materials
 

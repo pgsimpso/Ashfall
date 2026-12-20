@@ -36,7 +36,14 @@ function embed(bundle) {
 
 const css = embed(single('.css'))
 const js = embed(single('.js')).replaceAll('</script', '<\\/script')
-const licenses = ['three', '@fontsource/cinzel'].map(pkg => pkg + '\n\n' + read('node_modules/' + pkg + '/LICENSE')).join('\n')
+const motion = `CMU Graphics Lab Motion Capture Database (https://mocap.cs.cmu.edu/)
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+CMU permits inclusion in products and prohibits direct resale of motion data, including conversions.
+BVH source https://github.com/Shriinivas/cmubvh
+`
+const licenses = ['three', '@fontsource/cinzel']
+  .map(pkg => pkg + '\n\n' + read('node_modules/' + pkg + '/LICENSE')).concat(motion).join('\n')
 writeFileSync('dist/THIRD-PARTY-NOTICES.txt', licenses)
 const standalone = read('dist/index.html')
   .replace(/<script [^>]*src="[^"]+\.js"><\/script>/, () => '<script type="module">' + js + '</script>')
