@@ -1,7 +1,9 @@
 import {
-  HalfFloatType, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry, Scene,
-  ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget, type WebGLRenderer,
+  DepthTexture, HalfFloatType, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry, Scene,
+  ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget, type DirectionalLight,
+  type PerspectiveCamera, type WebGLRenderer,
 } from 'three'
+import { fogMaterial, gatherFog, updateFog } from './fog.ts'
 
 const vertexShader = `
   varying vec2 vUv;
@@ -33,6 +35,7 @@ const composite = `
   uniform sampler2D image, halo1, halo2, halo3, halo4;
   uniform float hurt, flash, clock, vignette;
   uniform vec2 texel;
+  ${gatherFog}
 
   vec3 screen(vec2 p) { return texture2D(image, p).rgb; }
   float luma(vec3 rgb) { return dot(rgb, vec3(0.299, 0.587, 0.114)); }
@@ -54,6 +57,8 @@ const composite = `
     vec2 uv = p * 2. - 1.;
     float radial = dot(uv,uv);
     vec3 c = antialias(p);
+    vec4 fog = fogAt(p);
+    c = c * (1. - fog.a) + fog.rgb;
     c += texture2D(halo1,p).rgb * 0.14 + texture2D(halo2,p).rgb * 0.16;
     c += texture2D(halo3,p).rgb * 0.23 + texture2D(halo4,p).rgb * 0.25;
     c *= 1.0 - vignette * smoothstep(0.12, 2.05, radial);
@@ -81,10 +86,15 @@ export class Film {
   })
   private readonly quad = new Mesh(new PlaneGeometry(2, 2), this.blur)
   private readonly final: ShaderMaterial
+  private readonly air: ShaderMaterial
+  private readonly haze: WebGLRenderTarget
 
-  constructor(hdr: boolean) {
+  constructor(hdr: boolean, district: boolean) {
     const type = hdr ? HalfFloatType : UnsignedByteType
-    this.input = new WebGLRenderTarget(1, 1, { type })
+    const depth = new DepthTexture(1, 1)
+    this.input = new WebGLRenderTarget(1, 1, { type, depthTexture: depth })
+    this.haze = new WebGLRenderTarget(1, 1, { type, depthBuffer: false })
+    this.air = fogMaterial(vertexShader, depth, district)
     this.levels = Array.from({ length: 5 }, () => new WebGLRenderTarget(1, 1, {
       minFilter: LinearFilter, magFilter: LinearFilter, type, depthBuffer: false,
     }))
@@ -92,6 +102,8 @@ export class Film {
       vertexShader, fragmentShader: composite, depthTest: false, depthWrite: false,
       uniforms: {
         image: { value: this.input.texture }, texel: { value: new Vector2() },
+        sceneDepth: { value: depth }, clip: this.air.uniforms.clip,
+        haze: { value: this.haze.texture }, hazeSize: { value: new Vector2() },
         halo1: { value: this.levels[1].texture }, halo2: { value: this.levels[2].texture },
         halo3: { value: this.levels[3].texture }, halo4: { value: this.levels[4].texture },
         hurt: { value: 0 }, flash: { value: 0 }, clock: { value: 0 }, vignette: { value: 0.58 },
@@ -101,9 +113,13 @@ export class Film {
     this.scene.add(this.quad)
   }
 
-  resize(w: number, h: number) {
+  resize(w: number, h: number, low: boolean) {
     this.input.setSize(w, h)
     this.final.uniforms.texel.value.set(1 / w, 1 / h)
+    const ratio = Math.min(low ? .25 : .5, Math.sqrt((low ? 64000 : 342000) / (w * h)))
+    this.haze.setSize(Math.ceil(w * ratio), Math.ceil(h * ratio))
+    this.air.uniforms.samples.value = low ? 11 : 22
+    this.final.uniforms.hazeSize.value.set(this.haze.width, this.haze.height)
     for (const target of this.levels) {
       w = Math.max(1, Math.ceil(w / 2))
       h = Math.max(1, Math.ceil(h / 2))
@@ -111,7 +127,12 @@ export class Film {
     }
   }
 
-  finish(renderer: WebGLRenderer, time: number, hurt: number, flash: number) {
+  finish(renderer: WebGLRenderer, camera: PerspectiveCamera, moon: DirectionalLight, elevation: number,
+    time: number, hurt: number, flash: number, lightning: number) {
+    updateFog(this.air, camera, moon, elevation, time, lightning)
+    this.quad.material = this.air
+    renderer.setRenderTarget(this.haze)
+    renderer.render(this.scene, this.camera)
     this.quad.material = this.blur
     let source = this.input
     for (const target of this.levels) {

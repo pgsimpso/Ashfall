@@ -82,7 +82,7 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
     moon.position.set(x - 22, 39, z - 16)
     moon.target.position.set(x, 0, z)
     moon.intensity = lerp(2.14, .85, under) + flash
-    fog.density = lerp(.0108, .031, under)
+    fog.density = lerp(.0064, .015, under)
     fog.color.copy(high).lerp(low, under)
     clues.forEach(({ tent, mote }, i) => {
       tent.visible = !(parish.file.clues & (1 << i)) || (parish.inspecting === i && parish.gesture > .48)

@@ -26,7 +26,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   const hdr = renderer.extensions.has('EXT_color_buffer_float')
   const scene = new Scene()
   scene.background = new Color(0x21384d)
-  scene.fog = new FogExp2(0x2d4050, 0.029)
+  scene.fog = new FogExp2(0x2d4050, 0.018)
   const camera = new PerspectiveCamera(46, 1, 0.065, 180)
   const chase = new ChaseCamera()
   chase.district = !!parish
@@ -40,7 +40,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   const map = await loadMaps()
   const m = materials(map)
   const floor = new WetFloor(scene, map, hdr, !parish)
-  const film = new Film(hdr)
+  const film = new Film(hdr, !!parish)
   const chapel = parish ? undefined : makeChapel(scene, m, clock)
   const district = parish ? makeDistrict(scene, m, clock, floor, parish, moon) : undefined
   const hero = investigator(scene, m, clock)
@@ -66,7 +66,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
-    film.resize(w, h)
+    film.resize(w, h, preferences.low)
     floor.resize(w, h, !preferences.low)
     air.quality(!preferences.low)
     chase.reducedMotion = preferences.reduced
@@ -93,7 +93,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     floor.render(renderer, scene, camera, clock.value)
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)
-    film.finish(renderer, time, hurt, flash)
+    film.finish(renderer, camera, moon, parish?.height ?? 0, time, hurt, flash, lightning)
     active?.target.getWorldPosition(target).project(camera)
     if (duel.foes.length > 1) packTargets.forEach((joint, i) => {
       const mark = joint.getWorldPosition(pack[i] ??= new Vector3())
