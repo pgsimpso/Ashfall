@@ -1,122 +1,129 @@
-import { DoubleSide, MeshStandardMaterial, type Group, type Vector3 } from 'three'
+import { DoubleSide, Mesh, Vector3, type Group } from 'three'
 import { lerp, ramp } from '../game/math.ts'
 import type { Materials } from './materials.ts'
 import { ball, batch, box, cylinder, grid, group, hoop, loft, mesh, sweep, tau } from './model.ts'
+import type { Limb } from './rig.ts'
+import { garment } from './turnout.ts'
 
 function coatSurface(p: Vector3, a: number, v: number, lift = 0) {
   const x = Math.sin(a), z = Math.cos(a)
-  const shoulder = ramp(0.86, 1, v)
-  const y = 0.017 + v * 0.604 - 0.052 * x * x * shoulder
-  const seam = ramp(0.58, 0.596, v)
-  const hem = 0.027 * seam * (1 - ramp(0.61, 0.76, v)) * (1 - ramp(0.15, 0.6, z))
-  const crease = 0.009 * Math.cos(6 * a + 3 * v) + 0.005 * Math.sin(12 * a - 2 * v)
-    + 0.003 * Math.sin(25 * a + 5 * v) + 0.004 * Math.sin(35 * v + 3 * Math.cos(a * 4))
-  const wrinkle = crease * (0.41 + 0.59 * x * x) + hem + lift
-  const w = 0.192 + 0.092 * Math.sin(v * 2) + 0.054 * x ** 4 * seam - shoulder * 0.134
-  const d = 0.151 + 0.039 * Math.sin(2.58 * v) - shoulder * 0.054
-  p.set(x * (w + wrinkle), y + 0.009 * Math.sin(5 * a + 2 * v),
-    z * (d + wrinkle + 0.064 * x ** 2) - 0.008 * v)
+  const shoulder = ramp(.84, 1, v)
+  const ribs = ramp(.19, .68, v)
+  const waist = ramp(0, .23, v)
+  const y = -.026 + v * .636 - .044 * x * x * shoulder
+  const crease = .006 * Math.cos(6 * a + 3 * v) + .004 * Math.sin(12 * a - 2 * v)
+    + .003 * Math.sin(25 * a + 5 * v) + .004 * Math.sin(39 * v + 4 * Math.cos(a * 4))
+  const wrinkle = crease * (.48 + .52 * x * x) + lift
+  const w = .184 - .022 * waist + .052 * ribs - .107 * shoulder
+  const d = .131 - .014 * waist + .032 * ribs - .048 * shoulder
+  p.set(x * (w + wrinkle), y + .007 * Math.sin(5 * a + 2 * v),
+    z * (d + wrinkle + .022 * x ** 2) - .009 * v)
 }
 
 function torso(model: Group, m: Materials) {
-  mesh(model, grid(96, 52, (u, v, p) => coatSurface(p, tau * (u - 0.5), v), true), m.coat)
-  // A short shoulder cape wraps from the collar over the top of each sleeve.
+  mesh(model, grid(96, 52, (u, v, p) => coatSurface(p, tau * (u - .5), v), true), m.coat)
+  // Two arcs of sewn feathers extend out from under the pack.
   for (const s of [-1, 1]) {
-    for (const edge of [false, true]) {
-      const panel = grid(36, edge ? 3 : 18, (u, v, p) => {
-        const a = s * (0.954 + 1.59 * u)
-        const t = edge ? v * 0.038 : v
-        const flap = ramp(0.954, 1.45, Math.abs(a)) * (1 - t)
-        coatSurface(p, a, lerp(0.595, 0.994, t), (edge ? 0.004 : 0.002) + 0.042 * flap)
-        p.x += s * 0.027 * flap * Math.sin(Math.PI * t)
-        p.z *= 1 + 0.21 * flap
-        p.y += 0.059 * Math.sin(Math.PI * t) * flap
-      })
-      mesh(model, panel, edge ? m.trim : m.coat)
+    for (let i = 0; i < 5; i++) {
+      mesh(model, grid(16, 3, (u, v, p) => {
+        const a = s * (.19 + (.89 - i * .081) * u)
+        const row = .662 - .066 * i + .108 * u * u + .04 * v * (1 - u ** 5)
+        coatSurface(p, a, row, .004)
+      }), m.tape)
     }
   }
-  const print = new MeshStandardMaterial({
-    color: 0xafa484, alphaMap: m.map('print'), alphaTest: 0.43,
-    roughness: 0.56, metalness: 0.13, normalMap: m.map('grain-n'),
-    polygonOffset: true, polygonOffsetFactor: -1,
-  })
-  mesh(model, grid(52, 52, (u, v, p) => {
-    const a = (u - 0.5) * lerp(1.55, 1.74, ramp(0.25, 0.95, v))
-    coatSurface(p, a, 0.19 + 0.693 * v, 0.0033)
-  }), print)
+  // Reflective chest tape and weather flap run underneath the pack straps.
+  for (const [bottom, top, mat] of [
+    [.434, .506, m.stripe], [.454, .486, m.tape],
+  ] as const) {
+    mesh(model, grid(72, 4, (u, v, p) => {
+      coatSurface(p, Math.PI + (u - .5) * 3.6, lerp(bottom, top, v), mat === m.tape ? .006 : .003)
+    }), mat)
+  }
+  mesh(model, grid(6, 42, (u, v, p) => {
+    coatSurface(p, Math.PI + (u - .5) * .22, .08 + .81 * v, .009)
+  }), m.trim)
 
   loft(model, m.coat, [
-    [0.521, 0.188, 0.179], [0.57, 0.178, 0.182], [0.622, 0.156, 0.162],
-    [0.64, 0.159, 0.166], [0.679, 0.17, 0.167], [0.694, 0.17, 0.16],
-    [0.697, 0.15, 0.143], [0.689, 0.138, 0.14],
-  ], 48, (p, a) => { p.y += 0.03 * Math.cos(a) + 0.005 * Math.sin(5 * a) })
+    [.488, .142, .135], [.572, .129, .127], [.612, .118, .124],
+    [.655, .129, .135], [.662, .116, .119], [.654, .11, .117],
+  ], 48, (p, a) => { p.y += .047 * Math.cos(a) + .005 * Math.sin(5 * a) })
+
+  const point = new Vector3()
   for (const s of [-1, 1]) {
-    // Harness on the chest, leaving the identification on the back exposed.
-    const strap = box(model, m.hide, [s * 0.156, 0.37, -0.162], [0.054, 0.47, 0.024], 0.006)
-    strap.rotation.z = -s * 0.18
-    box(model, m.iron, [s * 0.151, 0.338, -0.18], [0.069, 0.08, 0.021], 0.007)
-    for (let i = 0; i < 3; i++) ball(model, m.bronze, [s * 0.181, 0.45 + i * 0.038, -0.175], [0.007, 0.007, 0.006], 8)
+    // Follow each side of the rib cage, including the dip above the belt.
+    const strap = (p: Vector3, u: number, v: number) =>
+      coatSurface(p, Math.PI - s * (.63 + .18 * v) + .294 * (u - .5), .093 + .796 * v, .012)
+    mesh(model, grid(8, 39, (u, v, p) => strap(p, u, v)), m.hide)
+    strap(point, .5, .472)
+    const buckle = group(model, point.x, point.y, point.z)
+    buckle.rotation.y = -s * .47
+    box(buckle, m.iron, [0, 0, -.008], [.058, .059, .023], .005)
+    box(buckle, m.hide, [0, 0, -.019], [.041, .044, .01], .004)
+    box(buckle, m.bronze, [0, 0, -.025], [.052, .009, .009], .003)
+    for (let i = 0; i < 3; i++) {
+      strap(point, .5, .583 + i * .073)
+      ball(model, m.bronze, [point.x, point.y, point.z - .005], [.006, .006, .005], 8)
+    }
   }
   for (let i = 0; i < 4; i++) {
-    const y = 0.16 + i * 0.116
-    box(model, m.steel, [0, y, -0.197], [0.092, 0.015, 0.013], 0.004)
-    ball(model, m.brass, [0, y, -0.211], [0.014, 0.014, 0.008])
+    coatSurface(point, Math.PI, .235 + i * .159, .013)
+    box(model, m.steel, [0, point.y, point.z], [.072, .013, .012], .003)
+    ball(model, m.brass, [0, point.y, point.z - .009], [.009, .009, .006])
   }
-  hoop(model, m.brass, [-0.094, 0.451, -0.201], 0.043, 0.007)
-  cylinder(model, m.bronze, [-0.094, 0.451, -0.204], 0.037, 0.037, 0.013, 6).rotation.x = Math.PI / 2
 }
 
 function belt(model: Group, m: Materials) {
   loft(model, m.hide, [
-    [-0.022, 0.22, 0.177], [-0.015, 0.243, 0.19], [0.067, 0.24, 0.186], [0.076, 0.215, 0.162],
+    [-.02, .18, .133], [-.014, .199, .148], [.056, .197, .147], [.065, .179, .132],
   ], 48)
-  for (const y of [-0.012, 0.062]) {
-    loft(model, m.trim, [[y, 0.244, 0.191], [y + 0.005, 0.244, 0.191]], 48)
+  for (const y of [-.012, .051]) {
+    loft(model, m.trim, [[y, .2, .149], [y + .005, .2, .149]], 48)
   }
-  box(model, m.steel, [0, 0.026, -0.19], [0.113, 0.078, 0.035], 0.006)
-  box(model, m.bronze, [0, 0.026, -0.208], [0.085, 0.061, 0.018], 0.005)
+  box(model, m.steel, [0, .023, -.15], [.09, .064, .025], .005)
+  box(model, m.bronze, [0, .023, -.164], [.067, .047, .013], .004)
   for (let i = 0; i < 14; i++) {
-    const a = (i + 0.5) * tau / 14
-    const loop = group(model, 0.24 * Math.sin(a), 0.021, 0.189 * Math.cos(a))
+    const a = (i + .5) * tau / 14
+    const loop = group(model, .199 * Math.sin(a), .021, .147 * Math.cos(a))
     loop.rotation.y = a
-    box(loop, m.rubber, [0, 0, 0], [0.03, 0.106, 0.02], 0.005)
-    ball(loop, m.bronze, [0, 0.027, 0.014], [0.007, 0.007, 0.004], 8)
-    if (i % 3 === 0) hoop(loop, m.steel, [0, -0.069, 0.015], 0.024, 0.005)
+    box(loop, m.rubber, [0, 0, 0], [.024, .087, .014], .004)
+    ball(loop, m.bronze, [0, .022, .008], [.005, .005, .004], 8)
+    if (i % 3 === 0) hoop(loop, m.steel, [0, -.057, .012], .019, .004)
   }
-  for (const a of [0.76, 1.37, -1.13, -1.72]) {
-    const slot = group(model, 0.259 * Math.sin(a), 0, 0.205 * Math.cos(a))
+  for (const a of [.84, 1.53, -1.15, -1.79]) {
+    const slot = group(model, .203 * Math.sin(a), 0, .152 * Math.cos(a))
     slot.rotation.y = a
-    box(slot, m.hide, [0, -0.027, 0.022], [0.119, 0.157, 0.07], 0.017)
-    box(slot, m.trim, [0, 0.014, 0.036], [0.128, 0.087, 0.071], 0.012)
-    box(slot, m.hide, [0, -0.012, 0.078], [0.031, 0.091, 0.015], 0.005)
-    ball(slot, m.bronze, [0, -0.035, 0.089], [0.011, 0.011, 0.008], 9)
+    box(slot, m.hide, [0, -.027, .014], [.096, .134, .058], .016)
+    box(slot, m.trim, [0, .014, .023], [.103, .061, .062], .011)
+    box(slot, m.hide, [0, -.012, .055], [.026, .078, .014], .004)
+    ball(slot, m.bronze, [0, -.035, .064], [.009, .009, .007], 9)
   }
-  // A compact breathing cylinder on the hip, with a valve and braided air line.
-  const tank = group(model, -0.137, -0.035, 0.207)
-  tank.rotation.z = -0.12
-  cylinder(tank, m.bronze, [0, 0, 0], 0.052, 0.052, 0.197)
+  // Compact reserve cylinder with a line clipped to the belt. Both move
+  // with the pelvis, independent of the chest harness during a swing.
+  const tank = group(model, -.116, -.029, .144)
+  tank.rotation.z = -.12
+  cylinder(tank, m.bronze, [0, 0, 0], .04, .04, .155)
   for (const s of [-1, 1]) {
-    ball(tank, m.steel, [0, s * 0.098, 0], [0.052, 0.039, 0.052])
-    cylinder(tank, m.rubber, [0, s * 0.069, 0], 0.056, 0.056, 0.032)
+    ball(tank, m.steel, [0, s * .077, 0], [.04, .031, .04])
+    cylinder(tank, m.rubber, [0, s * .049, 0], .044, .044, .024)
   }
-  cylinder(tank, m.iron, [0, 0.15, 0], 0.017, 0.02, 0.038)
+  cylinder(tank, m.iron, [0, .115, 0], .014, .017, .032)
   sweep(model, m.black, [
-    [-0.161, 0.116, 0.207, 0.012], [-0.214, 0.214, 0.156, 0.016],
-    [-0.245, 0.267, 0.09, 0.016], [-0.194, 0.439, -0.076, 0.016],
-    [-0.134, 0.53, -0.195, 0.016], [-0.128, 0.664, -0.108, 0.012],
-  ], 8, 88, (_a, v) => 1 + 0.096 * Math.sin(v * 241))
+    [-.102, .093, .144, .009], [-.143, .112, .119, .011], [-.19, .053, .081, .011],
+    [-.194, .034, .054, .01],
+  ], 8, 32, (_a, v) => 1 + .096 * Math.sin(v * 87))
 }
 
-function skirt(model: Group, m: Materials) {
+function skirt(model: Group, legs: Limb[], m: Materials) {
   // Split coat tails with puckered vertical folds, weathered hem and reflective piping.
   const hem = (p: Vector3, a: number, t: number, out = 0) => {
     const z = Math.cos(a)
     const slit = Math.pow(Math.abs(z), 30)
     const r = 0.016 * Math.sin(a * 9 + t * 1.3) + 0.006 * Math.sin(a * 17 - t) + 0.005 * Math.cos(a * 23)
     const edge = 0.009 * Math.sin(a * 9) + t ** 16 * (0.013 * Math.sin(a * 33) + 0.006 * Math.sin(a * 42))
-    const drop = 0.269 + z * 0.063 - 0.077 * slit - edge
-    const w = 0.24 + r * t + 0.052 * t + out
-    const d = 0.17 + 0.095 * t + r * t + out
+    const drop = .268 + z * .034 - .052 * slit - edge
+    const w = 0.186 + r * t + 0.057 * t + out
+    const d = 0.127 + 0.067 * t + r * t + out
     p.set(Math.sin(a) * w, 0.026 - t * drop, d * z + 0.026 * t * t)
   }
   for (const s of [-1, 1]) {
@@ -132,20 +139,29 @@ function skirt(model: Group, m: Materials) {
       mesh(model, geo, material)
     }
   }
+  batch(model)
+  // Pin the waist, then let each half of the split skirt ride up with its
+  // thigh. Keep some free swing at the longer, trailing edge of the coat.
+  const bind = garment(model, ...legs.map(leg => leg.upper))
+  for (const part of [...model.children]) {
+    if (!(part instanceof Mesh)) continue
+    model.remove(part)
+    bind(part.geometry, part.material, p => {
+      const front = 1 - ramp(0, .18, p.z)
+      return [p.x < 0 ? 1 : 2, ramp(.018, .178, -p.y) * (.42 + .49 * front)]
+    })
+  }
 }
 
-export function uniform(chest: Group, pelvis: Group, m: Materials) {
+export function uniform(chest: Group, pelvis: Group, legs: Limb[], m: Materials) {
   const jacket = group(chest)
   torso(jacket, m)
   batch(jacket)
-  jacket.scale.set(.91, 1, .967)
   const kit = group(pelvis)
   belt(kit, m)
-  ball(kit, m.canvas, [0, -0.043, 0], [0.204, 0.169, 0.147])
+  ball(kit, m.canvas, [0, -0.043, 0], [0.184, 0.145, 0.136])
   batch(kit)
-  kit.scale.set(.945, 1, 1)
   const tails = group(pelvis)
-  skirt(tails, m)
-  batch(tails)
+  skirt(tails, legs, m)
   return tails
 }

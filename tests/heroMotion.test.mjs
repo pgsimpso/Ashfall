@@ -122,9 +122,17 @@ test('buffered swings and dodge continue from the last pose without crossing the
   assert.deepEqual(moves, ['light', 'return', 'cleave', 'roll'])
 })
 
-test('the axe edge and helmet clear the floor in each dodge direction', () => {
-  for (let i = 0; i < 8; i++) {
-    const yaw = i * Math.PI / 4
+test('the entire axe and helmet clear the floor in each dodge direction', () => {
+  // The low point moves from the blade to the pommel loop on diagonal rolls.
+  const solids = []
+  for (const group of [model.right.end, model.head]) {
+    group.traverse(child => {
+      if (child.isMesh && !child.material.transparent) solids.push(child)
+    })
+  }
+  const vertex = new Vector3()
+  for (let i = 0; i < 16; i++) {
+    const yaw = i * Math.PI / 8
     const duel = new Duel(1, 'roam')
     duel.hero.yaw = 0
     const motion = new HeroMotion()
@@ -132,8 +140,15 @@ test('the axe edge and helmet clear the floor in each dodge direction', () => {
     do {
       duel.step({ right: Math.sin(yaw), forward: Math.cos(yaw), sprint: false })
       motion.update(model, duel, duel.elapsed, tick, 0)
-      assert.ok(world(model.axe.edge).y > 0)
-      assert.ok(model.head.localToWorld(new Vector3(0, 0.235, 0)).y > 0.16)
+      model.root.updateMatrixWorld(true)
+      let lowest = Infinity
+      for (const mesh of solids) {
+        const points = mesh.geometry.getAttribute('position')
+        for (let j = 0; j < points.count; j++) {
+          lowest = Math.min(lowest, vertex.fromBufferAttribute(points, j).applyMatrix4(mesh.matrixWorld).y)
+        }
+      }
+      assert.ok(lowest > 0 && Number.isFinite(lowest), 'ground contact at ' + i * 22.5 + ' degrees')
       duel.events.length = 0
     } while (duel.hero.action)
   }

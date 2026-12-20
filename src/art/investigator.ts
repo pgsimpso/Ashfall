@@ -1,88 +1,125 @@
-import type { Group, Object3D } from 'three'
+import type { Object3D } from 'three'
 import { uniform } from './coat.ts'
 import { halligan, lantern } from './equipment.ts'
 import { fieldGear } from './gear.ts'
 import { helmet } from './helmet.ts'
 import type { Materials } from './materials.ts'
-import { ball, batch, box, cylinder, group, hoop, loft } from './model.ts'
+import { ball, batch, box, cylinder, group, hoop, link, loft, sweep } from './model.ts'
 import { clothLimb } from './turnout.ts'
 import { rig, type Limb } from './rig.ts'
 
-function safetyBand(parent: Group, m: Materials, y: number, radius: number, h: number) {
-  for (const [start, end, mat] of [
-    [0, 0.28, m.stripe], [0.28, 0.73, m.tape], [0.73, 1, m.stripe],
-  ] as const) {
-    loft(parent, mat, [
-      [y + h * start, radius, radius], [y + h * end, radius, radius],
-    ], 30, (p, a) => {
-      p.y += Math.sin(a * 2) * 0.007
-      p.x += 0.003 * Math.sin(7 * a)
-    })
+function glove(arm: Limb, m: Materials, side: number) {
+  const hand = group(arm.end)
+  // The lantern hangs from a horizontal bail, the axe from a vertical haft.
+  const grip = group(hand)
+  if (side < 0) grip.rotation.z = Math.PI / 2
+  ball(grip, m.hide, [side * .019, 0, .012], [.044, .06, .046])
+  for (let i = 0; i < 4; i++) {
+    const y = (i - 1.5) * .024
+    const r = i === 0 ? .012 : .014
+    sweep(grip, m.rubber, [
+      [side * .045, y, .018, r * 1.2], [side * .045, y, -.025, r * 1.1],
+      [side * .017, y, -.045, r], [-side * (.023 + i * .003), y, -.035, r],
+      [-side * .037, y + .002, -.012, r * .48],
+    ], 8, 12)
+    ball(grip, m.trim, [side * .047, y, -.014], [.016, r, .019], 9)
   }
+  sweep(grip, m.hide, [
+    [side * .016, .018, .033, .025], [-side * .034, .041, .034, .023],
+    [-side * .052, .036, .003, .018], [-side * .038, .018, -.039, .014],
+    [-side * .03, .017, -.044, .004],
+  ])
+  batch(hand)
 }
 
 function sleeve(arm: Limb, m: Materials, side: number) {
   const upper = group(arm.upper)
-  clothLimb(arm, m.coat, false, side)
-  loft(upper, m.rubber, [
-    [-0.12, 0.118, 0.128], [-0.094, 0.117, 0.129], [-0.005, 0.121, 0.129],
-    [0.064, 0.093, 0.102], [0.094, 0.057, 0.052], [0.11, 0.016, 0.019],
-  ], 28, (p, a) => { p.y += 0.028 * side * Math.sin(a) })
-  const patch = group(upper, side * 0.119, 0.003, 0)
+  clothLimb(arm, m.coat, false, side, .73, m)
+  // Let the shoulder cap rotate with the arm. Its rolled lip hugs the deltoid.
+  const cap = group(upper, side * .006)
+  loft(cap, m.iron, [
+    [-.117, .076, .085], [-.109, .084, .091], [-.052, .09, .099],
+    [.004, .088, .094], [.041, .075, .08], [.069, .051, .056], [.08, .003, .003],
+  ], 32, (p, a) => { p.y += .019 * side * Math.sin(a) })
+  loft(cap, m.bronze, [[-.114, .084, .091], [-.102, .086, .094]], 32,
+    (p, a) => { p.y += .019 * side * Math.sin(a) })
+  const patch = group(cap, side * .091, -.006, 0)
   patch.rotation.y = side * Math.PI / 2
-  hoop(patch, m.bronze, [0, 0, 0], 0.051, 0.0038)
+  hoop(patch, m.bronze, [0, 0, 0], .038, .003)
   for (let i = 0; i < 5; i++) {
     const tip = group(patch)
-    tip.rotation.z = i * Math.PI * 0.4
-    cylinder(tip, m.brass, [0, 0.018, 0.004], 0.017, 0.002, 0.047, 4)
+    tip.rotation.z = i * Math.PI * .4
+    cylinder(tip, m.brass, [0, .013, .004], .012, .002, .035, 4)
   }
-  safetyBand(upper, m, -0.216, 0.096, 0.062)
   batch(upper)
 
   const cuff = group(arm.lower)
-  safetyBand(cuff, m, -0.237, 0.082, 0.057)
-  cylinder(cuff, m.hide, [0, -0.292, 0], 0.074, 0.081, 0.048, 20)
-  box(cuff, m.bronze, [side * 0.079, -0.292, 0], [0.01, 0.038, 0.036], 0.004)
-  ball(cuff, m.rubber, [0, -0.323, 0], [0.062, 0.079, 0.063])
+  loft(cuff, m.hide, [[-.319, .043, .045], [-.289, .053, .053], [-.257, .056, .057]], 24)
+  cylinder(cuff, m.rubber, [0, -.278, 0], .055, .058, .018, 22)
+  box(cuff, m.bronze, [side * .055, -.278, 0], [.011, .024, .031], .003)
+  ball(cuff, m.rubber, [0, -.32, 0], [.047, .061, .046])
   batch(cuff)
+  glove(arm, m, side)
+}
 
-  const hand = group(arm.end)
-  ball(hand, m.hide, [0, 0, 0], [0.068, 0.083, 0.063], 16)
+function workBoot(leg: Limb, m: Materials, side: number) {
+  const boot = group(leg.end)
+  // Widen the forefoot, narrow the arch and roll the toe up off the tread.
+  loft(boot, m.rubber, [
+    [-.106, 0, 0, -.067], [-.106, .058, .147, -.067], [-.099, .063, .151, -.067],
+    [-.074, .063, .15, -.067], [-.068, .061, .149, -.067],
+  ], 40, (p, a) => {
+    p.x *= 1 + .14 * Math.cos(a * 2) - .13 * Math.cos(a)
+    p.y += .009 * Math.max(0, -Math.cos(a)) ** 8
+  })
+  loft(boot, m.hide, [
+    [-.082, .057, .145, -.067], [-.056, .061, .146, -.067], [-.035, .061, .137, -.059],
+    [-.017, .056, .109, -.039], [.011, .052, .081, -.014], [.052, .056, .067, -.006],
+    [.101, .06, .065, -.003], [.117, .053, .057],
+  ], 36)
+  loft(boot, m.black, [
+    [-.077, .058, .065, -.146], [-.056, .061, .07, -.145],
+    [-.035, .055, .058, -.14], [-.02, .034, .037, -.132], [-.014, .002, .002, -.127],
+  ], 30)
   for (let i = 0; i < 4; i++) {
-    const y = (i - 1.5) * 0.032
-    const finger = box(hand, m.rubber, [side * 0.013, y, -0.046], [0.101, 0.034, 0.042], 0.014)
-    finger.rotation.z = side * 0.07
-    ball(hand, m.trim, [side * 0.049, y, -0.022], [0.027, 0.019, 0.03], 10)
+    const y = -.013 + i * .021, z = -.116 + i * .021 - .003 * i * i
+    for (const s of [-1, 1]) {
+      link(boot, m.trim, [s * .037, y, z + .008], [0, y + .009, z - .009], .005)
+    }
   }
-  ball(hand, m.hide, [-side * 0.047, 0.017, -0.017], [0.023, 0.057, 0.043]).rotation.x = 0.6
-  batch(hand)
+  box(boot, m.trim, [side * .053, .042, .012], [.014, .095, .048], .006)
+  batch(boot)
 }
 
 function trousers(leg: Limb, m: Materials, side: number) {
   const thigh = group(leg.upper)
-  clothLimb(leg, m.canvas, true, side)
-  box(thigh, m.trim, [side * 0.103, -0.25, 0], [0.057, 0.177, 0.152], 0.028)
-  box(thigh, m.canvas, [side * 0.122, -0.201, 0], [0.043, 0.07, 0.157], 0.018)
-  ball(thigh, m.rubber, [0, -0.438, -0.03], [0.107, 0.117, 0.101])
+  clothLimb(leg, m.canvas, true, side, .77, m)
+  const pocket = group(thigh, side * .081, -.246, .004)
+  pocket.rotation.z = -side * .084
+  box(pocket, m.trim, [0, 0, 0], [.039, .146, .117], .019)
+  box(pocket, m.canvas, [side * .016, .043, 0], [.027, .052, .122], .011)
+  for (const s of [-1, 1]) ball(pocket, m.bronze, [side * .029, .031, s * .034], [.004, .006, .006], 8)
   batch(thigh)
   const shin = group(leg.lower)
-  safetyBand(shin, m, -0.277, 0.104, 0.068)
-  cylinder(shin, m.rubber, [0, -0.382, 0], 0.092, 0.089, 0.092)
+  // Leather cups hug the joint and taper into the shin guard.
+  loft(shin, m.rubber, [
+    [-.109, .032, .036, -.046], [-.088, .055, .056, -.046], [-.019, .074, .063, -.043],
+    [.031, .072, .056, -.046], [.063, .052, .041, -.046], [.08, .02, .026, -.042],
+  ], 24)
+  for (const y of [-.066, -.022, .022]) {
+    const depth = y < -.04 ? -.104 : -.111
+    sweep(shin, m.trim, [[-.056, y, depth + .033, .005], [0, y + .004, depth, .008], [.056, y, depth + .033, .005]])
+  }
+  cylinder(shin, m.rubber, [0, -.374, 0], .06, .067, .081, 24)
   batch(shin)
-  const boot = group(leg.end)
-  box(boot, m.rubber, [0, -0.074, -0.054], [0.176, 0.065, 0.324], 0.026)
-  box(boot, m.hide, [0, -0.009, -0.069], [0.172, 0.114, 0.293], 0.047)
-  ball(boot, m.black, [0, -0.032, -0.145], [0.088, 0.066, 0.084])
-  ball(boot, m.rubber, [0, 0.021, 0], [0.091, 0.101, 0.097])
-  for (let i = 0; i < 4; i++) box(boot, m.trim, [0, 0.051 + i * 0.009, -0.117 + i * 0.023], [0.12, 0.011, 0.014])
-  batch(boot)
+  workBoot(leg, m, side)
 }
 
 export function investigator(scene: Object3D, m: Materials, clock: { value: number }) {
-  const body = rig(scene, [0.251, 0.5, -0.017], [0.326, 0.361], 0.11, [0.444, 0.442], [0, 0.594, -0.034])
+  const body = rig(scene, [.219, .5, -.017], [.326, .361], .101, [.444, .442], [0, .594, -.034])
   body.root.scale.set(.92, 1, .966)
-  const tails = uniform(body.chest, body.pelvis, m)
-  const mantle = fieldGear(body.chest, m)
+  const tails = uniform(body.chest, body.pelvis, body.legs, m)
+  const mantle = fieldGear(body.chest, body.head, m)
   helmet(body.head, m)
   sleeve(body.left, m, -1)
   sleeve(body.right, m, 1)

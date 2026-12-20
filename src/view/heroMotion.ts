@@ -47,7 +47,8 @@ const low: Pose = {
 }
 const tuck: Pose = {
   height: 0.648, torso: [-0.984, 0.018, -0.32], head: [-0.53, 0.016, 0.04],
-  left: [-0.354, 0.152, -0.508], right: [0.34, 0.185, -0.437], grip: [0, -1.4, -2],
+  // Keep the haft close to the ribs so neither the hook nor blade catches.
+  left: [-0.354, 0.152, -0.508], right: [0.324, 0.15, -0.25], grip: [0, -1.684, -1.9],
 }
 const hurt: Pose = {
   height: 0.804, torso: [0.45, -0.44, 0.18], head: [0.23, 0, 0.33],

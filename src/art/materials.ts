@@ -4,7 +4,7 @@ import {
 } from 'three'
 
 export async function loadMaps() {
-  const files = import.meta.glob<string>(['../assets/*.webp', '!../assets/equipment.webp'], {
+  const files = import.meta.glob<string>(['../assets/*.webp', '!../assets/equipment.webp', '!../assets/print.webp'], {
     eager: true, query: '?url', import: 'default',
   })
   const loader = new TextureLoader()
@@ -15,7 +15,7 @@ export async function loadMaps() {
     image.name = name
     if (!name.endsWith('-n') && !name.endsWith('-height')) image.colorSpace = SRGBColorSpace
     image.anisotropy = 4
-    if (!['print', 'angel', 'sky'].includes(name)) image.wrapS = image.wrapT = RepeatWrapping
+    if (!['angel', 'sky'].includes(name)) image.wrapS = image.wrapT = RepeatWrapping
     maps.set(name, image)
   }))
   return (name: string) => {

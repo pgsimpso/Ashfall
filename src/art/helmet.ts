@@ -1,4 +1,4 @@
-import { CanvasTexture, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Group } from 'three'
+import type { Group } from 'three'
 import { halo } from '../view/flame.ts'
 import type { Materials } from './materials.ts'
 import { ball, batch, box, cylinder, grid, group, hoop, loft, mesh, plate, sweep, tau } from './model.ts'
@@ -10,22 +10,18 @@ function shield(front: Group, m: Materials) {
   const badge = plate(front, m.hide, platePoints, 0.012, 0.003)
   badge.scale.set(0.92, 0.94, 1)
   badge.position.z = -0.007
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 256
-  const c = canvas.getContext('2d')!
-  c.textAlign = 'center'
-  c.fillStyle = '#ffe4a1'
-  c.font = '900 41px Georgia'
-  c.fillText('H F D', 128, 74)
-  c.font = '900 118px Georgia'
-  c.fillText('7', 128, 180)
-  c.font = '900 30px Arial'
-  c.fillText('ARSON UNIT', 128, 224)
-  const decal = new CanvasTexture(canvas)
-  decal.colorSpace = SRGBColorSpace
-  const print = new MeshStandardMaterial({ map: decal, alphaTest: 0.34, metalness: 0.4, roughness: 0.4 })
-  mesh(front, new PlaneGeometry(0.162, 0.14), print, [0, 0.052, -0.018]).rotation.y = Math.PI
-  for (const side of [-1, 1]) ball(front, m.brass, [side * 0.081, -0.006, -0.014], [0.006, 0.006, 0.004])
+  // Raised numeral and a small compass rose on the leather shield.
+  const seven = plate(front, m.brass, [[.035,.077],[-.033,.077],[-.033,.067],[.004,.002],
+    [.021,.002],[-.016,.064],[.024,.064],[.026,.056],[.035,.056]], .005, .0015)
+  seven.position.z = -.018
+  const star = plate(front, m.brass, [[0,.137],[.006,.115],[.022,.109],[.006,.103],
+    [0,.086],[-.006,.103],[-.022,.109],[-.006,.115]], .005, .0015)
+  star.position.z = -.018
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      ball(front, m.brass, [side * (.076 - i * .007), .001 + i * .03, -.016], [.005, .005, .004])
+    }
+  }
 }
 
 function cap(parent: Group, m: Materials) {
@@ -53,7 +49,7 @@ function cap(parent: Group, m: Materials) {
   }
   const brim = (a: number, r: number) => {
     const z = Math.cos(a), x = Math.sin(a)
-    return [x * (0.137 + 0.083 * r), 0.008 * Math.cos(a * 2) - r * z * 0.024 + r * r * 0.018 * x * x,
+    return [x * (0.137 + 0.064 * r), 0.008 * Math.cos(a * 2) - r * z * 0.024 + r * r * 0.018 * x * x,
       z * (0.16 + 0.093 * r) + 0.032 * r] as const
   }
   const lip = mesh(hat, grid(72, 8, (u, v, p) => p.set(...brim(u * tau, v)), true), m.coat)
@@ -69,7 +65,8 @@ function cap(parent: Group, m: Materials) {
     ball(hat, m.bronze, [0.156 * Math.sin(a), 0.019, 0.18 * Math.cos(a)], [0.006, 0.006, 0.006], 9)
   }
   cylinder(hat, m.bronze, [0, 0.167, 0], 0.03, 0.019, 0.009)
-  const front = group(hat, 0, 0.015, -0.182)
+  const front = group(hat, 0, .045, -.18)
+  front.scale.setScalar(.89)
   front.rotation.x = 0.32
   shield(front, m)
   box(hat, m.bronze, [0, -0.015, 0.279], [0.034, 0.014, 0.032], 0.004)
@@ -83,6 +80,8 @@ function respirator(parent: Group, m: Materials) {
   for (const side of [-1, 1]) {
     const eye = group(parent, side * 0.057, 0.146, -0.159)
     eye.rotation.y = -side * 0.42
+    eye.scale.set(1.07, .84, 1)
+    eye.rotation.z = side * .13
     cylinder(eye, m.iron, [0, 0, 0.015], 0.056, 0.051, 0.048, 24).rotation.x = Math.PI / 2
     hoop(eye, m.bronze, [0, 0, -0.015], 0.044, 0.006)
     hoop(eye, m.black, [0, 0, -0.014], 0.035, 0.005)
@@ -106,11 +105,14 @@ function respirator(parent: Group, m: Materials) {
 }
 
 export function helmet(head: Group, m: Materials) {
-  const model = group(head)
-  ball(model, m.canvas, [0, 0.128, 0.014], [0.128, 0.176, 0.143], 28)
+  // Fit the shell around a 17 cm wide hood. Keep its brim at the rig's
+  // brow height and extend the neck gaiter down into the raised collar.
+  const model = group(head, 0, .041)
+  model.scale.setScalar(.79)
+  ball(model, m.canvas, [0, 0.128, 0.014], [0.118, 0.166, 0.137], 28)
   loft(model, m.trim, [
-    [-0.011, 0.135, 0.155, 0.036], [0.031, 0.132, 0.146, 0.036],
-    [0.073, 0.117, 0.135, 0.041], [0.184, 0.132, 0.15, 0.027],
+    [-.126, .124, .136, .051], [-.04, .117, .123, .045], [.023, .108, .119, .036],
+    [.073, .109, .126, .041], [.184, .124, .142, .027],
   ], 40, (p, a, v) => {
     p.z += (Math.sin(a * 11) * 0.01 + Math.sin(a * 5 + v * 3) * 0.01) * (1 - v)
     p.y += Math.sin(a * 4) * 0.017 * (1 - v)
@@ -118,5 +120,5 @@ export function helmet(head: Group, m: Materials) {
   cap(model, m)
   respirator(model, m)
   batch(model)
-  for (const side of [-1, 1]) halo(head, [side * 0.075, 0.144, -0.193], 0xffcf89, 0.08, 0.11)
+  for (const side of [-1, 1]) halo(model, [side * .075, .144, -.193], 0xffcf89, .065, .11)
 }
