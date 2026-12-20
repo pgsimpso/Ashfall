@@ -34,12 +34,12 @@ function nave(parent: Group, m: Materials, place: Place) {
       for (const [inset, trim, depth] of [[0, 0.18, 0.96], [0.185, 0.083, 1.1], [0.28, 0.24, 0.8]]) {
         arch(arcade, m.cut, 2.04 + inset, 4.52, 3.44 + inset, trim, depth, 0)
       }
-      const pews = place(sign * 7.17, i + 0.75, 2.12)
-      const bench = group(pews.solid, sign * 7.17, 0, i)
+      const pews = place(sign * 7.17, i, 2.12)
+      const bench = group(pews.solid, sign * 7.17, 0, i - .755)
       bench.rotation.y = Math.PI
       pew(bench, m, 3.3)
       pew(group(bench, 0, 0, -1.51), m, 3.3)
-      candles(group(bench, sign * 1.8, 0, 0.7), m, 5, rand)
+      candles(group(bench, sign * 1.55, 0, -.755), m, 5, rand)
     }
     for (const h of [0.09, 0.31, 1.12, 7.06, 7.2]) {
       const molding = box(aisle, m.cut, [0, h, 0.1], [24, 0.16, 0.27])
@@ -103,7 +103,8 @@ function threshold(root: Group, m: Materials) {
       box(post, m.cut, [0, 0.29, 0], [0.27, 0.58, 0.29])
       box(post, m.cut, [0, 0.59, 0], [0.33, 0.16, 0.36])
       cylinder(post, m.iron, [0, 0.96, 0], 0.19, 0.015, 0.67, 4)
-      box(post, m.iron, [0, 0.38, -0.63], [0.065, 0.065, 1.26])
+      if (i === 13) break
+      box(post, m.iron, [0, 0.38, -0.62], [0.065, 0.065, 1.24])
       for (let j = 1; j < 6; j++) {
         cylinder(post, m.iron, [0, 0.32, -j * 0.21], 0.022, 0.011, 0.64, 5)
       }
@@ -133,7 +134,7 @@ export function makeChapel(host: Scene, m: Materials, clock: { value: number }) 
   for (const i of [-1, 0, 1]) {
     lancet(group(rear, i * 3, 1.95 + (i === 0 ? 1.2 : 0), 0), m, stained, 1.23, 3.8, 2.26)
   }
-  const altarGroup = group(place(0, 10.6, 2.91).solid, 0, 0, 9.5)
+  const altarGroup = group(place(0, 10.6, 2.91).solid, 0, 0, 9.34)
   altarGroup.rotation.y = Math.PI
   altar(altarGroup, m, randomSource(173))
 
@@ -164,7 +165,7 @@ export function makeChapel(host: Scene, m: Materials, clock: { value: number }) 
       firelight(column.root, [sign * (colX - 1.16), 2.71, z], 0.82, 22)
     }
     for (const z of [-9.8, 8.57]) {
-      const x = sign * (z < 0 ? 3.48 : 4.14)
+      const x = sign * (z < 0 ? 3.48 : 4.98)
       const stand = place(x, z, 1.11)
       brazier(group(stand.solid, x, 0, z), m)
       firelight(stand.root, [x, 1.41, z], 1.1, 25)

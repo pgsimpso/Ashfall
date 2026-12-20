@@ -26,15 +26,18 @@ export function pew(parent: Group, m: Materials, w: number) {
 const wax = solid(0xceb793, 0.9)
 
 export function candles(parent: Group, m: Materials, count: number, rand: () => number) {
+  // Leave room between the wax pillars, even on a narrow altar step.
+  const rows = Math.ceil(count / 4)
   for (let i = 0; i < count; i++) {
-    const x = (rand() - 0.5) * 0.78, z = (rand() - 0.5) * 0.48
+    const x = (i % 4 - 1.5) * .185 + (rand() - .5) * .089
+    const z = (Math.floor(i / 4) - (rows - 1) / 2) * .125 + (rand() - .5) * .03
     const r = 0.025 + rand() * 0.021, h = 0.08 + 0.36 * rand()
     cylinder(parent, wax, [x, h / 2, z], r, r, h, 8)
     ball(parent, m.candle, [x, h + 0.048, z], [0.014, 0.049, 0.014], 8).rotation.z = rand() * 0.42
   }
 }
 
-export function brazier(parent: Group, m: Materials) {
+export function brazier(parent: Group, m: Materials, blue = false) {
   for (let i = 0; i < 3; i++) {
     const leg = group(parent)
     leg.rotation.y = i * tau / 3
@@ -50,7 +53,7 @@ export function brazier(parent: Group, m: Materials) {
   for (const [r, y] of [[0.27, 0.54], [0.47, 1.33], [0.544, 1.45]]) {
     hoop(parent, m.bronze, [0, y, 0], r, 0.026).rotation.x = Math.PI / 2
   }
-  cylinder(parent, m.hot, [0, 1.415, 0], 0.46, 0.47, 0.012)
+  cylinder(parent, blue ? m.aqua : m.hot, [0, 1.415, 0], 0.46, 0.47, 0.012)
 }
 
 export function sconce(parent: Group, m: Materials) {
@@ -76,14 +79,15 @@ export function debris(parent: Group, m: Materials, rand: () => number) {
   const rock = new DodecahedronGeometry(1)
   for (const side of [-1, 1]) {
     for (let i = 0; i < 260; i++) {
-      const x = (2.62 + rand() * 3.85) * side, z = (rand() - 0.5) * 20.5
+      const x = (2.62 + rand() * 2.41) * side, z = (rand() - .5) * 17 - 1.1
       const s = (0.02 + 0.22 * rand() ** 4) * (Math.abs(x) > 4.8 ? 1 : 0.44)
+      if (Math.hypot(Math.abs(x) - 3.48, z + 9.8) < .68) continue
       const stone = mesh(parent, rock, i % 3 ? m.cut : m.rock, [x, 0, z])
       stone.rotation.set(rand() * 0.55, tau * rand(), rand() * 0.53)
       stone.scale.set(s * 1.4, s * 0.63, s * 0.88)
     }
     for (let i = 0; i < 21; i++) {
-      const x = (4.55 + rand() * 1.5) * side, z = (rand() - 0.5) * 20
+      const x = (3.87 + rand() * .76) * side, z = (rand() - .5) * 16 - .56
       const plank = box(parent, m.wood, [x, 0.032, z], [0.25 + rand(), 0.06, 0.05 + 0.16 * rand()])
       plank.rotation.set(rand() * 0.2, tau * rand(), rand() * 0.19)
     }
@@ -92,13 +96,13 @@ export function debris(parent: Group, m: Materials, rand: () => number) {
 
 export function altar(parent: Group, m: Materials, rand: () => number) {
   for (let i = 0; i < 4; i++) {
-    box(parent, m.cut, [0, 0.095 + i * 0.19, -1 - i * 0.22], [9 - 0.58 * i, 0.19, 4.38 - i * 0.44], 0.03)
+    box(parent, m.cut, [0, .095 + i * .19, -.47 - i * .22], [9 - .58 * i, .19, 3.14 - i * .44], .03)
   }
   box(parent, m.stone, [0, 1.37, -1.2], [3.9, 1.3, 1.39])
   for (const y of [0.82, 1.91, 2]) box(parent, m.cut, [0, y, -1.2], [4.24, 0.108, 1.61], 0.016)
   for (const side of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
-      const stand = group(parent, side * (2.66 + i * 0.82), 0.76 - i * 0.19, 0.1)
+      const stand = group(parent, side * (2.69 + i * .41), .76 - i * .19, -.44 + i * .44)
       candles(stand, m, 12, rand)
     }
     candles(group(parent, side * 1.36, 2.055, -1.14), m, 10, rand)

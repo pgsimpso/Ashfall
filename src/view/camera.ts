@@ -12,6 +12,8 @@ export class ChaseCamera {
   private close = 0
   private combat = 0
   private rise = 0
+  private pack = 0
+  private selected?: Duel['fiend']
   private last: Duel | undefined
   private shake = 0
   private locked = true
@@ -30,30 +32,34 @@ export class ChaseCamera {
   update(camera: PerspectiveCamera, duel: Duel, dt: number, t: number, endTime: number) {
     const h = duel.hero, f = duel.fiend
     const target = bearing(h, f)
+    const turnTime = duel.foes.length > 1 ? .35 : .26
     if (this.last !== duel) {
       const blend = this.district && this.last && distance(this.last.hero, h) < 1.1
       this.last = duel
       this.shake = 0
       this.yaw = target
+      this.selected = f
+      this.pack = duel.foes.length > 1 ? 1 : 0
       this.close = this.combat = this.rise = 0
       if (!blend) this.locked = duel.locked
       this.transition = 0
     }
-    if (this.locked !== duel.locked) {
+    if (this.locked !== duel.locked || (duel.locked && this.selected !== f)) {
+      this.selected = f
       this.locked = duel.locked
       this.fromYaw = camera.rotation.y
       this.fromPitch = camera.rotation.x
       this.turn = 0
       this.from.set(camera.position.x - h.x, camera.position.y, camera.position.z - h.z)
         .applyAxisAngle(up, -this.fromYaw)
-      this.transition = this.reducedMotion ? 0 : 0.26
+      this.transition = this.reducedMotion ? 0 : turnTime
       this.yaw = target
     }
     if (duel.locked) this.follow(camera, duel, dt, t, endTime)
     else this.free(camera, duel, t)
     if (this.transition > 0) {
       this.transition -= dt
-      const weight = ramp(0, 0.26, this.transition)
+      const weight = ramp(0, turnTime, this.transition)
       // Blend in shoulder space. A straight line between opposite views would
       // take the lens through the player when a foe approaches from behind.
       const eye = camera.position
@@ -93,6 +99,11 @@ export class ChaseCamera {
     const target = bearing(h, f)
     const d = distance(h, f)
     const damp = 1 - Math.exp(-dt * 8.6)
+    // Keep the selected hound in front, but leave room for the other two
+    // to flank it. Ease down to the solo view when only one remains.
+    const flanked = duel.foes.some(foe => foe !== f && foe.health > 0)
+    this.pack = lerp(this.pack, flanked ? 1 : 0, damp)
+    const pack = this.pack
     this.yaw += angleDelta(this.yaw, target) * damp
     this.close = lerp(this.close, ramp(5.1, 1.26, d), damp)
     // Keep the mace in shot if the player rushes forward during the opening.
@@ -111,12 +122,13 @@ export class ChaseCamera {
     const defeat = duel.result === 'lose' ? ramp(0, 2, endTime) : 0
     const side = lerp(1.81 - narrow * 0.93, 1.8 + near * 1.42 - narrow * 0.69, combat)
     const back = lerp(3.39 + narrow * 1.25, 4.82 - near * 1.53 + portrait + flail * (.65 + portrait), combat)
+      + pack * (.78 + portrait * 1.59)
     const over = offset(offset(h, this.yaw, -back), this.yaw + Math.PI / 2, side)
-    const height = lerp(1.65 + narrow * 0.47, 2.46 + 0.83 * near + portrait * 0.79, combat) - defeat * 0.46
+    const height = lerp(1.65 + narrow * 0.47, 2.46 + 0.83 * near + portrait * 0.79, combat) - defeat * 0.46 + pack * 1.02
     const bossAngle = bearing(over, f)
     const separation = angleDelta(bearing(over, h), bossAngle)
     const centre = clamp(separation * 0.43, 0.035, 0.156)
-    const yaw = bossAngle - lerp(0.095 - narrow * 0.041, centre, combat)
+    const yaw = bossAngle - lerp(0.095 - narrow * 0.041, centre, combat) * (1 - pack * .5)
     const heroPitch = Math.atan2(height - 1.11 + defeat * 0.53, distance(over, h))
     const focus = duel.kind === 'bell' ? 2.36 : duel.kind === 'hound' ? .93
       : duel.kind === 'watch' || duel.kind === 'choir' ? 1.18 : 1.554
@@ -125,6 +137,7 @@ export class ChaseCamera {
     const trauma = this.reducedMotion ? 0 : this.shake
     camera.fov = lerp(53, 59 + 5.5 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21 + rise * 5
     if (duel.kind === 'bell') camera.fov += 5 * near + flail * 4
+    camera.fov += pack * 8
     camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
     camera.rotation.set(-pitch + trauma * 0.51 * Math.cos(t * 119), -yaw + trauma * 0.27 * Math.sin(t * 92), 0, 'YXZ')
   }

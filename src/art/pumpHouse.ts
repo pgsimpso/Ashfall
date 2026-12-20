@@ -57,16 +57,24 @@ export function pumpHouse(parent: Group, m: Materials) {
   cylinder(fan, m.bronze, [0, 0, .32], .41, .32, .3, 12).rotation.x = Math.PI / 2
 
   for (const side of [-1, 1]) {
-    // Recessed conduits and caged lamps follow the retaining walls down.
-    const x = side * 2.84
-    for (const y of [-3.14, -3.38]) link(front, m.bronze, [x, y, 0], [x, y, 13.61], .067)
+    // Recess the service runs in the wall and terminate them in a header
+    // before the brass handrail climbs past them.
+    const x = side * 2.89
+    for (const y of [-3.14, -3.38]) {
+      link(front, m.bronze, [x, y, -.08], [x, y, 8.55], .047)
+      for (const z of [.24, 2.8, 5.43, 8.2]) link(front, m.iron, [x, y, z], [x, y, z + .09], .065)
+    }
+    box(front, m.iron, [x, -3.26, 8.63], [.16, .56, .29])
+    // Caged lamps bolt to the inner part of the stone coping. The pickets
+    // sit behind them and the handrail passes entirely inboard.
     for (const z of [1, 5, 9, 12]) {
-      const lamp = group(front, side * 2.92, -2.16, z)
-      box(lamp, m.iron, [side * .13, 0, 0], [.11, .88, .2])
+      const lamp = group(front, side * 3.11, -2.16, z)
+      cylinder(lamp, m.iron, [0, -.47, 0], .15, .13, .06, 8)
+      cylinder(lamp, m.bronze, [0, -.34, 0], .075, .09, .2, 8)
       cylinder(lamp, m.candle, [0, 0, 0], .12, .12, .39, 8)
       for (const s of [-1, 1]) {
         cylinder(lamp, m.iron, [0, s * .22, 0], .16, .15, .08, 8)
-        box(lamp, m.iron, [-side * .079, 0, s * .079], [.026, .41, .026])
+        for (const k of [-1, 1]) box(lamp, m.iron, [k * .094, 0, s * .094], [.026, .4, .026])
       }
     }
     for (const sag of [1.3, 1.7]) {

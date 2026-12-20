@@ -1,15 +1,16 @@
 import {
-  Color, CylinderGeometry, DoubleSide, FogExp2, Mesh, MeshBasicMaterial, MirroredRepeatWrapping,
+  Color, FogExp2,
   PointLight, type DirectionalLight, type PerspectiveCamera, type Scene,
 } from 'three'
 import { evidence, lanterns } from '../game/layout.ts'
 import { lerp, ramp } from '../game/math.ts'
 import type { Parish } from '../game/parish.ts'
+import { storm } from '../view/storm.ts'
 import { flame, halo } from '../view/flame.ts'
 import type { WetFloor } from '../view/wetFloor.ts'
 import { basilica } from './basilica.ts'
 import { cistern } from './cistern.ts'
-import { paving, sign } from './construction.ts'
+import { paving } from './construction.ts'
 import { brazier } from './fixtures.ts'
 import { floodline } from './floodline.ts'
 import { floodwater } from './floodwater.ts'
@@ -20,13 +21,7 @@ import { batch, box, cylinder, group } from './model.ts'
 export function makeDistrict(scene: Scene, m: Materials, clock: { value: number }, floor: WetFloor, parish: Parish, moon: DirectionalLight) {
   const town = group(scene)
   const ground = group(floor.ground)
-  const panorama = m.map('houston')
-  panorama.wrapS = MirroredRepeatWrapping
-  panorama.repeat.x = 4
-  const skySurface = new MeshBasicMaterial({ map: panorama, fog: false, side: DoubleSide })
-  const sky = new Mesh(new CylinderGeometry(101, 101, 138, 76, 1, true), skySurface)
-  sky.rotation.y = .67
-  scene.add(sky)
+  const sky = storm(scene, m, clock)
   scene.background = new Color(0x606468)
   const fog = scene.fog = new FogExp2(0xc4a88a, 0.022)
   const high = new Color(0xb6a791), low = new Color(0x4b7074)
@@ -37,18 +32,25 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
   shadow.top = shadow.right = 19
   shadow.updateProjectionMatrix()
   scene.add(moon.target)
-  floodline(town, ground, m, floor)
+  floodline(town, ground, m, floor, sky)
   const chapel = basilica(town, ground, m, floor, clock, parish)
   const pumps = cistern(town, ground, m, floor, clock, parish)
   const water = waterworks(ground, m, clock)
-  floodwater(ground, m, clock, sky)
+  floodwater(ground, m, sky)
   paving(ground, floor.slate, 26, -14.13, -24, 128, 119)
 
   const clues = evidence.map(({ x, y, z }, i) => {
     const tent = group(town, x, y, z)
-    const card = box(tent, m.stripe, [0, .18, 0], [.41, .39, .022])
-    card.rotation.x = -.35
-    sign(tent, [0, .19, .08], String(i + 1), .39, '#18120e', '#ffcd63').scale.y = 3.4
+    // The two faces of a folded survey marker share a crease. Count the studs
+    // to identify it from either approach without a floating label.
+    for (const side of [-1, 1]) {
+      const fold = group(tent, 0, .183, side * .067)
+      fold.rotation.x = -.35 * side
+      box(fold, m.stripe, [0, 0, 0], [.41, .39, .014])
+      for (let n = 0; n <= i; n++) {
+        cylinder(fold, m.black, [(n - i * .5) * .104, 0, side * .008], .038, .038, .005, 14).rotation.x = Math.PI / 2
+      }
+    }
     for (let j = 0; j < 6; j++) {
       const shard = cylinder(tent, m.hot, [.28 - j * .075, .035, .35], .099, .015, .084, 3)
       shard.rotation.x = j * .65
@@ -63,7 +65,7 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
     light.position.set(x, y + 1.24, z)
     town.add(light)
     const lamp = group(town, x, y, z)
-    brazier(lamp, m)
+    brazier(lamp, m, true)
     batch(lamp)
     lamp.scale.setScalar(.83)
     flame(lamp, [0, 1.41, 0], 1.1, 1.54, clock, x, true)
@@ -75,8 +77,8 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
     const under = ramp(-4.4, -8.94, y)
     water.visible = y < -3
     town.position.y = ground.position.y = -y
-    sky.position.set(camera.position.x, 30.6 - y, camera.position.z)
-    skySurface.color.setScalar(1.23 + flash)
+    sky.altitude.value = y
+    sky.lightning.value = flash
     moon.position.set(x - 22, 39, z - 16)
     moon.target.position.set(x, 0, z)
     moon.intensity = lerp(2.14, .85, under) + flash
@@ -86,7 +88,7 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
       tent.visible = !(parish.file.clues & (1 << i)) || (parish.inspecting === i && parish.gesture > .48)
       mote.material.opacity = .83 + .32 * Math.sin(clock.value * 3.2)
     })
-    chapel()
+    chapel(camera.position)
     pumps()
   } }
 }

@@ -1,98 +1,140 @@
-import { type Group } from 'three'
-import { engine } from '../game/layout.ts'
+import { CatmullRomCurve3, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Vector3, type Group } from 'three'
 import { randomSource } from '../game/math.ts'
-import { block, paving, rail, sign, stairs } from './construction.ts'
-import { candles } from './fixtures.ts'
+import { descent, steps } from '../game/stairs.ts'
+import { block, paving, rail, stairs } from './construction.ts'
+import { pumper } from './engine.ts'
 import { pumpHouse } from './pumpHouse.ts'
-import { batch, box, cylinder, group, link, sweep } from './model.ts'
-import { glow, solid, type Materials } from './materials.ts'
+import { ball, batch, box, cylinder, grid, group, link, mesh, sweep, tau, type XYZ } from './model.ts'
+import type { Materials } from './materials.ts'
+import type { storm } from '../view/storm.ts'
 import type { WetFloor } from '../view/wetFloor.ts'
 
-function pumper(root: Group, m: Materials) {
-  const red = m.wood.clone()
-  red.color.set(0xc42712)
-  red.roughness = 0.46
-  const g = group(root, engine.x, engine.y - 0.08, engine.z)
-  const chrome = m.steel, window = solid(0x263641, 0.18, 0.58)
-  const headlight = glow(0xffdf90, 3)
-  box(g, m.iron, [0, 0.62, 0], [2.55, 0.58, 8.21])
-  box(g, red, [0, 1.59, 2.54], [2.62, 2.46, 2.9], 0.14)
-  box(g, red, [0, 1.61, -1.58], [2.57, 1.84, 5.3], 0.063)
-  box(g, chrome, [0, 2.84, 2.53], [2.71, 0.16, 3], 0.046)
-  box(g, chrome, [0, 0.54, 4.12], [2.79, 0.28, 0.41], 0.04)
-  for (const side of [-1, 1]) {
-    box(g, window, [side * 0.635, 2.18, 3.993], [1.17, 0.91, 0.048], 0.022)
-    link(g, m.iron, [side * 0.32, 1.74, 4.026], [side * 1.08, 2.18, 4.026], 0.016)
-    box(g, window, [side * 1.304, 2.17, 2.7], [0.05, 0.91, 1.85])
-    box(g, chrome, [side * 1.32, 2.2, 2.58], [0.063, 1.1, 0.096])
-    box(g, m.tape, [side * 1.315, 1.36, 0], [0.031, 0.18, 7.89])
-    box(g, chrome, [side * 1.258, 0.4, 1.32], [0.42, 0.12, 1.79])
-    for (const z of [-3.2, -1.5, 0.2]) {
-      box(g, chrome, [side * 1.292, 1.79, z], [0.032, 1.22, 1.53])
-      for (let j = 0; j < 14; j++) box(g, m.iron, [side * 1.317, 1.28 + j * 0.081, z], [0.041, 0.012, 1.49])
-    }
-    for (const z of [2.8, -2.7, -1.36]) {
-      for (const [offset, rad, h, mat] of [[1.169, 0.624, 0.46, m.rubber], [1.41, 0.38, 0.06, chrome],
-        [1.448, 0.21, 0.079, m.iron]] as const) {
-        cylinder(g, mat, [side * offset, 0.57, z], rad, rad, h, 25).rotation.z = 1.57
-      }
-    }
-    box(g, red, [side * 0.81, 3.07, 3.56], [0.66, 0.25, 0.38], 0.045)
-    box(g, m.hot, [side * 0.78, 3.04, 3.76], [0.6, 0.043, 0.024])
-    for (let j = 0; j < 2; j++) box(g, headlight, [side * (0.881 + j * 0.223), 1.13, 4.018], [0.185, 0.134, 0.051])
-    link(g, chrome, [side * 1.21, 2.55, 3.74], [side * 1.58, 2.32, 3.6], 0.033)
-    box(g, m.iron, [side * 1.55, 2.11, 3.62], [0.18, 0.42, 0.12], 0.03)
-    for (let j = 0; j < 2; j++) box(g, chrome, [side * (0.51 + 0.33 * j), 2.69, -1.57], [0.058, 0.12, 5.55])
-    for (let j = 0; j < 16; j++) box(g, chrome, [side * 0.67, 2.67, -4.1 + 0.34 * j], [0.36, 0.052, 0.041])
+// Lay a soft, flattened hose over each nosing. A free spline down the middle
+// of the ramp would bury half its width in the stone at every riser.
+export function fireHose(root: Group, m: Materials) {
+  const { count, run, z1, z2, y1, y2, tread } = descent
+  const flat = .032
+  const points: XYZ[] = [
+    // Settle on the pavement before crossing the edge of the playable area.
+    [-3.683, -2.119, 28], [-3.677, -2.44, 28], [-3.661, -2.75, 28],
+    [-3.622, -2.886, 28], [-3.541, -2.947, 28], [-3.43, y2 + flat, 28],
+    [-2.94, y2 + flat, 28], [-2.44, y2 + flat, 27.91], [0, y2 + flat, 26.16],
+    [1.4, y2 + flat, 21.3], [4.87, y2 + flat, 18.7], [12, y2 + flat, 18.1],
+    [19, y2 + flat, 16.2], [23.5, y2 + flat, 15.9], [26.4, y2 + flat, 14.5],
+    [26.94, y2 + flat, 13.4], [27, y2 + flat, z2],
+  ]
+  for (let i = count - 1; i >= 0; i--) {
+    points.push([27 + .14 * Math.sin(tau * i / count), tread(i) + flat, z1 + i * run])
   }
-  box(g, m.black, [0, 1.1, 4.013], [1.46, 0.75, 0.14], 0.04)
-  for (let i = -8; i <= 8; i++) box(g, chrome, [i * 0.08, 1.11, 4.091], [0.036, 0.69, 0.03])
-  sign(g, [0, 1.58, 4.055], 'ENGINE  7', 1.06, '#ffe3a1', '#701508')
-  sign(g, [1.34, 1.55, 2.5], 'HOUSTON  7', 1.28, '#ffe0b3', '#741713').rotation.y = Math.PI / 2
-  batch(g)
+  points.push([27, y1 + flat, -3.32], [26.9, y1 + flat, -4.07], [25.77, y1 + flat, -10.1],
+    [25.89, y1 + flat, -13.1], [25.89, y1 + .098, -13.48])
+  const path = new CatmullRomCurve3(points.map(p => new Vector3(...p)))
+  const up = new Vector3(0, 1, 0), edge = new Vector3(), normal = new Vector3()
+  const cloth = grid(12, (points.length - 1) * 5, (u, v, p) => {
+    path.getPoint(v, p)
+    const direction = path.getTangent(v)
+    edge.crossVectors(direction, up).normalize()
+    normal.crossVectors(direction, edge)
+    const deck = p.z >= z2 ? y2 : y1
+    if (p.z >= z2 || p.z <= z1) p.y = Math.max(deck + flat, p.y)
+    const height = p.z > 27 || p.z < -13 ? Math.min(.082, p.y - deck) : flat
+    p.addScaledVector(edge, .094 * Math.cos(tau * u))
+    p.addScaledVector(normal, height * Math.sin(tau * u))
+  }, true)
+  link(root, m.bronze, [25.89, -8.902, -13.43], [25.89, -8.902, -13.73], .098)
+  link(root, m.iron, [25.89, -8.902, -13.73], [25.89, -8.902, -13.74], .07)
+  return mesh(root, cloth, new MeshStandardMaterial({ color: 0xd1a12e, roughness: .61 }))
 }
 
-export function floodline(root: Group, ground: Group, m: Materials, floor: WetFloor) {
+export function floodline(root: Group, ground: Group, m: Materials, floor: WetFloor, sky: ReturnType<typeof storm>) {
   const g = group(root)
   pumpHouse(g, m)
-  paving(ground, floor.slate, 0.25, -3, 27.37, 22.5, 27.3)
-  paving(ground, floor.stone, 20.7, -3, 18.7, 19.6, 12.2)
-  paving(ground, floor.stone, 0, 0, 2, 10.8, 4.05)
-  stairs(g, m, 0, 4, 14, 0, -3, 10.2)
-  stairs(g, m, 25, -3, 13, -9, -3, 5.8)
+  paving(ground, floor.slate, 0, -3, 27.5, 22, 27)
+  paving(ground, floor.stone, 20.8, -3, 18.86, 19.6, 11.72)
+  paving(ground, floor.stone, 0, 0, 2, 10.8, 4)
+  stairs(g, m, steps)
+  stairs(g, m, descent)
+  fireHose(g, m)
   for (const s of [-1, 1]) {
     block(g, m.stone, [s * 8, -1.55, 6.63], [5.84, 3.09, 13.2])
-    rail(g, m, [s * 10.64, -3, s < 0 ? 14 : 24.5], [s * 10.64, -3, 40.5], true)
-    rail(g, m, [s * 4.96, 0, 4], [s * 10.42, 0, 4], true)
-    for (let i = 0; i < 17; i++) {
-      const z = 4.6 + i * 0.53
-      candles(group(g, s * 4.69, -0.3 * (z - 4), z), m, 3, randomSource(i + 1))
-    }
-  }
-  rail(g, m, [-10.6, -3, 40.53], [10.6, -3, 40.53], true)
-  rail(g, m, [10.64, -3, 24.5], [30.51, -3, 24.5], true)
-  rail(g, m, [30.51, -3, 24.5], [30.51, -3, 12.86], true)
-  rail(g, m, [11, -3, 13], [22.2, -3, 13], true)
-  const hose = solid(0xd1a12e, 0.61)
-  sweep(g, hose, [
-    [-3.85, -1.91, 28, .088], [-2.66, -2.93, 28.12, .09], [0, -2.94, 26.16, .091],
-    [1.4, -2.94, 21.3, .09], [4.87, -2.94, 18.7, .09], [12, -2.94, 18.1, .09],
-    [19, -2.94, 16.2, .09], [23.5, -2.94, 15.9, .09], [26.51, -2.94, 13.31, .09],
-    [26.76, -3.35, 11.9, .09], [26.85, -8.51, -1.9, .09], [26.51, -8.94, -4.07, .09],
-    [25.77, -8.94, -10.1, .09], [25.89, -8.94, -13.5, .09],
-  ], 9, 154)
-  sign(g, [20.12, -1.86, 13.03], 'PUMPS  ›', 2.5)
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const p = group(g, s < 0 ? -11.8 : i < 3 ? 12.41 : 31.8, -3.6, 42 - i * 8)
-      p.rotation.z = -s * (0.085 + i * 0.03)
-      cylinder(p, m.wood, [0, 5, 0], 0.21, 0.13, 10, 9)
-      for (const h of [8.56, 9.54]) box(p, m.wood, [0, h, 0], [3.75, 0.15, 0.16])
-      if (i !== 2) for (const x of [-1.45, 0.74, 1.39]) {
-        sweep(p, m.black, [[x, 9.7, 0, 0.023], [x, 8.2 + x * 0.38, -4, 0.024], [x, 9.7, -8, 0.022]], 5, 10)
+    block(g, m.cut, [s * 8, -3.21, 13.59], [5.84, .42, .82])
+    rail(g, m, [s * 10.64, -3, s < 0 ? 13.23 : 24.5], [s * 10.64, -3, 40.5], true)
+    rail(g, m, [s * 4.94, 0, 3.86], [s * 10.42, 0, 3.86], true, 'skipFirst')
+    const rand = randomSource(13 + s)
+    for (let i = 1; i < steps.count - 1; i++) {
+      const z = steps.z1 + steps.run * (i + .5), y = steps.tread(i)
+      for (const dz of [-.112, 0, .112]) {
+        const x = s * (4.6 + rand() * .13), h = .085 + rand() * .2
+        cylinder(g, m.tape, [x, y + h / 2, z + dz], .04, .033, h, 8)
+        ball(g, m.candle, [x, y + h + .044, z + dz], [.014,.046,.014], 7)
       }
     }
   }
+  rail(g, m, [-10.64, -3, 40.5], [10.64, -3, 40.5], true, 'interior')
+  rail(g, m, [10.64, -3, 24.5], [30.49, -3, 24.5], true, 'interior')
+  rail(g, m, [30.49, -3, 24.5], [30.49, -3, 12.34], true)
+  // The quay extends under the end posts either side of the opening.
+  // A single rectangular slab would bury the first two steps.
+  block(g, m.cut, [16.51, -3.21, 12.59], [11.18, .42, .82])
+  block(g, m.cut, [29.25, -3.21, 12.59], [2.7, .42, .82])
+  rail(g, m, [21.62, -3, 12.34], [11, -3, 12.34], true, 'skipFirst')
+  rail(g, m, [28.38, -3, 12.34], [30.49, -3, 12.34], true, 'interior')
+  for (const side of [-1, 1]) {
+    const x = 25 + side * 3.38
+    box(g, m.iron, [x,-2.11,12.16], [.21,1.78,.57])
+    for (const h of [-2.64,-1.63,-1.29]) box(g, m.bronze, [x,h,12.16], [.27,.09,.62])
+  }
+  // The sky reflected by the floodwater cannot see the wooden poles.
+  // Ground each socket with a soft contact shadow at the waterline.
+  const shadows = group(ground)
+  const shade = new ShaderMaterial({
+    transparent: true, depthWrite: false,
+    vertexShader: `
+      varying vec2 offset;
+      void main() {
+        offset = uv - .5;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 offset;
+      void main() {
+        float contact = 1. - smoothstep(.08, .5, length(offset));
+        gl_FragColor = vec4(.014, .023, .025, .84 * contact);
+      }`,
+  })
+  for (const s of [-1, 1]) {
+    const lines: Vector3[] = []
+    for (let i = 0; i < 6; i++) {
+      const z = s < 0 && i === 5 ? 5 : 42 - i * 8
+      const p = group(g, s < 0 ? -11.8 : i < 3 ? 12.41 : 31.8, -3.6, z)
+      p.rotation.z = -s * (0.085 + i * 0.03)
+      cylinder(p, m.wood, [0, 5, 0], 0.21, 0.13, 10, 9)
+      // The pole leans, the submerged footing stays vertical. Centre the
+      // casting where the pole emerges from the top plate.
+      const x = p.position.x - Math.tan(p.rotation.z) * .72
+      cylinder(g, m.cut, [x, -3.39, z], .64, .43, 1, 10)
+      cylinder(g, m.iron, [x, -2.92, z], .49, .48, .084, 10)
+      cylinder(g, m.bronze, [x, -3.1, z], .506, .496, .046, 10)
+      cylinder(p, m.iron, [0, .84, 0], .286, .237, .36, 10)
+      mesh(shadows, new PlaneGeometry(3.55, 3.55), shade, [x, -3.163, z]).rotation.x = -Math.PI / 2
+      for (const h of [8.56, 9.54]) box(p, m.wood, [0, h, 0], [3.75, 0.15, 0.16])
+      // Anchor each span to both tilted crossarms. The spur east of the
+      // quay is a separate run and both terminate short of the buildings.
+      if (s > 0 && i === 3) lines.length = 0
+      for (const [j, x] of [-1.45, .74, 1.39].entries()) {
+        cylinder(p, m.iron, [x, 9.7, 0], .077, .048, .22, 6)
+        const end = new Vector3(x, 9.72, 0).applyEuler(p.rotation).add(p.position)
+        const start = lines[j]
+        if (start) {
+          const mid = start.clone().lerp(end, .5)
+          mid.y -= 1.5 - x * .38
+          sweep(g, m.black, [[...start.toArray(), .023], [...mid.toArray(), .024], [...end.toArray(), .023]], 5, 10)
+        }
+        lines[j] = end
+      }
+    }
+  }
+  batch(shadows)
   batch(g)
-  pumper(root, m)
+  pumper(root, m, sky)
 }

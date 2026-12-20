@@ -17,9 +17,9 @@ export function shell(deck: Group, m: Materials) {
   // The street and sanctuary need proper retaining walls on their low sides.
   base(0, -18.42, 30.42, 37.05, -7, 15.97)
   base(0, 6.92, 21.4, 14.08, -7, 12.91)
-  base(0, 1.97, 10.12, 4.08, 5, 3.94)
+  base(0, 1.97, 10.12, 4.06, 5, 3.94)
   base(0, 27.4, 22.1, 27.25, -7, 12.97)
-  base(20.72, 18.72, 19.52, 12, -7, 12.97)
+  base(20.8, 18.86, 19.6, 11.72, -7, 12.97)
   base(-8.9, -42, 13.2, 4.7, -7, 15.89)
   base(-15.11, -22.36, .7, 42.75, -7, 15.93)
 
@@ -30,8 +30,8 @@ export function shell(deck: Group, m: Materials) {
   base(14.76, -51.8, .83, 12.6, -7, 24.76)
   base(14.76, -42, .83, 9.1, 7.35, 10.41)
   base(36, -30, 42.5, 57.1, 17.59, .78)
-  base(18.32, -2.29, 7.79, 1.38, -7, 24.76)
-  base(42.87, -2.29, 30, 1.38, -7, 24.76)
+  base(18.26, -2.29, 7.68, 1.38, -7, 24.76)
+  base(42.89, -2.29, 29.98, 1.38, -7, 24.76)
   base(25, -2.29, 6.7, 1.38, -7, 6.87)
   base(25, -2.28, 6.7, 1.45, 7.8, 10.25)
   const mouth = group(deck, 25, 0, -2.58)
@@ -39,10 +39,11 @@ export function shell(deck: Group, m: Materials) {
   arch(mouth, m.cut, 2.85, 4.21, 3.58, .48, 1.67, .23)
   arch(mouth, m.iron, 2.86, 4.21, 3.58, .18, 1.88, .23)
   for (const side of [-1, 1]) {
-    base(25 + side * 3.27, 5.77, .81, 14.64, -7, 13.31)
+    base(25 + side * 3.3, 5.4, .8, 14, -7, 13.16)
     base(25 + side * 8.49, 5.52, 10.01, 15.04, -7, 12.81)
-    block(deck, m.cut, [25 + side * 3.12, 6.25, 5.8], [1, .33, 14.75])
-    rail(deck, m, [25 + side * 3.1, 6.4, -1.65], [25 + side * 3.1, 6.4, 12.94], true)
+    // Keep the coping outside the inclined handrail, even at the top step.
+    block(deck, m.cut, [25 + side * 3.33, 6.24, 5.4], [.8, .2, 14])
+    rail(deck, m, [25 + side * 3.38, 6.34, -.38], [25 + side * 3.38, 6.34, 12], true)
   }
   base(25, 4.1, 5.72, 16.1, -7, 6.69)
 
@@ -75,13 +76,13 @@ export function shell(deck: Group, m: Materials) {
 
   // A boxed return gallery, rising into the lift cage.
   for (const side of [-1, 1]) {
-    base(6.1, -42 + side * 4.08, 18.64, .96, -7, 16.86)
+    base(6.1, -42 + side * 4.08, 18.64, .96, -7, 16)
     for (const h of [1.11, 3.7, 5.49]) {
       box(deck, m.cut, [5.94, h, -42 + side * 3.61], [18.68, .23, .37])
     }
   }
   base(-2.79, -42, .99, 8.02, -7, 15.91)
-  base(8.75, -42, 12.59, 8.48, 7.33, 1.68)
+  base(8.75, -42, 12.59, 7.4, 7.33, 1.65)
   for (const x of [2.82, 8.18, 13.52]) {
     const rib = group(deck, x, 0, -42)
     rib.rotation.y = Math.PI / 2
@@ -89,7 +90,9 @@ export function shell(deck: Group, m: Materials) {
     for (const side of [-1, 1]) cylinder(rib, m.iron, [3.36 * side, 0, 0], .39, .33, 7.95)
   }
   for (const side of [-1, 1]) {
-    rail(deck, m, [-2.41, 9, -42 + side * 3.89], [14.06, 9, -42 + side * 3.89], true)
+    const z = -42 + side * 3.89
+    rail(deck, m, [-2.27, 9, z], [14.38, 9, z], true)
+    rail(deck, m, [-2.27, 9, z], [-2.27, 9, -42 + side * 3.11], true, 'skipFirst')
   }
-  rail(deck, m, [2.52, 9, -45.68], [2.52, 9, -38.32])
+  rail(deck, m, [2.79, 9, -45.89], [2.79, 9, -38.11])
 }

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group, MeshStandardMaterial, PerspectiveCamera, Raycaster, Vector3 } from 'three'
-import { doorPair, rail } from '../src/art/construction.ts'
+import { doorPair, doorVisible, rail, stairs } from '../src/art/construction.ts'
 import { pumpHouse } from '../src/art/pumpHouse.ts'
 import { shell } from '../src/art/vault.ts'
 import { Duel } from '../src/game/duel.ts'
-import { enemies } from '../src/game/layout.ts'
+import { battleBoundary, enemies, floorAt, roadPack } from '../src/game/layout.ts'
 import { tick } from '../src/game/moves.ts'
+import { descent } from '../src/game/stairs.ts'
 import { ChaseCamera } from '../src/view/camera.ts'
 import { Sightline } from '../src/view/sightline.ts'
 
@@ -125,6 +126,42 @@ test('lock keeps the jaws, masks and bell crown in view at melee range against w
   }
 })
 
+test('pack lock frames the group and eases both manual and automatic target changes', () => {
+  for (const aspect of [16 / 9, 9 / 20]) {
+    const camera = new PerspectiveCamera(61, aspect)
+    const chase = new ChaseCamera()
+    chase.district = true
+    const duel = new Duel(1, 'hound', battleBoundary('road'), roadPack)
+    Object.assign(duel.hero, { x: 13.78, z: 18.5, yaw: Math.PI / 2 })
+    chase.update(camera, duel, 1, 0, 0)
+    function track() {
+      const old = camera.quaternion.clone()
+      chase.update(camera, duel, tick, duel.elapsed, 0)
+      camera.updateMatrixWorld()
+      assert.ok(old.angleTo(camera.quaternion) < .15, 'jump during retarget')
+      onScreen(camera, duel.hero, .55)
+    }
+    for (let i = 0; i < 3; i++) {
+      duel.cycleTarget(1)
+      for (let frame = 0; frame < 50; frame++) track()
+      for (const foe of duel.foes) onScreen(camera, foe, 1.1)
+      assert.ok(Math.abs(onScreen(camera, duel.fiend, 1.1).x) < .2)
+    }
+    const first = duel.fiend
+    Object.assign(first, { x: duel.hero.x + 2, health: 1 })
+    Object.assign(duel.foes[1], { x: 11, z: 17 })
+    chase.update(camera, duel, 1, 0, 0)
+    duel.command('light')
+    for (let frame = 0; frame < 76; frame++) {
+      duel.step()
+      track()
+    }
+    assert.equal(first.health, 0)
+    assert.notEqual(duel.fiend, first)
+    onScreen(camera, duel.fiend, 1.1)
+  }
+})
+
 test('free orbit clears the lift shaft, stair arch and both positions of the shortcut doors', () => {
   const room = new Group()
   const stone = new MeshStandardMaterial()
@@ -139,22 +176,24 @@ test('free orbit clears the lift shaft, stair arch and both positions of the sho
   chase.district = true
   const duel = new Duel(1, 'roam')
   const gates = { doors: false, sluice: true, lift: -9, veil: false }
-  function orbit(geometry, x, y, z) {
+  function orbit(geometry, x, y, z, alongStairs = false) {
     geometry.updateMatrixWorld(true)
     Object.assign(duel.hero, { x, z })
-    for (let i = 0; i < 32; i++) for (const pitch of [-.56, -.2, .12, .45, .92]) {
+    for (let i = 0; i < 32; i += alongStairs ? 16 : 1) for (const pitch of [-.56, -.2, .12, .45, .92]) {
       duel.viewYaw = i * Math.PI / 16
       duel.viewPitch = pitch
       chase.update(camera, duel, tick, 0, 0)
       new Sightline().adjust(camera, duel.hero, y, gates, tick)
       camera.updateMatrixWorld()
-      for (const height of [1.14, 1.72]) {
+      const visible = geometry === entrance && gates.doors
+        ? doors.filter(door => doorVisible(door.position.x, duel.hero, camera.position)) : [geometry]
+      for (const height of alongStairs ? [.55, 1.14, 1.72] : [1.14, 1.72]) {
         ray.setFromCamera(onScreen(camera, duel.hero, height), camera)
         // The renderer translates the world vertically to keep the hero at zero.
         ray.near = camera.near / camera.getWorldDirection(new Vector3()).dot(ray.ray.direction)
         ray.far = camera.position.distanceTo(new Vector3(x, height, z))
         ray.ray.origin.y += y
-        assert.equal(ray.intersectObject(geometry).length, 0, 'Obstructed at ' + [x, y, z, i, pitch])
+        assert.equal(ray.intersectObjects(visible).length, 0, 'Obstructed at ' + [x, y, z, i, pitch])
       }
     }
   }
@@ -163,17 +202,27 @@ test('free orbit clears the lift shaft, stair arch and both positions of the sho
     orbit(room, 0, y, -42)
   }
   orbit(room, 25, -8, -.33)
+  orbit(room, 25, -5.25, 7)
   const street = new Group()
   pumpHouse(street, { ...m, candle: stone, black: stone })
   rail(street, m, [-10.6, -3, 40.53], [10.6, -3, 40.53], true)
+  rail(street, m, [-24.45, 0, -44.2], [-24.45, 0, -1.1], true)
+  orbit(street, -21, 0, -23)
   orbit(street, 25, -5.71875, 5.75)
   orbit(street, 27.36, -6.84375, 2.75)
   orbit(street, 0, -3, 37.6)
+  const spillway = new Group()
+  spillway.add(room, street)
+  stairs(spillway, m, descent)
+  // Face both ways along either handrail, including mid-roll at .55 m.
+  for (const x of [22.7, 25, 27.3]) for (const z of [-1, 4, 7, 10, 12]) {
+    orbit(spillway, x, floorAt({ x, z }, gates), z, true)
+  }
   orbit(entrance, 0, 0, .58)
   orbit(entrance, 0, 0, -.58)
   gates.doors = true
-  doors[0].rotation.y = -1.58
-  doors[1].rotation.y = 1.58
+  doors[0].rotation.y = -Math.PI / 2
+  doors[1].rotation.y = Math.PI / 2
   orbit(entrance, 1.88, 0, .58)
   orbit(entrance, -1.88, 0, 2.4)
 })
