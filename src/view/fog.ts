@@ -10,7 +10,9 @@ const range = `
   uniform sampler2D sceneDepth;
   uniform vec2 clip;
   float depthAt(vec2 uv) {
-    float raw = texture2D(sceneDepth, uv).r;
+    // The depth target has one level. Screen-space occlusion samples it
+    // in a divergent loop, where implicit gradients are undefined.
+    float raw = textureLod(sceneDepth, uv, 0.).r;
     return clip.x / (1. - raw * clip.y);
   }
 `
