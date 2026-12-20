@@ -69,7 +69,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
  if(d.hitStop>0)return void(d.hitStop-=T)
  d.elapsed+=T
  const{hero:h,foes:fs,events:ev,waves:wv,stats:st,inWorld:w}=d,g=s.g,h0=xy(h),m=hold?still:inp,fn=fs.length,
-  mag=hypot(m.right,m.forward),ang=atan2(m.right,m.forward),attackSpeed=1+.035*min(5,d.level-1),
+  mag=hypot(m.right,m.forward),ang=atan2(m.right,m.forward),attackSpeed=d.attackSpeed,
   E=(kind:Ping,p:P,foe?:Foe)=>ev.push({kind,at:xy(p),foe}),
   ch=(n:N)=>{h.focus=min(M.maxFocus,(round(h.focus*100)+n)/100)},
   bnd=(p:P,b:P,e?:Z)=>{d.boundary(p,b);if(e&&g&&L.areaAt(p,g)==='lift')p.x=b.x,p.z=b.z},
@@ -306,11 +306,14 @@ export class Duel{
  backstabTarget:Foe|null=null
  readonly hero={...bd({x:-.68,z:3.9,yaw:.12}),health:100,stamina:100,focus:M.maxFocus,flasks:M.maxFlasks,action:null as M.Action|null,time:0,immune:0,rollYaw:0,regenDelay:0,combo:0,comboTime:0}
  readonly foes:readonly Foe[];readonly waves:(P&{foe:Foe;radius:N;hit:Z})[]=[];readonly events:Cue[]=[]
- readonly stats={dodges:0,damageTaken:0,hits:0,bursts:0};readonly level:N;readonly boundary:Bd;private s:St
+ readonly stats={dodges:0,damageTaken:0,hits:0,bursts:0};readonly level:N;readonly attackSpeed:N;readonly boundary:Bd;private s:St
  axePower=1;burstPower=1;locked=true;viewYaw=0;viewPitch=.19;elapsed=0;worldResets=0;hitStop=0;result:'win'|'lose'|null=null
  static world(g:G,level=1){return new Duel(level,RM,(p,b)=>L.constrain(p,b,g),solo,g)}
  constructor(lv=1,k:Opponent=FN,b:Bd=p=>{p.x=C(p.x,-M.arena.x,M.arena.x);p.z=C(p.z,-M.arena.z,M.arena.z)},sp:readonly Sp[]=solo,g?:G){
   if(!sp.length)throw Error('An encounter requires a target')
+  // Keep early runs unchanged, then shorten wind-ups more gradually so late attacks stay readable.
+  const cycle=lv-1
+  this.attackSpeed=1+.035*(cycle<=5?cycle:5+Math.log1p(cycle-5))
   this.level=lv;this.boundary=b;this.locked=k!==RM;this.s={i:0,t:0,p:0,m:k,g,q:null}
   this.foes=g?[...L.roadPack.map((h,i)=>foe(HD,h,i,lv)),...Object.values(L.enemies).slice(1,4).map(h=>foe(h.kind,h,0,lv))]:sp.map((p,i)=>foe(k===RM?FN:k,p,i,lv,this.locked))
  }

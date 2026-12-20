@@ -29,6 +29,7 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
     if(!f.bell)return false
     Z(f,newCase(f.level+1))
     respawn()
+    S('NG+'+(f.level-1),2.4)
     b(f)
     return true
   },

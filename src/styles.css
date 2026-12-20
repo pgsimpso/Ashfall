@@ -28,6 +28,7 @@ body{margin:0;overflow:hidden}
   & .crest svg{width:clamp(4em,11vw,9em);height:1.2em;fill:#d1ad70;filter:drop-shadow(0 1px 3px #000)}
   & .crest svg:last-child{scale:-1 1}
   & .c{width:min(5.25em,11dvh)}
+  & #cycle{color:#dfbc79;font:500 1.1em/1.2 var(--f);letter-spacing:.18em;margin-bottom:.48em}
   & h2{font-size:min(8vw,8dvh,4.4em);letter-spacing:.085em;text-shadow:0 0 .7em #eeaf665c,0 .04em .14em #000;color:#ffe6ae;margin:0 0 .5em}
   & .V{width:min(85vw,40em);margin:0 0 1.6em}
   & .C{gap:clamp(1.65em,5vw,5em);margin:.5em 0}
@@ -58,6 +59,7 @@ body{margin:0;overflow:hidden}
   #panel.complete{
     & .A{padding-block:max(2dvh,50dvh - 12.25em) 2dvh}
     & .crest{margin-bottom:.66em}
+    & #cycle{font-size:.9em;margin-bottom:.25em}
     & h2{font-size:min(7vw,9dvh)}
     & .V,& .C{margin:0 0 .5em}
     & .D{margin-top:.68em}

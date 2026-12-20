@@ -57,7 +57,7 @@ const pr:[S,S,number?][]=[
 ['Interact',K('start',' data-u')+F('Tap'),1],['Switch target',S0('<kbd>Tab</kbd> / Wheel','K')+C('Flick R ↔')+F('Swipe ↔'),1]]
 E('panel').innerHTML=`<div class=A>
 <div class=crest aria-hidden=true>${U('or')}<div class=c></div>${U('or')}</div>
-<h2 id=hd></h2><div class=V></div>`+
+<div id=cycle hidden></div><h2 id=hd></h2><div class=V></div>`+
 Sc('id=op',`<div class=k>${B('help',U('kb')+'Controls')}${B('mode','Parish','','',' id=md')}${B('plus','New Game Plus','','',' id=plus hidden')}</div><div class=s>${B('mute',U(''),'Mute')}${B('motion','Motion <em></em>')}${B('quality','Graphics <em></em>')}</div><div id=v hidden>${B('','‹','Previous vigil')}<span aria-live=polite></span>${B('','›','Next vigil')}</div>`)+
 Sc('id=g hidden',`<div id=pn></div><div class=R>${pr.map(([l,v,j])=>`<div${j?' class=j':''}>${l} ${v}</div>`).join('')}</div>`)+
 Sc('id=credits hidden',`<div style="--roll:${creditTime}ms">
@@ -74,7 +74,7 @@ pl:any=E('panel'),pm:any=E('p'),H=(e:any,v:any)=>(e.hidden=v),
 [hl,bt0,bn,st,sn,sk0,fs,lk,qe,me]='.l,.q,h1,.z,[data-a=mute],.s [data-a=mute],[data-a=fullscreen],[data-a=lock],[data-a=quality] em,[data-a=motion] em'.split(',').map(G),
 [hp,sp,fp,bs]='hp sp fp bh'.split(' ').map(i=>mt(E(i))),
 lb=us.lastChild,vl=vg.children[1],rc:any=re.firstChild,
-credits=E('credits'),restart=E('restart'),plus=E('plus'),axe=G('.w'),device=hints()
+credits=E('credits'),restart=E('restart'),plus=E('plus'),cycle=E('cycle'),axe=G('.w'),device=hints()
 let creditTimer:number|undefined
 let bars:any[]=[],ch=1,cu=1,ic=!1,wn=!1,nl=1,sc:Pg='pause',og:Pg|null=null,pt:number|null=null,ex=0,du=0,ac=0,pd:any,rt:any
 const settings=()=>{
@@ -85,8 +85,9 @@ H(fs,!D.fullscreenEnabled);ib(fs,(fe?'Exit':'Enter')+' fullscreen',fe?'f0':'f1')
 ready=()=>{cl(BD,'Q',!!pa);if(pa){tx(G('.z b'),'Explore');tx(md,'Practice duel')}E('loading').remove();H(ui,!1);settings()},
 message=(t:S,n:number,s=1.4)=>{ex=n+s;tx(nt,t)},
 close=()=>{delete BD.dataset.d;sc='pause';pl.close();H(ui,!1);(D.activeElement as any)?.blur?.()},
+nextRun=()=>pa&&pa.file.level>1?'Start NG+'+pa.file.level:'New Game Plus',
 select=(l:number)=>{
-H(plus,!pa?.file.bell)
+bt(plus,nextRun(),'plus',!pa?.file.bell)
 if(pa){
  H(vg,true)
  bt(pm,ic?'Resume':'Explore','start');bt(rs,'Respawn','retry',!ic)
@@ -111,14 +112,16 @@ if(v==='help'){
  tx(hd,'Game Complete');bt(pm,'Skip credits','pause');H(rs,true)
  creditTimer=window.setTimeout(()=>page('result'),creditTime)
 }else if(complete){
- tx(hd,'Game Complete');bt(pm,'New Game Plus','plus');bt(rs,'Explore','start')
+ tx(hd,'Game Complete');bt(pm,nextRun(),'plus');bt(rs,'Explore','start')
 }else{
  tx(hd,wn?'Fiend slain':EP)
  bt(pm,wn?'Vigil '+nl:pa?'Respawn':'Retry','start')
  bt(rs,wn?'Rematch':'Controls',wn?'retry':'help')
 }
 sc=v;pl.dataset.p=v;cl(pl,'d',v=='result'&&!wn)
-cl(pl,'complete',v==='credits'||(v==='result'&&!!complete))
+const ending=!!complete&&(v==='credits'||v==='result')
+cl(pl,'complete',ending)
+if(!H(cycle,!ending||!pa||pa.file.level===1))tx(cycle,'NG+'+(pa!.file.level-1))
 H(op,v!='pause');H(gd,v!='help');H(re,v!='result')
 H(credits,v!=='credits');H(restart,v!=='plus')
 H(ui,!0);if(!pl.open)pl.showModal();pm.focus({preventScroll:!0});pl.scrollTop=0

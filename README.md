@@ -49,11 +49,11 @@ On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint
 
 ## Finishing the campaign
 
-Defeating the Bell Keeper saves your victory. **Game Complete** appears over the nave with a few seconds of skippable credits, followed by your time, deaths and evidence count. Choose **Explore** to stay in the parish or **New Game Plus** to start a harder run. You can also start New Game Plus from the pause menu of any completed save, including older saves.
+Defeating the Bell Keeper saves your victory. **Game Complete** appears over the nave with a few seconds of skippable credits, followed by your time, deaths and evidence count. Choose **Explore** to stay in the parish or **New Game Plus** to start a harder run. Each subsequent victory shows the cycle you cleared and offers the next one. For example, after NG+3 choose **Start NG+4**. The same option appears in the pause menu of any completed save, including older saves.
 
 Confirming New Game Plus replaces the campaign save. You return to Engine 7 with fresh supplies. Evidence, upgrades, checkpoints, shortcuts, defeats and the timer reset. Practice records and settings carry over.
 
-Each victory unlocks one more difficulty increase. Hounds and watchmen gain about 20% of their original health per increase. Both bosses gain 145 health. All enemies deal 10% more base damage and attack 3.5% faster per increase. Attack speed tops out at 17.5% above normal, as in practice.
+There is no final New Game Plus cycle. Each clear adds about 20% of base health to hounds and watchmen, 145 health to the Ash Fiend and Bell Keeper, and 10% of base damage to all enemies. Attack speed rises by 3.5% of base speed per cycle through NG+5, then keeps rising more gradually. Practice duels use the same difficulty curve.
 
 <details>
 <summary>Optional walkthrough and evidence locations (spoilers)</summary>

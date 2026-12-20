@@ -76,6 +76,31 @@ test('legacy victories unlock the next run and bad levels do not corrupt progres
   }
 })
 
+test('victories saved at NG+3, NG+99, NG+100 and beyond unlock the next numbered run', () => {
+  for (const cycle of [3, 99, 100, 101, 999]) {
+    const game = new Parish({ ...newCase(cycle + 1), rest: 2, sluice: true }, saveCase)
+    const previous = game.duel.foes.map(f => f.maxHealth)
+    enterNave(game)
+    const keeper = game.duel.fiend
+    assert.equal(keeper.maxHealth, 860 + 145 * cycle)
+    keeper.health = 1
+    game.hero.z = keeper.z + 2
+    game.command('light')
+    for (let i = 0; i < 120; i++) game.step(still)
+    assert.equal(game.duel.result, 'win')
+
+    const cleared = new Parish(loadCase(), saveCase)
+    assert.equal(cleared.file.level, cycle + 1)
+    assert.ok(cleared.newGamePlus())
+    assert.equal(cleared.notice, 'NG+' + (cycle + 1))
+    const next = new Parish(loadCase())
+    assert.deepEqual(next.file, newCase(cycle + 2))
+    assert.ok(!next.newGamePlus())
+    assert.ok(next.duel.foes.every((f, i) => f.maxHealth > previous[i]))
+    assert.ok(next.duel.attackSpeed > game.duel.attackSpeed)
+  }
+})
+
 test('rest, death and reload preserve the scaled health of every enemy', () => {
   const game = new Parish(newCase(3), saveCase)
   const expected = [152, 152, 152, 329, 308, new Duel(3).fiend.maxHealth]
@@ -103,7 +128,8 @@ test('rest, death and reload preserve the scaled health of every enemy', () => {
 
 test('campaign foes hit harder and faster on the same curve as practice', () => {
   for (const [kind, attack] of Object.entries({ hound: 'maul', watch: 'jab', choir: 'hook', fiend: 'slam', bell: 'lash' })) {
-    for (const level of [1, 2, 7]) {
+    let speed = 0
+    for (const level of [1, 2, 6, 7, 100, 101, 102]) {
       const game = new Parish(newCase(level))
       if (kind === 'bell') enterNave(game)
       const d = game.duel, f = d.foes.find(foe => foe.kind === kind)
@@ -111,8 +137,12 @@ test('campaign foes hit harder and faster on the same curve as practice', () => 
       Object.assign(f, { attack, alerted: true })
       const start = d.elapsed, move = attacks[attack]
       for (let i = 0; i < 2 / tick && game.hero.health === 100; i++) game.step(still)
-      assert.equal(100 - game.hero.health, Math.round(move.damage * (1 + .1 * (level - 1))), kind)
-      const contact = move.contact / (1 + .035 * Math.min(level - 1, 5))
+      assert.equal(100 - game.hero.health, Math.min(100, Math.round(move.damage * (1 + .1 * (level - 1)))), kind)
+      assert.ok(d.attackSpeed > speed)
+      speed = d.attackSpeed
+      assert.equal(speed, new Duel(level).attackSpeed)
+      if (level <= 6) assert.equal(speed, 1 + .035 * (level - 1))
+      const contact = move.contact / speed
       assert.ok(Math.abs(d.elapsed - start - contact) <= tick, kind)
     }
   }
