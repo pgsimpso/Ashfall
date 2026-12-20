@@ -1,4 +1,4 @@
-import type { Group, Scene } from 'three'
+import { SpotLight, type Group, type Scene } from 'three'
 import { fiend } from '../art/fiend.ts'
 import type { Materials } from '../art/materials.ts'
 import { group } from '../art/model.ts'
@@ -69,6 +69,10 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
   const vigil = new Duel(1, 'bell', undefined, [enemies.bell])
   const actors: (Actor | undefined)[] = []
   const steps: number[] = []
+  // The diver's blue porthole sweeps across the deck as he looks away.
+  // Keep the light count constant even when the diver is culled.
+  const lamp = parish ? new SpotLight(0x6adaff, 0, 6.8, .39, .96, 1.85) : null
+  if (lamp) scene.add(lamp, lamp.target)
 
   return (duel: Duel, time: number, dt: number, endTime: number) => {
     const floor = duel.height(duel.hero)
@@ -78,6 +82,7 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
     actors.length = steps.length = duel.foes.length
     actors.fill(undefined)
     steps.fill(0)
+    if (lamp) lamp.intensity = 0
     for (const { id, slot, actor, shade } of cast) {
       const waiting = id === 'bell' && duel.inWorld && !parish?.file.bell
       const state = waiting ? vigil : duel
@@ -94,6 +99,11 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
         if (state.inWorld) stairPose(actor.model, foe, height, dt, actor.gait)
         root.position.y = height - floor
         if (!foe.health && state.inWorld) root.position.y -= 1.5 * ramp(.7, 1.43, age)
+        if (lamp && id === 'east') {
+          actor.model.head.localToWorld(lamp.position.set(0, .124, -.215))
+          actor.model.head.localToWorld(lamp.target.position.set(0, -1.59, -3.12))
+          lamp.intensity = 46 * (foe.health ? 1 : 1 - ramp(0, .25, age))
+        }
         if (!waiting) {
           actors[i] = actor
           steps[i] = foot

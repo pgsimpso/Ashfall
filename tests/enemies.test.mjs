@@ -111,6 +111,37 @@ test('a mixed pursuit keeps each body, weapon, elevation and death tied to its o
   assert.equal(reset[5].model.root.position.z, enemies.fiend.z)
 })
 
+test('the Sluice lamp sweeps from the bridge to the rail and extinguishes on death or culling', () => {
+  const game = new Parish(), scene = new Scene()
+  const draw = createEnemies(scene, new Group(), materials(() => new Texture()), { value: 0 }, game)
+  const d = game.duel, guard = d.foes.find(f => f.kind === 'watch')
+  const light = scene.children.find(x => x.isSpotLight)
+  const frame = () => draw(d, d.elapsed, 1 / 60, 0)
+  frame()
+  assert.equal(light.intensity, 0)
+  Object.assign(d.hero, { x: 37.5, z: -8 })
+  for (let i = 0; i < 11 * 60; i++) {
+    d.step()
+    d.step()
+    frame()
+    if (i === 5 * 60 || i === 10 * 60) {
+      const ray = light.target.position.clone().sub(light.position).normalize()
+      assert.ok(light.intensity > 0 && light.position.y > 1.6 && ray.y < -.3)
+      if (i === 5 * 60) assert.ok(ray.x < -.15 && ray.z > .54)
+      else assert.ok(ray.x > .63)
+    }
+  }
+  Object.assign(guard, { health: 0, deathTime: .5 })
+  frame()
+  assert.equal(light.intensity, 0)
+  d.resetWorld()
+  frame()
+  assert.ok(light.intensity > 0)
+  Object.assign(d.hero, { x: 0, z: 35 })
+  frame()
+  assert.ok(light.intensity === 0 && scene.children.includes(light))
+})
+
 test('the Keeper remains visible through the shortcut and culling keeps the light count stable', () => {
   const parish = new Parish()
   const scene = new Scene()
