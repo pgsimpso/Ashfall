@@ -14,7 +14,7 @@ Enemies can chase you across the parish and join another fight. You can run past
 
 At the spillway, watch the Glassbacks from the end of the street. They patrol the middle, the outer rail and the stairs, stopping to sniff and turning at different times. Wait for one to come close while the others turn away. Walk in, then back away when it raises its muzzle and its glass brightens. Locking on is silent. Sprinting, rolling or swinging an axe nearby can attract the others.
 
-Both watchmen make rounds. From the Forebay bridge, wait for the Sluice Watchman’s blue light to swing toward the outer rail. Walk along the inside edge to slip past, or close in behind him. An axe hit to an unsuspecting watchman’s back does 20% extra damage. A heavy opener also staggers him. Leave a little space as you approach. Brushing against him, sprinting or rolling nearby gives you away.
+Both watchmen make rounds. From the Forebay bridge, wait for the Sluice Watchman’s blue light to swing toward the outer rail. Walk along the inside edge to slip past, or close in directly behind him. **Tap light attack** within arm’s reach, just before you bump into him, to bury the axe in his back. Lock-on is optional. A backstab deals 200 damage and leaves a survivor staggered. Votive glass raises it to 240, enough to kill either Watchman. Wider rear hits still get a 20% bonus against an unsuspecting guard, and a heavy opener staggers him. Sprinting, rolling or brushing against him gives you away.
 
 The campaign opens by default (`?parish`). For an arena fight against the Ash Fiend, choose **Practice duel** in the pause menu or open `?duel`.
 

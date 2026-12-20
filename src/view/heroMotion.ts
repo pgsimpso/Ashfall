@@ -5,6 +5,7 @@ import { gestureDuration, type Parish } from '../game/parish.ts'
 import { actions, comboWindow } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
 import { attackStep, crowding, lungeFor, recovery, shorten, swing } from './axeMotion.ts'
+import { backstabLean, backstabStep, backstabSwing } from './backstabMotion.ts'
 import { dodge, rollFoot, rollHeight as rh, type Dodge } from './heroRoll.ts'
 import { blend as B, curve as V, damp, flightAt, Gait, grade as fg, mix3 as M, pose as P, pulse as U, upperBody, zAxis, type Pose } from './motion.ts'
 type N = number; type X = [N,N,N]; type Bt = { x:N; y:N; z:N; p:N; w:N; s?:[N,N] }
@@ -72,6 +73,9 @@ const mk=(g:Gait,
         nm.set(-gr*zx,1,-gr*zz).lerp(r0.up,1-bk).normalize(); pq.premultiply(tq.setFromUnitVectors(r0.up,nm))
         sl=bk*(max(0,(nr+fr)/2)+.078*R(0,.2,abs(gr)))
       }
+    } else if (ac==='backstab') {
+      p=backstabSwing(tm,s0,I)
+      pp.z=-.094*backstabLean(tm)
     } else if (ac==='burst') {
       p=V(at,[-ct,s0],[-.109,bD],[0,bR],[.074,{ ...bR,height:.764,torso:[-.49,-.96,-.24],left:[-.376,.949,-.782] }],
         [.202,{ ...bR,height:.793,left:[-.465,.675,-.669],right:[.623,.097,.144] }],[en,I])
@@ -139,7 +143,8 @@ const mk=(g:Gait,
       if (lf>0) { v.set(0,lf,0).applyQuaternion(tq.copy(pq).invert()); k[0]+=v.x; k[1]+=v.y; k[2]+=v.z }
     }
   for (let i=0; i<2; i++) {
-    const S=i?1:-1, { stride:sr,up:sw,carry:cy,pitch:to,swing:ph }=g.footprint(i,hf,1-o), qs=lg&&attackStep(lg,o,S)
+    const S=i?1:-1, { stride:sr,up:sw,carry:cy,pitch:to,swing:ph }=g.footprint(i,hf,1-o),
+      qs=ac==='backstab'?backstabStep(tm,S,((h.x-an.x)*sin(h.yaw)-(h.z-an.z)*cos(h.yaw))/rs.z):lg&&attackStep(lg,o,S)
     let up=qs?qs.lift*.83:sw
     const x=S*(qs?.153+qs.width:.153+.087*A*R(.026,.33,-rt*fw))+(qs?0:sr*rt/rs.x),
       z=qs?.z??(S*(.136*(1-A*abs(fw))+.04*A*abs(rt)+ld*(1-.52*o))-sr*fw/rs.z),

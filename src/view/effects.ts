@@ -47,7 +47,25 @@ if(ek==='impact'){
 if(V.isRing(e.attack)||fk==='fiend'&&/slam|leap/.test(e.attack)){const a=as[d.foes.indexOf(fo)];if(!a)return;mp(a.model.weapon.tip,at)}
 clip(d,fo,at)
 }
-const{x,z}=at,f=d.height(ek==='strike'?fo:at),B=(n:N,c:N,v:N,g:N,s:N,t:N,y?:N)=>{if(y)at.y=f+y;sb(at,n,c,v,g,s,t,f)}
+const{x,z}=at,f=d.height(ek==='strike'||ek==='extract'?fo:at),B=(n:N,c:N,v:N,g:N,s:N,t:N,y?:N)=>{if(y)at.y=f+y;sb(at,n,c,v,g,s,t,f)}
+if(ek==='extract'||ek==='strike'&&e.action==='backstab'){
+  // Keep the light just outside the armor as the two bodies fold into the blow.
+  const pull=ek==='extract',y=fo.yaw
+  dr.set(-sin(y),0,cos(y))
+  ad(mp(hero.axe.edge,at),dr,.12)
+  if(pull){
+    for(let i=0;i<(rm?7:19);i++){
+      const spark=sp.emit(at,i%3?O:G,5,.023,.24+R()*.26,7,.038,2.9,f)
+      ad(spark.velocity.set(R()*2-1,R()*3-1,R()*2-1),dr,1.6+R()*3.1)
+    }
+  }else{
+    dr.y=-.64
+    sp.impact(at,dr.normalize(),f,'iron',true,rm)
+  }
+  flash(at,pull?O:0xffcd86,(pull?5:15)*(rm?.55:1))
+  ck(pull?.034:.11,'backstab')
+  return
+}
 at.y=f+.135
 switch(ek){
 case'impact':{
@@ -79,7 +97,7 @@ sb(ds,138,I,8.8*bs,3.77,.051,1.04,bf.value);sb(ds,102,0x168cff,11.5*bs,1.7,.077,
 }
 case'stagger':B(52,bu<.5||hn?I:0xff5211,4.34,5.1,.038,.9,hn?1:1.75);break
 case'rage':case'win':B(184,0xff4920,5.34,-1.7,.041,1.7,1.25);break
-case'down':B(96,0xff6020,4.1,-2.2,.045,1.32,hn?.91:1.25);B(42,0xffd985,5.65,9.6,.074,.84);break
+case'down':if(fo===d.backstabTarget)break;B(96,0xff6020,4.1,-2.2,.045,1.32,hn?.91:1.25);B(42,0xffd985,5.65,9.6,.074,.84);break
 }
 }
 return{
@@ -93,7 +111,9 @@ rm=cam.reducedMotion
 if(d!==pv){pv=d;dm=lt.intensity=fm.opacity=0;bu=5;at0.clear();tr.forEach(t=>t.clear());sp.clear()}
 const{hero:h,foes,waves,events,result,inWorld}=d,ha=h.action,gr=d.height(h),gt=inWorld?pg:void 0,dk=(k:N)=>1-damp(dt,k),{head,edge}=hero.axe
 ly.position.y=-gr;dm*=dk(4.2);lt.intensity*=dk(19);fm.opacity*=dk(29);bu+=dt
-const st=h.time+(result==='win'?et:0),ac=ha&&V.actions[ha],sk=ac&&ac.step>0&&ha!=='roll'&&result!=='lose'&&st>max(.05,ac.contact-.12)&&st<ac.contact+.1
+const st=h.time+(result==='win'?et:0),ac=ha&&V.actions[ha],sk=ac&&ha!=='roll'&&result!=='lose'&&(
+  ha==='backstab' ? st>ac.contact-.14&&st<ac.contact+.04||st>V.backstabRelease-.045&&st<V.backstabRelease+.12
+                  : ac.step>0&&st>max(.05,ac.contact-.12)&&st<ac.contact+.1)
 if(sk){head.localToWorld(bl.set(.256,.123,0));head.localToWorld(hd.set(.168,-.18,0));bl.y+=gr;hd.y+=gr}
 trace(at0,!!sk,gr);mp(edge,bl);eT+=dt;const em=floor(eT/.017);eT-=em*.017
 for(let k=0;k<em;k++){

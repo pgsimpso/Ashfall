@@ -5,6 +5,7 @@ import { watchBlocks, type Duel, type Foe } from '../game/duel.ts'
 import { watchRounds } from '../game/layout.ts'
 import { angleDelta as D, clamp as C, distance as E, lerp as L, ramp as R } from '../game/math.ts'
 import { actions, attacks, staggerDuration as SD } from '../game/moves.ts'
+import { backstabReaction } from './backstabMotion.ts'
 import { take as K } from './capture.ts'
 import { blend as B, damp, Gait, mix3 as M, pose, pulse as U, upperBody, type Pose } from './motion.ts'
 type N=number; type F=boolean; type Q=[Foe,F,F,Pose,F,N,N,N,N,N,[N,N,N]|0]
@@ -20,6 +21,7 @@ const {PI,abs:A,atan2:T,cos:O,hypot:Y,max:X,min:Z,sin:S}=Math,H=PI/2,bc=actions.
 export function createWatch(scene: Object3D, m: Materials, clock: { value: number }, choir: boolean) {
   const {model:V,target,hem,tabs,adjust}=watch(scene,m,choir),{root,pelvis:pv,legs:lg}=V,v=new Vector3(),o=new Euler(),ch=choir
   let g=new Gait(),an=0,ly=0,r0=0,bk=0,pr:Q|0=0,it:Q|0=0,tn=0,pw=0,ri=-1,pe=0,pd=0,sx=0,sz=0,ft:{x:N;z:N;y:N}[]=[]
+  let wasPinned=false
   function update(d: Duel, t: N, dt: N, et: N, f = d.fiend) {
     const {x:fx,z:fz,yaw:y,vx,vz,stun:su,attack:ak,alerted:al}=f,dd=f.health<=0,st=su>0,re=d.result,hr=d.hero,ha=hr.action,ar=dd||!d.inWorld||al||!!ak||st,wr=d.worldResets
     if (!pr||pr[0]!==f||wr!==r0) { if (pr) g=new Gait(); pr=it=bk=tn=pw=pe=pd=sx=sz=0; ri=-1; ft=[]; r0=wr; ly=y; an=+ar }
@@ -36,8 +38,16 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     g.walk(id); const ir=id.right; ir[2]-=.16*ga*O(g.phase); id.grip[2]=0
     if (rs) { ir[2]=L(ir[2],(ch?-.127:-.34)+.32*(g.sample.right[2]+.07),ga*rs); id.torso[2]-=.041*tn*rs; id.height-=(.029*ga+.021*A(tn))*rs }
     let p=id,wn=0,sl=0,fd=0,jp=0,sh=0,ln=0,sp:[N,N,N]|0=0,cm=0,br=ch?0:1,lo=rs>0
-    if (dd||st) {
-      it=!pr||pr[0]!==f?0:dd!==pr[1]||st!==pr[2]?pr:it
+    const pinned=d.pinnedWatchman===f
+    if (pinned) {
+      if (dd||st) {
+        if (pr&&!pr[1]&&!pr[2]) it=pr
+        p=backstabReaction(hr.time,it?it[3]:id)
+        br=(it?it[9]:br)*(1-R(actions.backstab.contact,actions.backstab.contact+.11,hr.time))
+        lo=true
+      }
+    } else if (dd||st) {
+      it=!pr||pr[0]!==f?0:wasPinned||dd!==pr[1]||st!==pr[2]?pr:it
       const a0=dd?et:SD-su,dr=R(0,.205,a0),rc=dd?0:R(1.11,SD,a0); br*=rc
       if (it) { const [,,,ip,il,a,u,c,j,k,is]=it,w=1-dr; lo=il; p=ip; if (w>0) { sl=a*w; sh=u*w; ln=c*w; jp=j*w; br+=k*w; if (is) sp=[is[0],is[1],is[2]*w] } }
       p=B(p,lo?ls:sg,dr); p=dd?B(p,lo?lf:fl,R(.26,.91,a0)):B(p,id,rc); fd=dd?R(.21,.79,a0):0
@@ -58,6 +68,7 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       br*=1-pl; if (tm>.128||rv) sp=[C(1+at/(l?.48:.33)),Z(f.stride,1.38),1]
       cm=1-R(0,.145,A(at)); wn=U(l?-.66:-.45,-.244,0,.179,at); if (l) jp=S(PI*(sp&&sp[0]))*R(.81,3.45,f.stride)
     }
+    wasPinned=pinned
     const bd=bk; bk=dd||st?0:X(0,bk-dt*9)
     if (ha==='burst'&&!re&&d.targetable(f)&&watchBlocks(f,hr)) { const at=hr.time-bc; if (at<0||bd) bk=U(-bc,-.044,.033,.234,at) }
     if (bk) { p=B(p,ch?py:bp,bk); if (!ch) br=X(br,bk) }

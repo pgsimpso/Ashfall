@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, Line3, MeshStandardMaterial, Vector3 } from 'three'
+import { Group, Line3, MeshStandardMaterial, Texture, Vector3 } from 'three'
 import { investigator } from '../src/art/investigator.ts'
+import { materials } from '../src/art/materials.ts'
 import { Duel } from '../src/game/duel.ts'
-import { actions, tick } from '../src/game/moves.ts'
+import { offset } from '../src/game/math.ts'
+import { actions, backstabRelease, tick } from '../src/game/moves.ts'
 import { gestureDuration, Parish } from '../src/game/parish.ts'
 import { descent, steps } from '../src/game/stairs.ts'
 import { HeroMotion } from '../src/view/heroMotion.ts'
+import { createWatch } from '../src/view/watchMotion.ts'
 
 // Use the actual limbs, equipment and mantle without loading decal textures.
 function createModel() {
@@ -21,6 +24,39 @@ function createModel() {
 }
 const model = createModel()
 const world = group => group.getWorldPosition(new Vector3())
+
+test('the axe stays in the Watchman’s back as he buckles, then comes free', () => {
+  for (const choir of [false, true]) {
+    const d = Duel.world({ doors: false, sluice: true, lift: 0 })
+    const foe = d.foes.find(f => f.kind === (choir ? 'choir' : 'watch'))
+    const guard = createWatch(new Group(), materials(() => new Texture()), { value: 0 }, choir)
+    const motion = new HeroMotion(), yaw = foe.yaw + .3
+    Object.assign(d.hero, offset(foe, yaw, -1.76), { yaw })
+    if (choir) d.axePower = 1.2
+    d.command('light')
+    let planted, highest = 0, lowest = Infinity
+    for (let i = 0; i < 60; i++) {
+      d.step()
+      d.step()
+      motion.update(model, d, d.elapsed, 2 * tick, 0)
+      guard.update(d, d.elapsed, 2 * tick, foe.deathTime, foe)
+      d.events.length = 0
+      const t = d.hero.time
+      const blade = guard.model.chest.worldToLocal(world(model.axe.edge))
+      if (t >= actions.backstab.contact && t < backstabRelease - .025) {
+        assert.ok(Math.abs(blade.x) < .16 && blade.z > 0 && blade.z < .2, 'blade lost contact at ' + t)
+        assert.ok(blade.y > .29 && blade.y < .55)
+        const height = world(guard.model.head).y
+        highest = Math.max(highest, height)
+        lowest = Math.min(lowest, height)
+        planted ??= model.legs.map(leg => world(leg.end))
+        model.legs.forEach((leg, j) => assert.ok(world(leg.end).distanceTo(planted[j]) < .005))
+      }
+      if (t > backstabRelease + .1) assert.ok(blade.z > .6)
+    }
+    assert.ok(highest - lowest > .12)
+  }
+})
 
 test('the investigator takes a knee and brings the lamp forward to inspect evidence', () => {
   const duel = new Duel(1, 'roam')

@@ -67,10 +67,11 @@ for (const route of routes) {
   })
 }
 
-test('a close unlocked axe opener stays behind the guard, while dodging or bumping him gives you away', () => {
+test('a wider unlocked axe opener gets the ordinary bonus, while dodging or bumping him gives you away', () => {
   for (const action of ['light', 'roll', 'bump']) {
     const { guard, game } = observe(routes[0], 10)
-    Object.assign(game.hero, offset(guard, guard.yaw, action === 'bump' ? -1 : -1.35), { yaw: guard.yaw })
+    const gap = { light: 2, roll: 1.35, bump: 1 }[action]
+    Object.assign(game.hero, offset(guard, guard.yaw, -gap), { yaw: guard.yaw })
     if (action !== 'bump') game.command(action)
     for (let i = 0; i < .2 / tick; i++) game.step(still)
     assert.ok(guard.alerted)

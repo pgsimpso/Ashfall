@@ -1,12 +1,13 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import { angleDelta as da, bearing as br, clamp, distance as di, lerp as L, offset as mv, ramp as R } from '../game/math.ts'
-import { attacks, hall, type Action } from '../game/moves.ts'
+import { actions, attacks, backstabRelease, hall, type Action } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
 import { damp, pulse } from './motion.ts'
 const { abs, atan2, cos, exp, max, PI, sin } = Math, up = new Vector3(0,1,0)
 export class ChaseCamera {
   private s = { y:0, c:0, m:0, r:0, p:0, k:0, a:0, l:true, t:0, u:0, Y:0, P:0, A:0, B:0, F:0, v:new Vector3(), q:new Vector3() }
   private sel?: Duel['fiend']; private last?: Duel; private act?: Action
+  private backstabSide = 0
   reducedMotion = false; district = false
   kick(n: number, a?: Action) { if (n < this.s.k) return; this.s.k = n; this.s.a = 0; this.act = a }
   update(c: PerspectiveCamera, d: Duel, dt: number, t: number, end: number, op = 0) {
@@ -54,7 +55,26 @@ export class ChaseCamera {
       r.y = s.A+s.u*(1-bw); r.x = L(r.x,s.B,bw); c.fov = L(c.fov,s.F,bw)
       e.applyAxisAngle(up,r.y); e.x += h.x; e.z += h.z
     }
-    s.k *= exp(-dt*13); s.a += dt; s.q.set(e.x-h.x,e.y,e.z-h.z); s.Y = r.y; s.P = r.x
+    // Keep the ordinary orbit running underneath the shot, including lock changes on a kill.
+    s.q.set(e.x-h.x,e.y,e.z-h.z); s.Y = r.y; s.P = r.x
+    const target = d.backstabTarget
+    if (target && !rm) {
+      const { contact, duration } = actions.backstab
+      const weight = pulse(0,contact,backstabRelease,duration,h.time)
+      const center = { x:(h.x+target.x)/2, z:(h.z+target.z)/2 }, yaw = br(e,center), facing = br(h,target)
+      // Favor the axe arm, but stay on the near side if the player already has a side view.
+      if (!this.backstabSide) this.backstabSide = da(yaw,facing) < -.5 ? 1 : -1
+      const turn = da(yaw,facing+this.backstabSide*1.16)
+      const orbit = turn*R(PI,2.2,abs(turn))*weight
+      const portrait = R(1,.45,ap), radius = 3.25+.85*portrait
+      const eye = mv(center,yaw+orbit,-L(di(e,center),radius,weight))
+      const impact = s.k*(1-1.65*R(0,.12,s.a))
+      e.set(eye.x,L(e.y,1.75,weight),eye.z)
+      r.y += da(r.y,-yaw)*weight - orbit
+      r.x = L(r.x,-atan2(.61,radius)-impact*.31,weight)
+      c.fov = L(c.fov,48+16*portrait-impact*9,weight)
+    } else this.backstabSide = 0
+    s.k *= exp(-dt*13); s.a += dt
     c.near = w ? .065 : max(.065,(abs(e.x)-8.3*hall.width)*1.4,(abs(e.z)-10.54*hall.length)*1.4)
     c.updateProjectionMatrix()
   }
