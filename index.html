@@ -51,11 +51,7 @@
         <span></span>
       </div>
       <i id="target" aria-hidden="true" hidden></i>
-      <div id="pack" hidden>
-        <div id="hound-0" class="meter health" role="meter" aria-label="First hound health"><i class="fill"></i><b></b></div>
-        <div id="hound-1" class="meter health" role="meter" aria-label="Second hound health"><i class="fill"></i><b></b></div>
-        <div id="hound-2" class="meter health" role="meter" aria-label="Third hound health"><i class="fill"></i><b></b></div>
-      </div>
+      <div id="foes" hidden></div>
       <nav class="menu" aria-label="Game options">
         <button class="journey" data-action="map" title="Map (G)" aria-label="Map"><svg><use href="#map"/></svg></button>
         <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg class="keys-icon"><use href="#keyboard"/></svg><svg class="pad-icon" viewBox="0 0 30 22"><path d="M8 4h14q3 0 4 4l2 9q-1 6-8-1H10q-7 7-8 1l2-9q1-4 4-4Z"/><path d="M7 10h6m-3-3v6m9-2h1m2-3h1"/></svg></button>
@@ -75,7 +71,7 @@
         </div>
         <button class="item axe" data-action="light" aria-label="Swing axe" title="Ember-forged Halligan axe"><span class="frame"><i class="sprite"></i></span></button>
       </section>
-      <section class="boss" aria-label="Boss">
+      <section class="boss" aria-label="Encounter">
         <div id="notice" role="status" aria-live="polite"></div>
         <button id="use" data-action="use" hidden><kbd data-bind="start" data-use></kbd><span></span></button>
         <div class="boss-heading"><svg><use href="#ornament"/></svg><h1>Ash Fiend</h1><svg><use href="#ornament"/></svg></div>

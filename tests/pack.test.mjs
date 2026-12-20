@@ -10,8 +10,10 @@ function road() {
   const game = new Parish()
   Object.assign(game.hero, { x: 14, z: 18.5, yaw: Math.PI / 2 })
   game.step(still)
-  assert.equal(game.enemy, 'road')
-  assert.equal(game.duel.foes.length, 3)
+  assert.equal(game.enemy, null)
+  assert.equal(game.duel.locked, false)
+  assert.equal(game.duel.kind, 'hound')
+  assert.deepEqual(game.duel.foes.map(f => f.id), ['road', 'road', 'road', 'east', 'west', 'fiend'])
   return game
 }
 
@@ -21,14 +23,15 @@ test('the pack flanks and staggers contact times while all three hounds attack',
   for (let i = 0; i < 6 / tick; i++) {
     game.step(still)
     for (const event of d.events.splice(0)) if (event.kind === 'impact') hits.push(d.elapsed)
-    const bodies = [d.hero, ...d.foes]
+    const bodies = [d.hero, ...d.foes.slice(0, 3)]
     for (const [j, body] of bodies.entries()) {
       assert.equal(floorAt(body, game.gates), -3)
       for (const other of bodies.slice(j + 1)) assert.ok(distance(body, other) > 1.8)
     }
   }
-  assert.ok(d.foes.every(f => f.sequence > 0))
-  assert.ok(d.foes.some(f => f.z < d.hero.z - 1) && d.foes.some(f => f.z > d.hero.z + 1))
+  const hounds = d.foes.slice(0, 3)
+  assert.ok(hounds.every(f => f.sequence > 0))
+  assert.ok(hounds.some(f => f.z < d.hero.z - 1) && hounds.some(f => f.z > d.hero.z + 1))
   assert.ok(hits.length >= 5 && d.hero.health < 70)
   for (let i = 1; i < hits.length; i++) assert.ok(hits[i] - hits[i - 1] >= .7)
 })
@@ -36,6 +39,7 @@ test('the pack flanks and staggers contact times while all three hounds attack',
 test('target cycling follows bearings, skips fallen hounds and stays on a living target', () => {
   const d = road().duel
   const [front, right, left] = d.foes
+  assert.ok(d.acquire())
   d.cycleTarget(1)
   assert.equal(d.fiend, right)
   d.cycleTarget(-1)
@@ -47,7 +51,7 @@ test('target cycling follows bearings, skips fallen hounds and stays on a living
   for (let i = 0; i < 2; i++) {
     d.command('burst')
     for (let j = 0; j < .75 / tick; j++) d.step()
-    if (!i) assert.ok(d.foes.every(f => f.stun > 0))
+    if (!i) assert.ok(d.foes.slice(0, 3).every(f => f.stun > 0))
   }
   assert.equal(d.result, null)
   assert.equal(front.health, 0)
@@ -60,33 +64,39 @@ test('target cycling follows bearings, skips fallen hounds and stays on a living
 
 test('one axe swing can fell two hounds in its arc without hitting the one behind', () => {
   const game = road(), d = game.duel
-  d.locked = false
-  for (const [i, f] of d.foes.entries()) {
+  const hounds = d.foes.slice(0, 3)
+  for (const [i, f] of hounds.entries()) {
     Object.assign(f, { x: [15.3, 15.3, 12][i], z: [17, 20, 18.5][i], health: 20, stun: 1 })
   }
   game.command('light')
   for (let i = 0; i < .5 / tick; i++) game.step(still)
-  assert.deepEqual(d.foes.map(f => f.health), [0, 0, 20])
+  assert.deepEqual(hounds.map(f => f.health), [0, 0, 20])
   assert.equal(game.defeated.has('road'), false)
   assert.equal(d.fiend, d.foes[2])
-  d.locked = true
+  assert.ok(d.acquire())
   game.command('heavy')
   for (let i = 0; i < .5 / tick; i++) game.step(still)
   assert.ok(game.defeated.has('road'))
-  assert.equal(d.events.filter(e => e.kind === 'win').length, 1)
+  assert.deepEqual(d.events.filter(e => e.kind === 'down').map(e => e.foe), hounds)
+  assert.equal(game.duel, d)
+  assert.equal(d.result, null)
+  assert.equal(d.kind, 'roam')
+  assert.equal(d.locked, false)
+  assert.equal(d.hero.action, 'heavy')
 })
 
 test('rolling out of a corner pushes the pack apart without crossing the rails', () => {
   const game = road(), d = game.duel
-  Object.assign(d.hero, { x: 9, z: 14 })
-  for (const [i, f] of d.foes.entries()) Object.assign(f, { x: i === 1 ? 9 : 11.2, z: i === 0 ? 14 : 16.2 })
-  d.locked = false
-  d.viewYaw = Math.PI * .75
+  // North-east corner of the spillway, with a rail on both sides.
+  Object.assign(d.hero, { x: 30, z: 13 })
+  const hounds = d.foes.slice(0, 3)
+  for (const [i, f] of hounds.entries()) Object.assign(f, { x: i === 1 ? 30 : 27.8, z: i === 0 ? 13 : 15.2 })
+  d.viewYaw = -Math.PI * .75
   game.command('roll')
   for (let i = 0; i < .4 / tick; i++) game.step({ ...still, forward: 1 })
-  assert.ok(d.hero.x > 10.8 && d.hero.z > 15.8)
-  for (const f of d.foes) {
-    assert.ok(f.x >= 9 && f.z >= 14)
+  assert.ok(d.hero.x < 28.2 && d.hero.z > 14.8)
+  for (const f of hounds) {
+    assert.ok(f.x <= 30 && f.z >= 13)
     assert.ok(distance(f, d.hero) > 1.8)
   }
 })

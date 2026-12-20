@@ -6,6 +6,7 @@ export class Mix {
   readonly ctx: AudioContext
   private readonly main: GainNode
   private readonly hall: ConvolverNode
+  private voices: GainNode
   private readonly pipes: PeriodicWave
   private readonly noise: AudioBuffer
   private recording?: AudioBuffer
@@ -42,6 +43,7 @@ export class Mix {
     const tone = ctx.createBiquadFilter()
     tone.frequency.value = 3900
     this.hall.connect(tone).connect(wet).connect(this.main)
+    this.voices = this.bus()
     this.pipes = ctx.createPeriodicWave(new Float32Array(9),
       new Float32Array([0, 1, 0.43, 0.23, 0.067, 0.091, 0.019, 0.045, 0.011]))
 
@@ -64,10 +66,23 @@ export class Mix {
     this.main.gain.setTargetAtTime(enabled ? 0.87 : 0, this.ctx.currentTime, 0.012)
   }
 
+  private bus() {
+    const bus = this.ctx.createGain()
+    bus.connect(this.main)
+    bus.connect(this.hall)
+    return bus
+  }
+
+  // Include sounds already scheduled for later. Let only the room tail remain.
+  fade() {
+    this.voices.gain.setTargetAtTime(0, this.ctx.currentTime, 0.045)
+    this.voices = this.bus()
+  }
+
   weather(active: boolean) {
     const level = active ? 0.029 : 0
     if (this.rainLevel === level) return
-    this.rain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.47)
+    this.rain.gain.setTargetAtTime(level, this.ctx.currentTime, active ? 0.47 : 0.18)
     this.rainLevel = level
   }
 
@@ -77,24 +92,22 @@ export class Mix {
     node.gain.linearRampToValueAtTime(volume, start + attack)
     node.gain.setValueAtTime(volume, Math.max(start + attack, start + length - release))
     node.gain.exponentialRampToValueAtTime(0.0001, start + length)
-    // Pan only the direct sound. The hall reflections still fill both ears.
     if (Math.abs(pan) > 0.03) {
       const panner = this.ctx.createStereoPanner()
       panner.pan.value = pan
-      node.connect(panner).connect(this.main)
-    } else node.connect(this.main)
-    node.connect(this.hall)
+      node.connect(panner).connect(this.voices)
+    } else node.connect(this.voices)
     return node
   }
 
   /** In and out points are in seconds in the supplied encounter audio. */
-  clip(from: number, to: number, volume: number, rate = 1, delay = 0, tail = 0.23) {
+  clip(from: number, to: number, volume: number, rate = 1, delay = 0, tail = 0.23, pan = 0) {
     if (!this.recording) return false
     const node = this.ctx.createBufferSource()
     node.buffer = this.recording
     node.playbackRate.value = rate
     const t = this.ctx.currentTime + delay
-    node.connect(this.envelope(t, (to - from) / rate, volume, 0.006, tail))
+    node.connect(this.envelope(t, (to - from) / rate, volume, 0.006, tail, pan))
     node.start(t, from, to - from)
     return true
   }

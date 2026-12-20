@@ -17,8 +17,8 @@ async function main() {
   let active = false, paused = false, finished = false
   let time = 0, endTime = 0, remaining = 0, previous = 0
   let redraw = true
-  const canSwitch = () => active && !paused && !duel.result && duel.locked && duel.foes.length > 1
-    && duel.foes.some(f => f !== duel.fiend && f.health > 0)
+  const canSwitch = () => active && !paused && !duel.result && duel.inWorld && duel.locked
+    && duel.foes.some(f => f !== duel.fiend && duel.targetable(f))
   const input = controls(canvas, dispatch, () => duel.locked, canSwitch)
   const ui = hud(dispatch, input.analog, parish)
 
@@ -70,14 +70,9 @@ async function main() {
         return
       case 'lock':
         if (paused || duel.result) return
-        if (parish && !parish.enemy) {
-          parish.acquire()
-          duel = parish.duel
-          return
-        }
         if (duel.locked) stage.unlock(duel)
+        else if (duel.inWorld) parish?.acquire()
         else duel.locked = true
-        if (parish) parish.autoLock = duel.locked
         return
       case 'fullscreen': {
         const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
@@ -167,11 +162,7 @@ async function main() {
       ui.update(duel, time, active, steps.target, steps.pack, canSwitch())
       duel.events.length = 0
       if (parish) parish.signals.length = 0
-      if (parish && duel.result === 'win' && parish.enemy !== 'bell' && endTime >= (duel.regular ? 1.52 : 2.32)) {
-        parish.leaveBattle()
-        duel = parish.duel
-        endTime = 0
-      } else if (endTime >= (duel.result === 'win' ? 2.41 : 1.68)) {
+      if (endTime >= (duel.result === 'win' ? 2.41 : 1.68)) {
         finished = true
         ui.finish(duel)
       }

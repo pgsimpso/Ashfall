@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { still } from '../src/game/duel.ts'
+import { Parish, newCase } from '../src/game/parish.ts'
 
 globalThis.matchMedia = () => ({ matches: false })
 const saved = new Map()
@@ -18,6 +20,77 @@ test('case progress survives a reload and invalid saves cannot strand the invest
   const state = { ...clean, rest: 2, fiend: true, sluice: true, doors: true, elapsed: 193, deaths: 3, clues: 7 }
   saveCase(state)
   assert.deepEqual(loadCase(), state)
+})
+
+test('opening the sluice and reaching the narthex do not require a Fiend kill', () => {
+  const game = new Parish(newCase(), saveCase)
+  Object.assign(game.hero, { x: 18.6, z: -42 })
+  assert.equal(game.prompt()?.use, 'gate')
+  game.interact()
+  const reopened = new Parish(loadCase(), saveCase)
+  assert.equal(reopened.gates.sluice, true)
+  assert.ok(reopened.alive('fiend'))
+  Object.assign(reopened.hero, { x: 3, z: -4.5 })
+  reopened.interact()
+  const savedRest = new Parish(loadCase())
+  assert.equal(savedRest.file.rest, 2)
+  assert.equal(savedRest.gates.lift, 0)
+  assert.ok(savedRest.alive('fiend'))
+})
+
+test('a Fiend kill saves once, stays dead after rest and reload, and never ends exploration', () => {
+  const writes = []
+  const game = new Parish(newCase(), file => {
+    writes.push({ ...file })
+    saveCase(file)
+  })
+  const world = game.duel
+  const fiend = world.foes.find(f => f.id === 'fiend')
+  fiend.health = 1
+  Object.assign(game.hero, { x: fiend.x, z: fiend.z + 2 })
+  game.acquire()
+  game.command('light')
+  for (let i = 0; i < 120; i++) game.step(still)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].fiend, true)
+  assert.equal(writes[0].sluice, false)
+  assert.equal(game.duel, world)
+  assert.equal(world.result, null)
+  assert.ok(!game.signals.includes('victory'))
+  const restored = new Parish(loadCase())
+  assert.equal(restored.alive('fiend'), false)
+  Object.assign(restored.hero, { x: 22, z: -8.5 })
+  restored.interact()
+  assert.equal(restored.file.rest, 1)
+  assert.equal(restored.alive('fiend'), false)
+})
+
+test('the Bell Keeper alone suspends the world, and winning preserves living pursuers', () => {
+  const game = new Parish({ ...newCase(), sluice: true, rest: 2 }, saveCase)
+  const world = game.duel
+  const guard = world.foes.find(f => f.id === 'west')
+  Object.assign(guard, { x: -8, z: -5, health: 47 })
+  Object.assign(game.hero, { x: 0, z: -6.9 })
+  game.interact()
+  Object.assign(game.hero, { z: -10.2 })
+  game.step(still)
+  assert.equal(game.enemy, 'bell')
+  assert.equal(game.duel.locked, true)
+  game.duel.fiend.health = 1
+  game.hero.z = game.duel.fiend.z + 2
+  game.command('light')
+  for (let i = 0; i < 120; i++) game.step(still)
+  assert.equal(game.duel.result, 'win')
+  assert.equal(game.signals.filter(s => s === 'victory').length, 1)
+  game.leaveBattle()
+  assert.equal(game.duel, world)
+  assert.equal(world.locked, false)
+  assert.equal(guard.health, 47)
+  assert.equal(guard.x, -8)
+  const restored = new Parish(loadCase())
+  assert.equal(restored.alive('bell'), false)
+  assert.equal(restored.gates.veil, true)
+  assert.equal(restored.alive('fiend'), true)
 })
 
 test('only victories unlock the next vigil and improve that vigil’s best time', () => {

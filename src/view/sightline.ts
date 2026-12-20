@@ -71,6 +71,8 @@ export class Sightline {
   private readonly hit = new Vector3()
   private readonly forward = new Vector3()
   private pull?: number
+  private uphill?: number
+  private pitchLimit?: number
 
   adjust(camera: PerspectiveCamera, hero: Point, y: number, gates: GateState, dt: number, locked?: Opponent) {
     const eye = camera.position
@@ -83,13 +85,16 @@ export class Sightline {
     const shiftX = clamp(eye.x, x - margin, x + margin) - eye.x
     eye.x += clamp(shiftX, -.94, .94) * approach * ramp(1.6, 3.6, Math.abs(eye.z - hero.z))
     const floor = approach > 0 && eye.z >= z1 && eye.z <= z2 ? elevation('descent', eye.z, gates) : floorAt(eye, gates)
-    // Keep a low orbit just above uphill steps. Preserve the look-at point.
-    if (floor !== undefined && Math.abs(floor - y) < 2.56) {
-      const rise = Math.max(0, floor + .52 - y - eye.y)
-      if (rise > 0) {
-        eye.y += rise
-        camera.rotation.x -= Math.atan2(rise, 4.57)
-      }
+    // Ease terrain corrections, never look input. Limit lag on the uphill
+    // side so an orbit cannot put the lens underneath the next tread.
+    const supported = floor !== undefined && Math.abs(floor - y) < 2.56
+    const uphill = supported ? Math.max(0, floor - y) : 0
+    const damp = 1 - Math.exp(-dt * 16)
+    this.uphill = Math.max(uphill - .3, lerp(this.uphill ?? uphill, uphill, damp))
+    const rise = this.uphill + .52 - eye.y
+    if (rise > 0) {
+      eye.y += rise
+      camera.rotation.x -= Math.atan2(rise, 4.57)
     }
     const { ray, lens, hit, forward } = this
     lens.copy(eye).y += y
@@ -99,7 +104,7 @@ export class Sightline {
     let free = distance
     // The walkable boundary follows the guardrails. Probe for a crossing
     // below rail height, including on the curved rim and the moving lift.
-    if (floor === undefined || Math.abs(floor - y) > 2.56) {
+    if (!supported) {
       let lo = 0, hi = distance
       for (let i = 0; i < 7; i++) {
         const mid = (lo + hi) * .5
@@ -124,14 +129,17 @@ export class Sightline {
     const minimum = locked === 'bell' ? 4.7 : locked === 'fiend' ? 4.1 : 3.1
     const shift = Math.max(0, distance - Math.max(free, minimum))
     const old = this.pull ?? shift
-    this.pull = clamp(lerp(old, shift, 1 - Math.exp(-dt * (shift > old ? 14 : 9))), 0, Math.max(0, distance - minimum))
+    // A switch from a small foe to a tall one must release the existing
+    // pull smoothly even though its target distance has increased.
+    this.pull = clamp(lerp(old, shift, 1 - Math.exp(-dt * (shift > old ? 14 : 9))), 0, Math.max(0, distance - 3.1))
     eye.addScaledVector(ray.direction, -this.pull)
     // Preserve the lower body while looking uphill with the lens pulled in.
     const yaw = camera.rotation.y
     const ahead = (eye.x - hero.x) * Math.sin(yaw) + (eye.z - hero.z) * Math.cos(yaw)
     const lookUp = Math.atan2(.55 - eye.y, ahead)
     const limit = lerp(.24, camera.fov * Math.PI / 360 - .03, ramp(.26, 1.25, free))
-    camera.rotation.x = Math.min(camera.rotation.x, limit + lookUp)
+    this.pitchLimit = lerp(this.pitchLimit ?? limit, limit, damp)
+    camera.rotation.x = Math.min(camera.rotation.x, this.pitchLimit + lookUp)
     camera.getWorldDirection(forward)
     const depth = Math.max(0, -forward.dot(ray.direction))
     // A steep downward view puts the helmet closer to the clipping plane.

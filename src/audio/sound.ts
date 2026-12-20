@@ -1,6 +1,6 @@
 import encounter from '../assets/encounter.mp3?url'
 import type { Cue, Duel, Opponent } from '../game/duel.ts'
-import { bearing } from '../game/math.ts'
+import { bearing, distance, ramp, type Point } from '../game/math.ts'
 import type { Parish, Signal } from '../game/parish.ts'
 import { actions, isRing, isSweep } from '../game/moves.ts'
 import { preferences } from '../ui/preferences.ts'
@@ -9,8 +9,8 @@ import { Mix } from './mix.ts'
 // C minor matches the sustained voices behind the impacts in the clip.
 const chords = [[0, 7, 12, 15], [-4, 3, 8, 12], [-7, 0, 5, 8], [-5, 2, 7, 11]]
 function score(m: Mix, beat: number, duel: Duel, period: number) {
-  if (duel.kind === 'roam') {
-    // Let the weather and machinery carry the beat between encounters.
+  if (duel.inWorld) {
+    // Stay on the same quiet organ line through pursuit and target changes.
     if (beat % 8 === 0) {
       const root = 65.406 * 2 ** (chords[(beat / 8) % chords.length][0] / 12)
       m.note(root, 0.06, 7.7, 0, 1.4, root, true)
@@ -90,23 +90,28 @@ function parishCue(m: Mix, signal: Signal) {
   }
 }
 
-function footstep(m: Mix, kind: Opponent, step: number) {
+function direction(duel: Duel, source: Point) {
+  const facing = duel.locked ? bearing(duel.hero, duel.fiend) : duel.viewYaw
+  return bearing(duel.hero, source) - facing
+}
+
+function footstep(m: Mix, kind: Opponent, step: number, gain: number, pan: number) {
   if (kind === 'hound') {
     // Paired paw strikes and a light tap from the claws.
-    m.rustle(850, 0.32, 0.19)
-    m.rustle(1890, 0.19, 0.11, 0.069)
-    m.note(step > 0 ? 1250 : 1392, 0.014, 0.096, 0.07)
+    m.rustle(850, 0.25 * gain, 0.19, 0, pan)
+    m.rustle(1890, 0.15 * gain, 0.11, 0.069, pan)
+    m.note(step > 0 ? 1250 : 1392, 0.014 * gain, 0.096, 0.07, 0.006, undefined, false, pan)
   } else if (kind !== 'roam') {
     const guard = kind === 'watch' || kind === 'choir'
     const from = step > 0 ? 0.203 : 0.928
-    m.clip(from, from + 0.559, guard ? 0.32 : 0.53, guard ? 1.24 : kind === 'bell' ? 0.72 : 0.91)
-    m.note(guard ? 105 : 71, guard ? 0.063 : 0.105, 0.29, 0, 0.043, 42)
-    if (kind === 'bell') m.note(327, 0.031, 0.69, 0.059, 0.009, 327, true)
+    m.clip(from, from + 0.559, (guard ? 0.32 : 0.53) * gain, guard ? 1.24 : kind === 'bell' ? 0.72 : 0.91, 0, 0.23, pan)
+    m.note(guard ? 105 : 71, (guard ? 0.063 : 0.105) * gain, 0.29, 0, 0.043, 42, false, pan)
+    if (kind === 'bell') m.note(327, 0.031 * gain, 0.69, 0.059, 0.009, 327, true, pan)
   }
 }
 
 function cue(m: Mix, event: Cue, duel: Duel) {
-  const kind = duel.kind
+  const kind = event.foe?.kind ?? duel.kind
   switch (event.kind) {
     case 'action': {
       const a = event.action
@@ -126,11 +131,10 @@ function cue(m: Mix, event: Cue, duel: Duel) {
       }
       break
     }
-    case 'warning':
+    case 'warning': {
+      const angle = direction(duel, event.at)
+      const pan = 0.85 * Math.sin(angle)
       if (kind === 'hound') {
-        const facing = duel.locked ? bearing(duel.hero, duel.fiend) : duel.viewYaw
-        const angle = bearing(duel.hero, event.at) - facing
-        const pan = 0.85 * Math.sin(angle)
         m.note(68, 0.12, 0.34, 0, 0.026, event.attack === 'pounce' ? 178 : 113, true, pan)
         m.note(73, 0.076, 0.33, 0, 0.019, 121, true, pan)
         m.rustle(event.attack === 'tail' ? 1890 : 807, 0.48, 0.31, 0, pan)
@@ -140,22 +144,23 @@ function cue(m: Mix, event: Cue, duel: Duel) {
           m.note(1876, 0.039, 0.137, 0.071)
         }
       } else if (event.attack === 'harpoon') {
-        m.rustle(3890, 0.31, 0.39)
-        m.note(116, 0.078, 0.27, 0, 0.021, 352, true)
+        m.rustle(3890, 0.31, 0.39, 0, pan)
+        m.note(116, 0.078, 0.27, 0, 0.021, 352, true, pan)
       } else if (event.attack === 'hook') {
-        m.rustle(2210, 0.31, 0.36)
-        m.note(535, 0.061, 0.29, 0, 0.033, 834, true)
+        m.rustle(2210, 0.31, 0.36, 0, pan)
+        m.note(535, 0.061, 0.29, 0, 0.033, 834, true, pan)
         m.bell(466, 0.047, 0.07)
       } else if (kind === 'watch' || kind === 'choir') {
-        m.rustle(1590, 0.42, 0.32)
+        m.rustle(1590, 0.42, 0.32, 0, pan)
         if (kind === 'choir') m.bell(311, 0.078)
-        else m.note(548, 0.071, 0.26, 0, 0.023, 206, true)
+        else m.note(548, 0.071, 0.26, 0, 0.023, 206, true, pan)
       } else {
         m.clip(3.258, 3.68, 0.66, 1.4, 0, 0.045)
-        m.rustle(460, 0.56, 0.351)
+        m.rustle(460, 0.56, 0.351, 0, pan)
         if (kind === 'bell') m.rustle(3100, 0.27, 0.28, 0.081)
       }
       break
+    }
     case 'impact':
       if (kind === 'hound') {
         m.rustle(event.attack === 'tail' ? 1160 : 520, 0.54, 0.37)
@@ -205,32 +210,42 @@ function cue(m: Mix, event: Cue, duel: Duel) {
       break
     case 'evade': m.bell(1318, 0.039); break
     case 'down':
-      m.note(208, 0.081, 0.51, 0.05, 0.012, 61, true)
-      m.rustle(2830, 0.22, 0.41, 0.16)
-      m.note(1210, 0.039, 0.35, 0.19)
-      m.note(985, 0.031, 0.39, 0.23)
+      if (kind === 'hound') {
+        m.note(208, 0.081, 0.51, 0.05, 0.012, 61, true)
+        m.rustle(2830, 0.22, 0.41, 0.16)
+        m.note(1210, 0.039, 0.35, 0.19)
+        m.note(985, 0.031, 0.39, 0.23)
+      } else if (kind === 'fiend') {
+        m.note(110, 0.127, 1.14, 0.07, 0.04, 36, true)
+        m.rustle(418, 0.56, 0.83, 0.42)
+      } else {
+        m.rustle(470, 0.41, 0.61, 0.35)
+        m.note(kind === 'choir' ? 311 : 196, 0.048, 0.72, 0.39, 0.008, 153, true)
+      }
       break
     case 'stagger': m.note(75, 0.103, 0.82, 0, 0.06, 37, true); break
     case 'rage':
-      m.clip(7.88, 9.2, 0.42, 0.68)
+      if (!duel.inWorld) m.clip(7.88, 9.2, 0.42, 0.68)
       m.note(48, 0.17, 1.92, 0, 1.4, 123, true)
       break
     case 'win':
-      if (duel.regular) {
-        m.rustle(470, 0.41, 0.61, 0.35)
-        m.bell(kind === 'hound' ? 988 : 196, 0.042, 0.49)
-        break
-      }
       m.clip(7.24, 9.93, 0.5, 0.83)
       m.bell(196, 0.13, 0.46)
       m.bell(261.63, 0.1, 1)
       m.bell(392, 0.053, 1.54)
       break
-    case 'lose':
-      m.note(83, 0.119, 3.4, 0, 0.27, 34, true)
-      m.bell(82, 0.087, 0.64)
-      break
   }
+}
+
+function extinguish(m: Mix) {
+  // One failing pulse, then a low iron toll as the title emerges.
+  m.note(118, 0.19, 0.41, 0, 0.009, 37, true)
+  m.rustle(1170, 0.24, 0.63)
+  m.note(93, 0.23, 0.84, 0.72, 0.016, 32)
+  m.rustle(331, 0.49, 1.21, 0.72)
+  m.note(49, 0.172, 3.67, 0.73, 0.083, 43, true)
+  m.note(98.7, 0.094, 3.29, 0.75, 0.23, 86.4)
+  m.note(146, 0.081, 2.52, 0.79, 0.69, 136, true)
 }
 
 export function sound() {
@@ -239,7 +254,9 @@ export function sound() {
   let available = !!window.AudioContext
   let last: Duel | undefined
   let beat = 0, next = 0, intro = true
+  let defeated = false
   const sounded = new Set<Cue['kind']>()
+  const levels: number[] = []
 
   // Browsers can require a key or tap even after connecting a gamepad.
   function enable() {
@@ -261,22 +278,41 @@ export function sound() {
     mix?.volume(!preferences.muted)
   }
 
-  function update(duel: Duel, heroStep: number, fiendStep: number, parish?: Parish) {
+  function update(duel: Duel, heroStep: number, steps: readonly number[], parish?: Parish) {
     mix?.weather(!duel.result && (!parish || (parish.height >= -3 && parish.area !== 'porch' && parish.area !== 'nave')))
     if (!mix || preferences.muted || mix.ctx.state !== 'running') return
     const m = mix
+    const dead = duel.result === 'lose'
+    if (dead !== defeated) {
+      defeated = dead
+      m.fade()
+      if (dead) extinguish(m)
+    }
+    if (dead) return
     if (last !== duel) {
       last = duel
       beat = 0
       next = m.ctx.currentTime
     }
     if (!duel.result && m.ctx.currentTime >= next) {
-      const period = duel.fiend.phase === 2 ? 0.56 : 0.795
+      const period = !duel.inWorld && duel.fiend.phase === 2 ? 0.56 : 0.795
       score(m, beat++, duel, period)
       next = Math.max(next + period, m.ctx.currentTime + 0.1)
     }
-    if (intro && duel.elapsed > 0.22 && (duel.elapsed > 1.4 || m.clip(1.62, 3.193, 0.86))) intro = false
-    if (fiendStep) footstep(m, duel.kind, fiendStep)
+    if (!duel.inWorld && intro && duel.elapsed > 0.22 && (duel.elapsed > 1.4 || m.clip(1.62, 3.193, 0.86))) intro = false
+    // Keep the whole pack within one footfall's volume when paws land together.
+    let total = 0
+    for (let i = 0; i < steps.length; i++) {
+      const foe = duel.foes[i]
+      if (!steps[i] || !duel.targetable(foe)) { levels[i] = 0; continue }
+      levels[i] = duel.inWorld ? 1 - ramp(2, 12, distance(duel.hero, foe)) : 1
+      total += levels[i]
+    }
+    for (let i = 0; i < steps.length; i++) {
+      if (levels[i] < 0.02) continue
+      const foe = duel.foes[i]
+      footstep(m, foe.kind, steps[i], levels[i] / Math.max(1, total), 0.75 * Math.sin(direction(duel, foe)))
+    }
     if (heroStep) {
       m.clip(0.935, 1.418, 0.33, heroStep > 0 ? 1.45 : 1.59)
       m.rustle(1760, 0.17, 0.24, 0.029)
@@ -284,7 +320,7 @@ export function sound() {
     // A single swing or burst can strike, stagger or drop the entire pack.
     sounded.clear()
     for (const event of duel.events) {
-      if (duel.kind === 'hound' && event.kind !== 'warning') {
+      if (event.kind === 'strike' || event.kind === 'stagger' || event.kind === 'down' || event.kind === 'burst') {
         if (sounded.has(event.kind)) continue
         sounded.add(event.kind)
       }

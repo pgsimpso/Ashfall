@@ -16,7 +16,6 @@ test('the road pack keeps three independent bodies across target changes and dea
   const parish = new Parish()
   const update = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, parish)
   const duel = parish.duel = new Duel(1, 'hound', undefined, roadPack)
-  parish.enemy = 'road'
   Object.assign(duel.hero, { x: 14, z: 18.5 })
   const actors = new Map()
   for (let i = 0; i < roadPack.length; i++) {
@@ -59,6 +58,68 @@ test('the road pack keeps three independent bodies across target changes and dea
   }
 })
 
+test('a mixed pursuit keeps each body, weapon, elevation and death tied to its own foe', () => {
+  const parish = new Parish()
+  const duel = parish.duel
+  const update = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, parish)
+  Object.assign(duel.hero, { x: 25, z: -8 })
+  const [hound, second, third, east, west, fiend] = duel.foes
+  const front = (f, x, z, attack) => Object.assign(f, {
+    x, z, yaw: 0, alerted: true, attack, time: attacks[attack].contact,
+  })
+  front(hound, 25, -11, 'maul')
+  front(second, 27, -6, 'tail')
+  front(third, 23, -5, 'pounce')
+  front(east, 21, -7, 'jab')
+  front(west, 28, -9, 'sweep')
+  front(fiend, 25, -17, 'slam')
+  duel.acquire()
+  const cast = [...update(duel, 1, tick, 0).actors]
+  assert.equal(new Set(cast).size, 6)
+  const targets = new Set()
+  for (let i = 0; i < duel.foes.length; i++) {
+    const { active, actors } = update(duel, 1, tick, 0)
+    assert.equal(active, cast[duel.foes.indexOf(duel.fiend)])
+    targets.add(active)
+    for (const [j, foe] of duel.foes.entries()) {
+      assert.equal(actors[j], cast[j])
+      const { root, weapon } = actors[j].model
+      assert.deepEqual(root.position.toArray(), [foe.x, 0, foe.z])
+      const tip = world(weapon.tip)
+      const reach = foe === fiend ? 2.82 : attacks[foe.attack].reach
+      assert.ok(Math.abs(Math.hypot(tip.x - foe.x, tip.z - foe.z) - reach) < .26, foe.attack)
+    }
+    duel.cycleTarget(1)
+  }
+  assert.equal(targets.size, 6)
+  Object.assign(hound, { x: 25, z: 6, attack: null })
+  Object.assign(duel.hero, { x: 25, z: 3 })
+  for (const f of [fiend, east]) Object.assign(f, { health: 0, deathTime: 1.15 })
+  const falling = update(duel, 2, tick, 0)
+  assert.equal(falling.actors[0].model.root.position.y, duel.height(hound) - parish.height)
+  assert.equal(falling.actors[4].model.root.position.y, -9 - parish.height)
+  assert.ok(falling.actors[3].model.pelvis.position.y < .41)
+  assert.ok(falling.actors[5].model.pelvis.position.y < 1)
+  fiend.deathTime = east.deathTime = 2
+  const { actors } = update(duel, 3, tick, 0)
+  assert.deepEqual(actors.map(Boolean), [true, true, true, false, true, false])
+  assert.ok(!cast[3].model.root.visible && !cast[5].model.root.visible)
+  parish.respawn()
+  Object.assign(parish.hero, { x: 25, z: -15 })
+  const reset = update(parish.duel, 4, tick, 0).actors
+  assert.ok(reset[3].model.root.visible && reset[5].model.root.visible)
+  assert.equal(reset[5].model.root.position.z, enemies.fiend.z)
+})
+
+test('practice still renders just the Ash Fiend with no world offset', () => {
+  const update = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 })
+  const duel = new Duel()
+  const { active, actors } = update(duel, 1, tick, 0)
+  assert.equal(actors.length, 1)
+  assert.equal(active, actors[0])
+  assert.deepEqual(active.model.root.position.toArray(), [duel.fiend.x, 0, duel.fiend.z])
+})
+
 test('flanking hounds plant opposite paws while moving sideways', () => {
   const { model, update } = createHound(new Scene(), materials(() => new Texture()), { value: 0 })
   const paws = [model.left, model.right, ...model.legs].map(limb => limb.end)
@@ -90,14 +151,13 @@ test('the watchmen and bosses keep a boot planted during each walking step', () 
   for (const [id, speed] of [['east', 2.65], ['west', 2.65], ['fiend', 1.78], ['fiend', 2.55], ['bell', 2.55]]) {
     const spawn = enemies[id]
     const duel = parish.duel = new Duel(1, spawn.kind)
-    parish.enemy = id
     Object.assign(duel.hero, { x: spawn.x, z: spawn.z + 2 })
     Object.assign(duel.fiend, { x: spawn.x, z: spawn.z, yaw: 0, vz: -speed })
     const contacts = new Set()
     let planted, boot
     for (let i = 0; i < 320; i++) {
       duel.fiend.z -= tick * speed
-      const { active, step } = update(duel, i * tick, tick, 0)
+      const { active, steps: [step] } = update(duel, i * tick, tick, 0)
       if (i < 100) continue
       if (step) {
         contacts.add(step)
@@ -122,7 +182,6 @@ test('the parish keeps independent actors and their weapons reach the simulated 
   for (const [id, attacksHere] of Object.entries(moves)) {
     const spawn = enemies[id]
     const duel = parish.duel = new Duel(1, spawn.kind)
-    parish.enemy = id
     Object.assign(duel.hero, { x: spawn.x, z: spawn.z + 2 })
     Object.assign(duel.fiend, { x: spawn.x, z: spawn.z, yaw: 0 })
     const { active } = update(duel, 0, tick, 0)

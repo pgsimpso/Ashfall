@@ -1,11 +1,12 @@
 import {
   AdditiveBlending, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
-  Mesh, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type Scene,
+  Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Object3D,
 } from 'three'
-import { clamp } from '../game/math.ts'
+import { clamp, type Point } from '../game/math.ts'
 import type { Duel } from '../game/duel.ts'
 import { arena, attacks, knellDelay, isRing } from '../game/moves.ts'
-import { bowl } from '../game/layout.ts'
+import { floorAt, type GateState } from '../game/layout.ts'
+import { clearFraction } from '../game/navigation.ts'
 import { noiseGLSL } from './flame.ts'
 
 const standardVertex = `
@@ -18,23 +19,36 @@ const standardVertex = `
 
 // Four strips form a low trailing wake, a swept-back crest and a bright lip.
 // Offsets stay in metres so the danger line never widens as the wave expands.
-const waveMesh = new PlaneGeometry(1, 1, 192, 4)
-function shockwave(scene: Scene, clock: { value: number }, floor: Vector4) {
+const sectors = 192
+const offsets = [.25, 0, -.27, -.13, -.97]
+const directions = Array.from({ length: sectors + 1 }, (_, i) => ({
+  x: Math.cos(i * Math.PI * 2 / sectors), z: Math.sin(i * Math.PI * 2 / sectors),
+}))
+function shockwave(scene: Object3D, clock: { value: number }, district: boolean) {
+  const waveMesh = new PlaneGeometry(1, 1, sectors, offsets.length - 1)
+  const terrain = new Float32BufferAttribute(waveMesh.attributes.position.count * 2, 2).setUsage(DynamicDrawUsage)
+  waveMesh.setAttribute('terrain', terrain)
+  for (let i = 0; i < directions.length; i++) {
+    const dir = directions[i]
+    for (let j = 0; j < offsets.length; j++) {
+      waveMesh.attributes.position.setXYZ(j * directions.length + i, dir.x, offsets[j], dir.z)
+    }
+  }
   const power = { value: 0 }
   const wave = new Mesh(waveMesh, new ShaderMaterial({
-    uniforms: { clock, power, floorBounds: { value: floor } },
+    uniforms: { clock, power },
     transparent: true, side: DoubleSide, forceSinglePass: true, depthWrite: false, blending: AdditiveBlending,
     vertexShader: `
       varying vec2 ground, profile;
-      varying float depth;
+      attribute vec2 terrain;
+      varying float depth, margin;
       void main() {
-        float a = uv.x * 6.2831853;
-        float offset = uv.y == 0. ? -.97 : uv.y == .25 ? -.13 : uv.y == .5 ? -.27 : uv.y == .75 ? .0 : .25;
         float h = uv.y == .5 ? 1. : 0.;
-        profile = vec2(offset, h);
-        vec2 radial = vec2(cos(a), sin(a));
-        vec4 world = modelMatrix * vec4(radial.x, h, radial.y, 1.);
-        world.xz += radial * offset;
+        profile = vec2(position.y, h);
+        vec4 world = modelMatrix * vec4(position.x, h, position.z, 1.);
+        world.xz += position.xz * position.y;
+        world.y += terrain.x;
+        margin = terrain.y;
         ground = world.xz;
         vec4 mv = viewMatrix * world;
         depth = -mv.z;
@@ -43,14 +57,10 @@ function shockwave(scene: Scene, clock: { value: number }, floor: Vector4) {
     `,
     fragmentShader: `
       uniform float clock, power;
-      uniform vec4 floorBounds;
       varying vec2 ground, profile;
-      varying float depth;
+      varying float depth, margin;
       ${noiseGLSL}
       void main() {
-        vec2 p = abs(ground - floorBounds.xy);
-        vec2 wall = floorBounds.zw - p;
-        float margin = floorBounds.w == 0. ? floorBounds.z - length(p) : min(wall.x, wall.y);
         float fade = smoothstep(0., .42, margin) * smoothstep(.6, 1.8, depth);
         float h = profile.y;
         vec2 v = ground * 2.3 + vec2(h * 1.8, h * 2.7 - clock * 2.8);
@@ -72,7 +82,45 @@ function shockwave(scene: Scene, clock: { value: number }, floor: Vector4) {
   wave.renderOrder = 4
   wave.visible = false
   scene.add(wave)
-  return { wave, show(x: number, z: number, radius: number, strength: number, height: number) {
+  // A wave has a stationary origin. Trace each spoke once with the same
+  // obstruction test used by damage, and drape its moving edge over the floor.
+  const reach = new Float64Array(directions.length)
+  const sample = { x: 0, z: 0 }
+  let state = ''
+  return { wave, show(at: Point, radius: number, strength: number, height: number, gates?: GateState) {
+    const { x, z } = at
+    const key = gates ? [gates.doors, gates.sluice, gates.veil, gates.lift].join() : ''
+    const moved = x !== wave.position.x || z !== wave.position.z
+    if (gates && (moved || key !== state)) {
+      for (let i = 0; i < directions.length; i++) {
+        const dir = directions[i]
+        sample.x = x + 20 * dir.x
+        sample.z = z + 20 * dir.z
+        reach[i] = 20 * clearFraction(at, sample, gates)
+      }
+    }
+    if (moved || key !== state || radius !== wave.scale.x) {
+      const nave = district && !gates
+      const base = gates ? floorAt(at, gates) ?? 0 : 0
+      for (let i = 0; i < directions.length; i++) {
+        const dir = directions[i]
+        for (let j = 0; j < offsets.length; j++) {
+          const r = radius + offsets[j]
+          // Keep even the faded vertices on this side of the wall. An
+          // off-deck sample must never stretch a triangle up to street level.
+          const d = gates ? Math.min(Math.max(0, reach[i] - .001), r) : r
+          sample.x = x + d * dir.x
+          sample.z = z + d * dir.z
+          const y = gates ? floorAt(sample, gates) ?? base : 0
+          const margin = gates ? reach[i] - r + .31 : nave
+            ? Math.min(9.91 - Math.abs(sample.x), 12.19 - Math.abs(sample.z + 21))
+            : Math.min(arena.x + .65 - Math.abs(sample.x), arena.z + .65 - Math.abs(sample.z))
+          terrain.setXY(j * directions.length + i, y, margin)
+        }
+      }
+      terrain.needsUpdate = true
+      state = key
+    }
     power.value = strength
     wave.visible = strength > 0
     wave.position.set(x, .024, z)
@@ -81,28 +129,23 @@ function shockwave(scene: Scene, clock: { value: number }, floor: Vector4) {
 }
 
 /** An eruption can start while a previous wave is still crossing the floor. */
-export function fireRings(scene: Scene, clock: { value: number }, district = false) {
-  const floor = new Vector4(0, 0, arena.x + .65, arena.z + .65)
-  const warning = shockwave(scene, clock, floor)
+export function fireRings(scene: Object3D, clock: { value: number }, gates?: GateState) {
+  const warning = shockwave(scene, clock, !!gates)
   const rings: ReturnType<typeof shockwave>[] = []
-  return ({ fiend, waves, result, kind }: Duel) => {
-    if (district) {
-      // Stop at the brass guardrail or the nave walls. The player can
-      // still reach every point on the playable side of the fade.
-      if (kind === 'fiend') floor.set(bowl.x, bowl.z, 9.94, 0)
-      else floor.set(0, -21, 9.91, 12.19)
-    }
+  return ({ foes, waves, result, inWorld }: Duel) => {
+    const world = inWorld ? gates : undefined
     warning.wave.visible = false
-    if (!result && fiend.attack && isRing(fiend.attack)) {
-      const spec = attacks[fiend.attack]
-      const echo = fiend.attack === 'knell' && fiend.phase === 2 && fiend.time >= spec.contact
-      const t = echo ? (fiend.time - spec.contact) / knellDelay : fiend.time / spec.contact
-      if (t < 1) warning.show(fiend.x, fiend.z, spec.reach, t * .68, .18 + .29 * t)
+    for (const foe of foes) {
+      if (result || !foe.health || !foe.attack || !isRing(foe.attack)) continue
+      const spec = attacks[foe.attack]
+      const echo = foe.attack === 'knell' && foe.phase === 2 && foe.time >= spec.contact
+      const t = echo ? (foe.time - spec.contact) / knellDelay : foe.time / spec.contact
+      if (t < 1) warning.show(foe, spec.reach, t * .68, .18 + .29 * t, world)
     }
-    while (rings.length < waves.length) rings.push(shockwave(scene, clock, floor))
+    while (rings.length < waves.length) rings.push(shockwave(scene, clock, !!gates))
     for (let i = 0; i < rings.length; i++) {
       const wave = waves[i]
-      if (wave && !result) rings[i].show(wave.x, wave.z, wave.radius, 1, 1.13)
+      if (wave && !result) rings[i].show(wave, wave.radius, 1, 1.13, world)
       else rings[i].wave.visible = false
     }
   }
@@ -122,7 +165,7 @@ export class WeaponTrail {
   private readonly geometry = new BufferGeometry()
   private drawing = false
 
-  constructor(scene: Scene, enemy = false) {
+  constructor(scene: Object3D, enemy = false) {
     const indices = []
     for (let i = 0; i < (samples - 1) * 2; i += 2) indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3)
     this.geometry.setIndex(indices)
@@ -191,11 +234,12 @@ export class WeaponTrail {
   }
 
   clear() {
+    this.ribbon.visible = this.drawing = false
     for (const p of this.points) p.time = -10
   }
 }
 
-export function soulFire(scene: Scene) {
+export function soulFire(scene: Object3D) {
   const progress = { value: 0 }, floor = { value: 0 }
   const source = new Vector3(), destination = new Vector3()
   // Extrude a tapered ribbon between the physical lantern and the point
@@ -207,8 +251,8 @@ export function soulFire(scene: Scene) {
       uniform vec3 source, destination;
       varying vec2 vUv;
       void main() {
-        vec4 start = viewMatrix * vec4(source, 1.);
-        vec4 end = viewMatrix * vec4(destination, 1.);
+        vec4 start = modelViewMatrix * vec4(source, 1.);
+        vec4 end = modelViewMatrix * vec4(destination, 1.);
         vec4 p = mix(start, end, uv.x);
         vec2 axis = end.xy * start.z - start.xy * end.z;
         vec2 normal = vec2(-axis.y, axis.x) / max(length(axis), .001);
@@ -241,9 +285,9 @@ export function soulFire(scene: Scene) {
   arc.renderOrder = 7
   arc.visible = false
   const mat = new ShaderMaterial({
-    uniforms: { progress, floorY: floor }, transparent: true, depthWrite: false, blending: AdditiveBlending,
+    uniforms: { progress, clearance: { value: 0 } }, transparent: true, depthWrite: false, blending: AdditiveBlending,
     vertexShader: `
-      uniform float floorY;
+      uniform float clearance;
       varying vec2 vUv;
       varying float height;
       void main() {
@@ -251,7 +295,7 @@ export function soulFire(scene: Scene) {
         vec4 mv = modelViewMatrix * vec4(0.,0.,0.,1.);
         vec2 offset = position.xy * modelMatrix[0].x;
         mv.xy += offset;
-        height = modelMatrix[3].y - floorY + dot(offset, viewMatrix[1].xy);
+        height = clearance + dot(offset, viewMatrix[1].xy);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -282,6 +326,7 @@ export function soulFire(scene: Scene) {
   scene.add(arc, shell)
   return { source, destination, floor, update(age: number, scale: number) {
     progress.value = clamp(age / .74)
+    mat.uniforms.clearance.value = destination.y - floor.value
     shell.position.copy(destination)
     shell.scale.setScalar(scale)
     shell.visible = progress.value < .8

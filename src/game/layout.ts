@@ -102,44 +102,48 @@ export function floorAt(p: Point, gates: GateState) {
   return area ? elevation(area, p.z, gates) : undefined
 }
 
+// The opened leaves project out over the steps from hinges at ±2.42 m.
+function inOpenDoor(p: Point) {
+  return p.z >= 0 && p.z < 2.9 && Math.abs(Math.abs(p.x) - 2.42) < 0.54
+}
+
+/** Shared clearance tests for bodies and pathfinding. */
+export function walkable(p: Point, gates: GateState, height?: number) {
+  const area = areaAt(p, gates)
+  if (area === undefined) return false
+  const y = elevation(area, p.z, gates)
+  if (height !== undefined && Math.abs(height - y) > (area === 'lift' ? 0 : 0.09)) return false
+  if (gates.doors && inOpenDoor(p)) return false
+  if (y === 0) {
+    const x = Math.abs(p.x)
+    if (Math.hypot(x - entryPier.x, p.z - entryPier.z) < entryPier.clearance
+      || Math.hypot(x - veilPier.x, p.z - veilPier.z) < veilPier.clearance) return false
+  }
+  return !lanterns.some(lamp => y === lamp.y && distance(p, lamp) < 0.71)
+}
+
+/** A pursuer standing outside the shortcut must yield to a swinging door. */
+export function clearDoor(p: Point, gates: GateState) {
+  if (!inOpenDoor(p)) return
+  const side = Math.sign(p.x)
+  const outer = { x: side * 2.97, z: p.z }
+  p.x = Math.abs(p.x) > 2.42 && walkable(outer, gates) ? outer.x : side * 1.87
+}
+
 /** Slide along rails and walls. Only the lift can move between the two landings. */
 export function constrain(p: Point, before: Point, gates: GateState) {
   const height = floorAt(before, gates)
   if (height === undefined) throw new Error('No floor beneath actor')
   // The west side of the cage faces a solid wall below the upper landing.
   if (gates.lift < 0 && before.x < 0 && areaAt(before, gates) === 'lift') p.x = Math.max(p.x, -1.76)
-  const allowed = () => {
-    const y = floorAt(p, gates)
-    if (y === undefined || Math.abs(height - y) > 0.09) return false
-    // The open leaves project out over the steps from hinges at ±2.42 m.
-    if (gates.doors && p.z >= 0 && p.z < 2.9 && Math.abs(Math.abs(p.x) - 2.42) < 0.54) return false
-    if (y === 0) {
-      const x = Math.abs(p.x)
-      if (Math.hypot(x - entryPier.x, p.z - entryPier.z) < entryPier.clearance
-        || Math.hypot(x - veilPier.x, p.z - veilPier.z) < veilPier.clearance) return false
-    }
-    return !lanterns.some(lamp => y === lamp.y && distance(p, lamp) < 0.71)
-  }
   const z = p.z
   p.z = before.z
-  if (!allowed()) p.x = before.x
+  if (!walkable(p, gates, height)) p.x = before.x
   p.z = z
-  if (!allowed()) p.z = before.z
+  if (!walkable(p, gates, height)) p.z = before.z
 }
 
-export function battleBoundary(id: EnemyId) {
-  return (p: Point) => {
-    if (id === 'fiend') {
-      const r = distance(p, bowl)
-      if (r > 9.26) {
-        p.x = bowl.x + (p.x - bowl.x) * 9.26 / r
-        p.z = bowl.z + (p.z - bowl.z) * 9.26 / r
-      }
-      return
-    }
-    const [minX, maxX, minZ, maxZ] = id === 'bell' ? [-9.38, 9.38, -32.6, -9.34]
-      : id === 'road' ? [9, 30, 14, 24] : id === 'east' ? [40, 49, -27, -4] : [-24, -15.8, -40, -2]
-    p.x = clamp(p.x, minX, maxX)
-    p.z = clamp(p.z, minZ, maxZ)
-  }
+export function bellBoundary(p: Point) {
+  p.x = clamp(p.x, -9.38, 9.38)
+  p.z = clamp(p.z, -32.6, -9.34)
 }

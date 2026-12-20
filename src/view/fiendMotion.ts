@@ -65,19 +65,20 @@ export class FiendMotion {
   private altitude = 0
   private interrupted?: { pose: Pose; height: number }
 
-  update(model: Fiend, duel: Duel, t: number, dt: number, endTime: number) {
-    const f = duel.fiend
+  update(model: Fiend, duel: Duel, t: number, dt: number, endTime: number, f = duel.fiend) {
+    const dead = f.health <= 0
     const gait = this.gait
     const idle = stance(t)
-    if (this.previous && duel.events.some(e => e.kind === 'stagger' || e.kind === 'rage' || e.kind === 'win')) {
+    if (this.previous && duel.events.some(e => e.foe === f &&
+      (e.kind === 'stagger' || e.kind === 'rage' || e.kind === 'down' || e.kind === 'win'))) {
       this.interrupted = { pose: this.previous, height: this.altitude }
     }
     model.root.position.set(f.x, 0, f.z)
     model.root.rotation.y = -f.yaw
-    gait.update(f, !f.attack && !f.stun && !duel.result, dt, true, 21)
+    gait.update(f, !dead && !f.attack && !f.stun && !duel.result, dt, true, 21)
     gait.walk(idle, true)
     let pose = idle, lead = 0, jump = 0, warning = 0, tuck = 0
-    if (duel.result === 'win') {
+    if (dead) {
       pose = sequence(endTime, [0, idle], [0.261, roar], [0.85, broken],
         [1.69, { ...broken, height: 0.51, torso: [-1.12, 0.19, 0.085] }])
       tuck = ramp(0.41, 1.28, endTime)
@@ -125,7 +126,7 @@ export class FiendMotion {
     // A lantern hit can break even a mid-air swing. Fall out of that pose
     // instead of snapping the weapon and both feet back to the idle stance.
     if (this.interrupted) {
-      const age = duel.result === 'win' ? endTime : f.stun > 0 ? staggerDuration - f.stun : f.attack === 'rage' ? f.time : 1
+      const age = dead ? endTime : f.stun > 0 ? staggerDuration - f.stun : f.attack === 'rage' ? f.time : 1
       if (age < 0.37) {
         pose = blend(this.interrupted.pose, pose, ramp(0, 0.18, age))
         jump = Math.max(0, this.interrupted.height - 7 * age * age)
@@ -133,7 +134,7 @@ export class FiendMotion {
     }
     this.previous = pose
     this.altitude = jump
-    if (f.flinch > 0 && !duel.result) {
+    if (f.flinch > 0 && !dead && !duel.result) {
       const weight = Math.sin((1 - f.flinch / 0.24) * Math.PI)
       pose.torso[0] += 0.144 * weight
       pose.head[0] += 0.238 * weight
@@ -152,7 +153,7 @@ export class FiendMotion {
       model.legs[i].pose([side * (.261 + .075 * lead), .151 - pose.height + lift, z],
         [side * .32, 0, -1], [-.35 * up - .69 * tuck - jump * (i ? .78 : .14), -side * .19, 0])
     }
-    model.blaze.visible = f.phase === 2 || duel.result === 'win'
+    model.blaze.visible = f.phase === 2 || dead
     model.furnace.intensity = 0.28 + 0.06 * Math.sin(7 * t) + 0.62 * warning + 0.38 * (f.phase - 1)
     model.weapon.power.visible = warning > 0.08
     model.weapon.aura.material.opacity = warning

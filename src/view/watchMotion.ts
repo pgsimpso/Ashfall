@@ -77,20 +77,21 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
   let interrupted: typeof previous
   let block = 0
 
-  function update(duel: Duel, t: number, dt: number, endTime: number) {
-    const f = duel.fiend
+  function update(duel: Duel, t: number, dt: number, endTime: number, f = duel.fiend) {
+    const dead = f.health <= 0
     model.root.position.set(f.x, 0, f.z)
     model.root.rotation.y = -f.yaw
-    gait.update(f, !f.attack && !f.stun && !duel.result, dt)
+    gait.update(f, !dead && !f.attack && !f.stun && !duel.result, dt)
     const idle = stance(t, choir)
     gait.walk(idle)
     idle.right[2] -= .16 * gait.amount * Math.cos(gait.phase)
     idle.grip[2] = 0
     let pose = idle, warning = 0, slide = 0, lead = 0, fold = 0, jump = 0
     let brace = choir ? 0 : 1
-    if (duel.events.some(e => e.kind === 'win' || e.kind === 'stagger')) interrupted = previous
-    if (duel.result === 'win' || f.stun > 0) {
-      const dead = duel.result === 'win'
+    if (duel.events.some(e => e.foe === f && (e.kind === 'down' || e.kind === 'win' || e.kind === 'stagger'))) {
+      interrupted = previous
+    }
+    if (dead || f.stun > 0) {
       const age = dead ? endTime : staggerDuration - f.stun
       const drop = ramp(0, .205, age)
       const recovery = dead ? 0 : ramp(1.11, staggerDuration, age)
@@ -135,8 +136,8 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     }
     // A guard can begin an attack on the same tick a burst lands. Ease
     // the polearm out of the block even in that transition.
-    block = Math.max(0, block - dt * 9)
-    if (duel.hero.action === 'burst' && !duel.result && watchBlocks(f, duel.hero)) {
+    block = dead || f.stun ? 0 : Math.max(0, block - dt * 9)
+    if (duel.hero.action === 'burst' && !duel.result && duel.targetable(f) && watchBlocks(f, duel.hero)) {
       const at = duel.hero.time - actions.burst.contact
       block = ramp(-actions.burst.contact, -.044, at) * (1 - ramp(.033, .234, at))
     }
@@ -144,7 +145,7 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       pose = blend(pose, guard, block)
       brace = Math.max(brace, block)
     }
-    if (f.flinch > 0 && !duel.result) {
+    if (f.flinch > 0 && !dead && !duel.result) {
       const recoil = Math.sin(Math.PI * f.flinch / .24)
       pose.torso[0] += .175 * recoil
       pose.head[0] += .244 * recoil

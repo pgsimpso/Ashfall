@@ -5,7 +5,7 @@ import { doorPair, doorVisible, rail, stairs } from '../src/art/construction.ts'
 import { pumpHouse } from '../src/art/pumpHouse.ts'
 import { shell } from '../src/art/vault.ts'
 import { Duel } from '../src/game/duel.ts'
-import { battleBoundary, enemies, floorAt, roadPack } from '../src/game/layout.ts'
+import { enemies, floorAt } from '../src/game/layout.ts'
 import { tick } from '../src/game/moves.ts'
 import { descent } from '../src/game/stairs.ts'
 import { ChaseCamera } from '../src/view/camera.ts'
@@ -126,13 +126,41 @@ test('lock keeps the jaws, masks and bell crown in view at melee range against w
   }
 })
 
+const gates = { doors: false, sluice: false, lift: -9, veil: false }
+
+test('an alert and a kill leave the unlocked view under player control', () => {
+  const camera = new PerspectiveCamera(61, 16 / 9)
+  const chase = new ChaseCamera()
+  chase.district = true
+  const duel = Duel.world(gates)
+  Object.assign(duel.hero, { x: 17.9, z: 18.5, yaw: Math.PI / 2 })
+  duel.viewYaw = -1.2
+  duel.fiend.health = 1
+  duel.command('light')
+  const initial = duel.fiend
+  for (let frame = 0; frame < 40; frame++) {
+    duel.look(.02, -.002)
+    duel.step()
+    chase.update(camera, duel, tick, duel.elapsed, 0)
+    assert.equal(duel.locked, false)
+    assert.equal(camera.rotation.y, -duel.viewYaw)
+    assert.equal(camera.rotation.x, -duel.viewPitch)
+    assert.equal(camera.fov, 61)
+  }
+  assert.equal(initial.health, 0)
+  assert.ok(duel.foes.some(foe => foe.alerted && foe.health > 0))
+})
+
 test('pack lock frames the group and eases both manual and automatic target changes', () => {
   for (const aspect of [16 / 9, 9 / 20]) {
     const camera = new PerspectiveCamera(61, aspect)
     const chase = new ChaseCamera()
     chase.district = true
-    const duel = new Duel(1, 'hound', battleBoundary('road'), roadPack)
+    const duel = Duel.world(gates)
     Object.assign(duel.hero, { x: 13.78, z: 18.5, yaw: Math.PI / 2 })
+    assert.ok(duel.acquire())
+    const pack = duel.foes.filter(foe => foe.kind === 'hound')
+    for (const foe of pack) foe.alerted = true
     chase.update(camera, duel, 1, 0, 0)
     function track() {
       const old = camera.quaternion.clone()
@@ -144,7 +172,7 @@ test('pack lock frames the group and eases both manual and automatic target chan
     for (let i = 0; i < 3; i++) {
       duel.cycleTarget(1)
       for (let frame = 0; frame < 50; frame++) track()
-      for (const foe of duel.foes) onScreen(camera, foe, 1.1)
+      for (const foe of pack) onScreen(camera, foe, 1.1)
       assert.ok(Math.abs(onScreen(camera, duel.fiend, 1.1).x) < .2)
     }
     const first = duel.fiend
@@ -159,6 +187,65 @@ test('pack lock frames the group and eases both manual and automatic target chan
     assert.equal(first.health, 0)
     assert.notEqual(duel.fiend, first)
     onScreen(camera, duel.fiend, 1.1)
+  }
+})
+
+test('a mixed chase can switch uphill and downhill without reapplying camera collision', () => {
+  for (const aspect of [16 / 9, 9 / 20]) {
+    const camera = new PerspectiveCamera(61, aspect)
+    const chase = new ChaseCamera(), sight = new Sightline()
+    chase.district = true
+    const duel = Duel.world(gates)
+    const hound = duel.fiend, fiend = duel.foes.find(f => f.kind === 'fiend')
+    for (const other of duel.foes) if (other !== hound && other !== fiend) other.health = 0
+    Object.assign(duel.hero, { x: 27.26, z: 5 })
+    Object.assign(hound, { x: 27.26, z: 8.8, alerted: true })
+    Object.assign(fiend, { x: 25, z: 1.2 })
+    assert.ok(duel.acquire())
+    assert.equal(duel.fiend, hound)
+    const height = duel.height(duel.hero)
+    function draw(dt) {
+      chase.update(camera, duel, dt, 0, 0)
+      sight.adjust(camera, duel.hero, height, gates, dt, duel.kind)
+      camera.updateMatrixWorld()
+      onScreen(camera, duel.hero, .55)
+    }
+    draw(1)
+    const solo = camera.fov
+    fiend.alerted = true
+    draw(1)
+    assert.ok(camera.fov > solo + 5)
+    for (const target of [fiend, hound]) {
+      duel.cycleTarget(1)
+      assert.equal(duel.fiend, target)
+      const old = camera.position.clone()
+      draw(tick)
+      assert.ok(camera.position.distanceTo(old) < .15)
+      for (let frame = 0; frame < 60; frame++) draw(tick)
+      const aim = duel.height(target) - height + (target === fiend ? 1.55 : .93)
+      assert.ok(Math.abs(onScreen(camera, target, aim).y) < .6)
+    }
+    Object.assign(fiend, { x: 25, z: -6 })
+    draw(1)
+    assert.ok(Math.abs(camera.fov - solo) < .1)
+  }
+})
+
+test('running across the spillway landing eases the stair wall correction without delaying look', () => {
+  const camera = new PerspectiveCamera(61, 16 / 9)
+  const chase = new ChaseCamera(), sight = new Sightline()
+  chase.district = true
+  const duel = Duel.world(gates)
+  Object.assign(duel.hero, { x: 22.65, z: 11 })
+  duel.viewPitch = -.48
+  duel.viewYaw = Math.PI / 2
+  for (let i = 0; i < 50; i++) {
+    const old = camera.quaternion.clone()
+    duel.hero.z += .088
+    chase.update(camera, duel, 1 / 60, i / 60, 0)
+    sight.adjust(camera, duel.hero, duel.height(duel.hero), gates, 1 / 60)
+    if (i) assert.ok(old.angleTo(camera.quaternion) < .1)
+    assert.equal(camera.rotation.y, -duel.viewYaw)
   }
 })
 

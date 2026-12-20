@@ -19,8 +19,11 @@ export class ChaseCamera {
   private locked = true
   private transition = 0
   private readonly from = new Vector3()
+  private readonly previous = new Vector3()
+  private previousPitch = 0
   private fromYaw = 0
   private fromPitch = 0
+  private fromFov = 0
   private turn = 0
   reducedMotion = false
   district = false
@@ -39,7 +42,7 @@ export class ChaseCamera {
       this.shake = 0
       this.yaw = target
       this.selected = f
-      this.pack = duel.foes.length > 1 ? 1 : 0
+      this.pack = 0
       this.close = this.combat = this.rise = 0
       if (!blend) this.locked = duel.locked
       this.transition = 0
@@ -48,15 +51,18 @@ export class ChaseCamera {
       this.selected = f
       this.locked = duel.locked
       this.fromYaw = camera.rotation.y
-      this.fromPitch = camera.rotation.x
+      this.fromPitch = this.previousPitch
+      this.fromFov = camera.fov
       this.turn = 0
-      this.from.set(camera.position.x - h.x, camera.position.y, camera.position.z - h.z)
-        .applyAxisAngle(up, -this.fromYaw)
+      this.from.copy(this.previous).applyAxisAngle(up, -this.fromYaw)
       this.transition = this.reducedMotion ? 0 : turnTime
       this.yaw = target
     }
     if (duel.locked) this.follow(camera, duel, dt, t, endTime)
-    else this.free(camera, duel, t)
+    else {
+      this.pack = 0
+      this.free(camera, duel, t)
+    }
     if (this.transition > 0) {
       this.transition -= dt
       const weight = ramp(0, turnTime, this.transition)
@@ -69,6 +75,7 @@ export class ChaseCamera {
       this.turn += angleDelta(this.fromYaw + this.turn, camera.rotation.y)
       camera.rotation.y = this.fromYaw + this.turn * (1 - weight)
       camera.rotation.x = lerp(camera.rotation.x, this.fromPitch, weight)
+      camera.fov = lerp(camera.fov, this.fromFov, weight)
       eye.applyAxisAngle(up, camera.rotation.y)
       eye.x += h.x
       eye.z += h.z
@@ -76,6 +83,10 @@ export class ChaseCamera {
     this.shake *= Math.exp(-dt * 13)
     // Clear the exterior wall if the shoulder camera travels outside the nave.
     const over = camera.position
+    // Save the requested orbit before Sightline pulls it in. Starting a
+    // switch from the adjusted pose would apply that correction twice.
+    this.previous.set(over.x - h.x, over.y, over.z - h.z)
+    this.previousPitch = camera.rotation.x
     camera.near = this.district ? 0.065 : Math.max(0.065, (Math.abs(over.x) - 8.3 * hall.width) * 1.4,
       (Math.abs(over.z) - 10.54 * hall.length) * 1.4)
     camera.updateProjectionMatrix()
@@ -99,10 +110,17 @@ export class ChaseCamera {
     const target = bearing(h, f)
     const d = distance(h, f)
     const damp = 1 - Math.exp(-dt * 8.6)
-    // Keep the selected hound in front, but leave room for the other two
-    // to flank it. Ease down to the solo view when only one remains.
-    const flanked = duel.foes.some(foe => foe !== f && foe.health > 0)
-    this.pack = lerp(this.pack, flanked ? 1 : 0, damp)
+    // Distant patrols, sleeping foes and enemies behind walls must not
+    // widen the view. Ease out as the nearest flanker approaches.
+    let flanked = 0
+    for (const foe of duel.foes) {
+      if (foe === f || foe.health <= 0) continue
+      const range = distance(h, foe)
+      if (range < 10 && (!duel.inWorld || (foe.alerted && duel.targetable(foe)))) {
+        flanked = Math.max(flanked, ramp(10, 7, range))
+      }
+    }
+    this.pack = lerp(this.pack, flanked, damp)
     const pack = this.pack
     this.yaw += angleDelta(this.yaw, target) * damp
     this.close = lerp(this.close, ramp(5.1, 1.26, d), damp)
@@ -132,7 +150,8 @@ export class ChaseCamera {
     const heroPitch = Math.atan2(height - 1.11 + defeat * 0.53, distance(over, h))
     const focus = duel.kind === 'bell' ? 2.36 : duel.kind === 'hound' ? .93
       : duel.kind === 'watch' || duel.kind === 'choir' ? 1.18 : 1.554
-    const fiendPitch = Math.atan2(height - focus - rise * 0.68 - flail * .74, distance(over, f))
+    const elevation = duel.height(f) - duel.height(h)
+    const fiendPitch = Math.atan2(height - elevation - focus - rise * 0.68 - flail * .74, distance(over, f))
     const pitch = lerp(0.022 + narrow * 0.092, lerp(heroPitch, fiendPitch, 0.56) + 0.005, combat)
     const trauma = this.reducedMotion ? 0 : this.shake
     camera.fov = lerp(53, 59 + 5.5 * near, combat) + 11 * narrow + 9 * portrait + trauma * 21 + rise * 5

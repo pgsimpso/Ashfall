@@ -1,0 +1,81 @@
+/* The backdrop begins with the lethal hit. Match the title to the dialog's
+   heading, so it stays in place when the controls take focus at 1.68 s. */
+body[data-death] #game {
+  filter: saturate(.12) brightness(.85);
+  animation: ash-fade 1.42s ease-out;
+}
+body[data-death] #hud { visibility: hidden }
+body[data-death]:not(:has(#panel[open]))::after {
+  content: attr(data-death);
+  animation: extinguish .94s .72s both;
+}
+body[data-death]::after, #panel.defeat h2 {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  padding-bottom: 8dvh;
+  background:
+    radial-gradient(ellipse 49% 10% at 50% 46%, #1e050687, transparent),
+    linear-gradient(transparent 27%, #0704058c 41%, #040303ac 46%, #0704058c 51%, transparent 65%),
+    radial-gradient(ellipse at 50% 44%, transparent 44%, #0303059e 100%);
+  font: 500 min(6.45vw, 12dvh)/1 var(--serif);
+  color: #c83c35;
+  letter-spacing: .046em;
+  white-space: nowrap;
+  text-shadow: 0 .02em .04em #2b0101, 0 0 .36em #820b0b96, 0 0 .07em #000;
+}
+@keyframes ash-fade {
+  from { filter: saturate(1) brightness(1) }
+}
+@keyframes extinguish {
+  from { opacity: 0; filter: blur(.072em); letter-spacing: .013em }
+  65% { opacity: 1; color: #e74d3c; filter: blur(0) }
+}
+/* Keep the same accessible dialog name and controls beneath the title. */
+#panel.defeat {
+  width: 100%;
+  max-height: 38dvh;
+  inset: auto 0 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+  background: linear-gradient(transparent, #040404c4 76%);
+  animation: none;
+}
+#panel.defeat::backdrop { background: none; backdrop-filter: none }
+#panel.defeat .paper {
+  background: none;
+  border: 0;
+  padding: .86em .4em max(4dvh, env(safe-area-inset-bottom));
+  text-shadow: var(--shadow);
+}
+#panel.defeat .divider { display: none }
+#panel.defeat :is(#result, .dialog-actions, .pad-nav) { animation: ash-actions .43s ease-out }
+#panel.defeat .dialog-actions { margin-top: .95em }
+#panel.defeat button {
+  background: linear-gradient(90deg, transparent, #1a1613b3 24% 76%, transparent);
+  box-shadow: none;
+  border: 0;
+  min-height: max(44px, 3em);
+  min-width: min(11em, 41vw);
+}
+#panel.defeat .primary {
+  background: linear-gradient(90deg, transparent, #97552e80, transparent);
+  border-image: linear-gradient(90deg, transparent, #e9b27d, transparent) 1;
+  border-block: 1px solid;
+}
+@keyframes ash-actions { from { opacity: 0 } }
+@media (max-height: 490px) {
+  #panel.defeat .paper { padding-top: .1em; padding-bottom: max(2dvh, env(safe-area-inset-bottom)) }
+  #panel.defeat .dialog-actions, #panel.defeat .pad-nav { margin-top: .3em }
+}
+@media (max-height: 319px) {
+  #panel.defeat .record { display: none }
+}
+body.reduced[data-death]::after,
+body.reduced[data-death] #game,
+body.reduced #panel.defeat :is(#result, .dialog-actions, .pad-nav) { animation: none !important }

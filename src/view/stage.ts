@@ -48,7 +48,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   const heroMotion = new HeroMotion()
   const air = atmosphere(floor.ground, clock, parish)
   const shadeHero = contactShadows(floor.ground, hero, 1, false, parish)
-  const fx = makeEffects(scene, chase, clock, chapel?.sources ?? [], air.ripples, hero)
+  const fx = makeEffects(scene, chase, clock, chapel?.sources ?? [], air.ripples, hero, parish)
 
   function resize() {
     const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight)
@@ -78,7 +78,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     chase.update(camera, duel, dt, time, endTime)
     if (parish) sightline.adjust(camera, duel.hero, parish.height, parish.gates, dt, duel.locked ? duel.kind : undefined)
     heroMotion.update(hero, duel, time, dt, endTime, parish)
-    const { active, step, packTargets } = updateEnemies(duel, time, dt, endTime)
+    const { active, actors, steps } = updateEnemies(duel, time, dt, endTime)
     const storm = time % 19.4
     const lightning = chase.reducedMotion ? 0 :
       Math.max(0, 1 - Math.abs(storm - 9.05) * 12, 0.62 - Math.abs(storm - 9.28) * 6)
@@ -86,21 +86,28 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     chapel?.update(time, lightning, camera.position, duel.hero)
     district?.update(camera, lightning)
     fx.footfall(hero, heroMotion.gait.step)
-    if (active) fx.footfall(active.model, step)
-    const { hurt, flash } = fx.draw(duel, dt, endTime, active)
+    actors.forEach((actor, i) => {
+      if (actor && steps[i]) fx.footfall(actor.model, steps[i])
+    })
+    const { hurt, flash } = fx.draw(duel, dt, endTime, actors)
     shadeHero()
     air.update(dt)
     floor.render(renderer, scene, camera, clock.value)
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)
     film.finish(renderer, camera, moon, parish?.height ?? 0, time, hurt, flash, lightning)
-    active?.target.getWorldPosition(target).project(camera)
-    if (duel.foes.length > 1) packTargets.forEach((joint, i) => {
-      const mark = joint.getWorldPosition(pack[i] ??= new Vector3())
-      mark.y += 1.39
+    if (active) active.target.getWorldPosition(target).project(camera)
+    else target.set(0, 0, 2)
+    pack.length = actors.length
+    actors.forEach((actor, i) => {
+      const mark = pack[i] ??= new Vector3()
+      if (!actor) return mark.set(0, 0, 2)
+      const kind = duel.foes[i].kind
+      actor.target.getWorldPosition(mark)
+      mark.y += kind === 'hound' ? 1.39 : kind === 'fiend' ? 1.46 : kind === 'bell' ? 2.34 : 1.05
       mark.project(camera)
     })
-    return { hero: heroMotion.gait.step, fiend: step, target, pack }
+    return { hero: heroMotion.gait.step, fiend: steps, target, pack }
   }
   function unlock(duel: Duel) {
     duel.viewYaw = -camera.rotation.y

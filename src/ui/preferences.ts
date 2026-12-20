@@ -69,7 +69,7 @@ export function loadCase(): CaseFile {
     const data = JSON.parse(raw)
     if (!data || typeof data !== 'object') return result
     result.fiend = data.fiend === true
-    result.sluice = result.fiend && data.sluice === true
+    result.sluice = data.sluice === true
     result.bell = result.sluice && data.bell === true
     result.doors = result.sluice && data.doors === true
     if (data.rest === 1 || (result.sluice && data.rest === 2)) result.rest = data.rest

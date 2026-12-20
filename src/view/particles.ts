@@ -1,7 +1,8 @@
 import {
   AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry,
-  Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Scene,
+  Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Object3D,
 } from 'three'
+import { floorAt, type GateState } from '../game/layout.ts'
 import { randomSource } from '../game/math.ts'
 
 const count = 2200
@@ -32,7 +33,7 @@ export class Particles {
   private geometry = new InstancedBufferGeometry()
   private next = 0
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     const g = this.geometry
     g.setIndex(geo.index)
     g.setAttribute('position', geo.getAttribute('position'))
@@ -51,7 +52,7 @@ export class Particles {
         varying vec3 vLight;
         varying float stretch;
         void main() {
-          vec4 eye = viewMatrix * vec4(origin,1.);
+          vec4 eye = modelViewMatrix * vec4(origin,1.);
           vec2 v = (viewMatrix * vec4(speed,0.)).xy;
           float tail = length(v);
           vec2 dir = tail > .0001 ? v / tail : vec2(0.,1.);
@@ -123,13 +124,23 @@ export class Particles {
     p.velocity.set(rnd() * 1.36 - 0.48, 0.28 + rnd() * 1.61, rnd() * 0.92 - 0.46)
   }
 
-  update(dt: number) {
+  update(dt: number, gates?: GateState) {
     let n = 0
     for (const p of this.pool) {
       if (p.age >= p.life) continue
       p.age += dt
       p.velocity.y -= dt * p.gravity
       p.position.addScaledVector(p.velocity, dt)
+      // Sparks bounce at their own elevation, even after the camera has
+      // climbed a flight. Retire them at a wall or a discontinuous ledge.
+      if (gates && p.gravity > 0) {
+        const floor = floorAt(p.position, gates)
+        if (floor === undefined || Math.abs(floor - p.floor) > .4) {
+          p.life = 0
+          continue
+        }
+        p.floor = floor
+      }
       if (p.position.y < p.floor + 0.015 && p.velocity.y < 0) {
         p.position.y = p.floor + 0.015
         p.velocity.y *= -0.36

@@ -3,11 +3,12 @@ import { fiend } from '../art/fiend.ts'
 import type { Materials } from '../art/materials.ts'
 import { group } from '../art/model.ts'
 import type { Rig } from '../art/rig.ts'
-import { Duel } from '../game/duel.ts'
+import { Duel, type Foe } from '../game/duel.ts'
 import { enemies, enemyIds, roadPack, type EnemyId } from '../game/layout.ts'
 import { distance, ramp } from '../game/math.ts'
 import type { Parish } from '../game/parish.ts'
 import { contactShadows } from './atmosphere.ts'
+import { stairPose } from './enemySteps.ts'
 import { FiendMotion } from './fiendMotion.ts'
 import { createHound } from './houndMotion.ts'
 import { createKeeper } from './keeperMotion.ts'
@@ -16,7 +17,7 @@ import { createWatch } from './watchMotion.ts'
 export interface Actor {
   model: Rig & { weapon: { tip: Group } }
   target: Group
-  update(duel: Duel, time: number, dt: number, endTime: number): number
+  update(duel: Duel, time: number, dt: number, endTime: number, foe: Foe): number
 }
 
 export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: { value: number }, parish?: Parish) {
@@ -31,8 +32,8 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
         const motion = new FiendMotion()
         return {
           model, target: group(model.chest, 0, .48, -.24),
-          update(duel, time, dt, endTime) {
-            motion.update(model, duel, time, dt, endTime)
+          update(duel, time, dt, endTime, foe) {
+            motion.update(model, duel, time, dt, endTime, foe)
             return motion.gait.step
           },
         }
@@ -43,40 +44,46 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
   const ids: EnemyId[] = parish ? enemyIds : ['fiend']
   const cast = ids.flatMap(id => {
     const spawns = id === 'road' ? roadPack : [enemies[id]]
-    const idle = new Duel(1, enemies[id].kind, undefined, spawns)
     const scale = id === 'bell' ? 1.8 : id === 'fiend' ? 1.48 : 1
-    return spawns.map((spawn, slot) => {
+    return spawns.map((_, slot) => {
       const actor = create(id, slot)
-      const shade = contactShadows(ground, actor.model, scale, id === 'road')
-      return { id, slot, actor, spawn, idle, shade }
+      const shade = contactShadows(ground, actor.model, scale, id === 'road', parish)
+      return { id, slot, actor, shade }
     })
   })
-  const packTargets = cast.filter(entry => entry.id === 'road').map(entry => entry.actor.target)
+  // The Keeper waits in the nave outside the world simulation until the veil
+  // closes. All other bodies belong to the live simulation even out of combat.
+  const vigil = new Duel(1, 'bell', undefined, [enemies.bell])
+  const actors: (Actor | undefined)[] = []
+  const steps: number[] = []
 
   return (duel: Duel, time: number, dt: number, endTime: number) => {
-    let active: Actor | undefined, step = 0
-    for (const { id, slot, actor, spawn, idle, shade } of cast) {
-      const fighting = !parish || parish.enemy === id
-      // Pack slots persist through lock changes. Only the selected actor drives
-      // the lock marker and weapon effects, but all survivors keep animating.
-      const state = fighting ? duel : idle
-      const foe = state.foes[slot]
+    const floor = duel.height(duel.hero)
+    actors.length = steps.length = duel.foes.length
+    actors.fill(undefined)
+    steps.fill(0)
+    for (const { id, slot, actor, shade } of cast) {
+      const waiting = id === 'bell' && duel.inWorld && !parish?.file.bell
+      const state = waiting ? vigil : duel
+      const i = state.foes.findIndex(f => f.id === id && f.slot === slot)
+      const foe = state.foes[i]
       const root = actor.model.root
-      const height = parish ? spawn.y - parish.height : 0
-      const age = fighting ? (foe?.deathTime ?? 0) + endTime : 0
-      // Idle actors keep their own rig and pose even when another foe engages.
-      root.visible = fighting ? !!foe && (foe.health > 0 || age < 1.58)
-        : parish.alive(id) && Math.abs(height) < 5 && distance(duel.hero, spawn) < 44
+      const age = waiting ? 0 : (foe?.deathTime ?? 0) + endTime
+      root.visible = !!foe && (foe.health > 0 || age < 1.58) && distance(duel.hero, foe) < 44
       if (root.visible) {
-        const foot = actor.update(state, time, dt, age)
-        root.position.y = height - (id === 'road' && !foe.health ? 1.5 * ramp(.7, 1.43, age) : 0)
-        if (fighting && foe === duel.fiend) {
-          active = actor
-          step = foot
+        const foot = actor.update(state, time, dt, age, foe)
+        const height = state.height(foe)
+        if (state.inWorld) stairPose(actor.model, foe, height)
+        root.position.y = height - floor
+        if (!foe.health && state.inWorld) root.position.y -= 1.5 * ramp(.7, 1.43, age)
+        if (!waiting) {
+          actors[i] = actor
+          steps[i] = foot
         }
       }
       shade()
     }
-    return { active, step, packTargets }
+    const selected = duel.foes.indexOf(duel.fiend)
+    return { active: actors[selected], actors, steps }
   }
 }

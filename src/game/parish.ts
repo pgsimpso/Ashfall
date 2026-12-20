@@ -1,7 +1,7 @@
-import { Duel, still, type Move } from './duel.ts'
+import { Duel, type Move } from './duel.ts'
 import {
-  areaAt, battleBoundary, bowl, constrain, elevation, enemies, enemyIds, evidence, hoist,
-  inside, lanterns, roadPack, type Area, type EnemyId, type GateState,
+  areaAt, bellBoundary, clearDoor, elevation, enemies, enemyIds, evidence, hoist,
+  lanterns, type Area, type EnemyId, type GateState,
 } from './layout.ts'
 import { angleDelta, bearing, clamp, distance, lerp, ramp } from './math.ts'
 import { maxFlasks, maxFocus, tick, type Command } from './moves.ts'
@@ -30,10 +30,8 @@ const doorDuration = 1.08, sluiceDuration = 0.69
 export class Parish {
   readonly file: CaseFile
   readonly gates: GateState
-  readonly defeated = new Set<EnemyId>()
   duel!: Duel
-  enemy: EnemyId | null = null
-  autoLock = true
+  private world!: Duel
   gesture = 0
   inspecting: number | null = null
   notice = ''
@@ -47,7 +45,6 @@ export class Parish {
   private doorTime = 0
   private sluiceTime = 0
   private arriving = false
-  private ending = false
 
   constructor(file: CaseFile = newCase(), save: (file: CaseFile) => void = () => {}) {
     this.file = file
@@ -57,10 +54,12 @@ export class Parish {
   }
 
   get hero() { return this.duel.hero }
+  get enemy() { return this.duel.kind === 'bell' ? 'bell' : null }
+  get defeated() { return new Set(enemyIds.filter(id => !this.alive(id))) }
   get area(): Area { return areaAt(this.hero, this.gates)! }
   get height() { return elevation(this.area, this.hero.z, this.gates) }
   get flasks() { return maxFlasks + (this.file.clues & 1) }
-  get riding() { return this.ride > 0 }
+  get riding() { return this.ride > 0 && this.area === 'lift' }
   get inspect() { return this.inspecting !== null }
   get doorProgress() { return this.file.doors ? 1 - this.doorTime / doorDuration : 0 }
   get sluiceProgress() { return this.file.sluice ? 1 - this.sluiceTime / sluiceDuration : 0 }
@@ -73,23 +72,19 @@ export class Parish {
     this.duel.burstPower = this.file.clues & 4 ? 1.35 : 1
   }
 
-  private explore() {
-    const previous = this.duel
-    this.duel = new Duel(1, 'roam', (body, before) => constrain(body, before, this.gates))
-    if (previous) {
-      Object.assign(this.hero, previous.hero, { action: null, time: 0, combo: 0, comboTime: 0, pushX: 0, pushZ: 0 })
-      this.duel.viewYaw = previous.locked ? bearing(previous.hero, previous.fiend) : previous.viewYaw
-      this.duel.viewPitch = previous.locked ? 0.19 : previous.viewPitch
-    }
-    this.enemy = null
-    this.ending = false
-    this.empower()
+  private releaseTarget() {
+    if (!this.duel.locked) return
+    this.duel.viewYaw = bearing(this.hero, this.duel.fiend)
+    this.duel.viewPitch = .19
+    this.duel.locked = false
   }
 
   private replenish() {
-    this.defeated.clear()
-    if (this.file.fiend) this.defeated.add('fiend')
-    if (this.file.bell) this.defeated.add('bell')
+    if (this.file.fiend) {
+      const fiend = this.world.foes.find(f => f.id === 'fiend')!
+      fiend.health = 0
+      fiend.deathTime = 10
+    }
     Object.assign(this.hero, { health: 100, stamina: 100, focus: maxFocus, flasks: this.flasks })
   }
 
@@ -102,8 +97,9 @@ export class Parish {
     this.gates.sluice = this.file.sluice
     this.gates.lift = this.file.rest === 2 ? 0 : -9
     this.gates.veil = this.file.bell
-    this.explore()
-    Object.assign(this.hero, { x, z, yaw, vx: 0, vz: 0, immune: 0, regenDelay: 0 })
+    this.duel = this.world = Duel.world(this.gates)
+    this.empower()
+    Object.assign(this.hero, { x, z, yaw })
     this.duel.viewYaw = yaw
     this.arriving = this.file.rest === 0
     this.duel.viewPitch = this.file.rest === 0 ? -0.12 : 0.1
@@ -111,55 +107,27 @@ export class Parish {
   }
 
   alive(id: EnemyId) {
-    return !this.defeated.has(id) || this.enemy === id
+    if (id === 'bell') return !this.file.bell
+    return this.world.foes.some(f => f.id === id && f.health > 0)
   }
 
-  private nearby(extended: boolean): EnemyId | null {
-    for (const id of enemyIds) {
-      const e = enemies[id]
-      if (!this.alive(id) || this.height !== e.y) continue
-      if (id === 'fiend') {
-        if (distance(this.hero, bowl) < 9.2) return id
-      } else if (id === 'bell') {
-        if (inside(this.hero, -9.45, 9.45, -33, -10.1)) return id
-      } else {
-        if (id === 'east' && this.hero.x < 40) continue
-        const reach = extended ? 8.1 : 6.23
-        if (id === 'road') {
-          if (this.hero.z >= 14 && roadPack.some(f => distance(this.hero, f) <= reach)) return id
-        } else if (distance(this.hero, e) <= reach) return id
-      }
-    }
-    return null
-  }
-
-  private engage(id: EnemyId) {
-    const prev = this.duel, foe = enemies[id]
-    const fight = new Duel(1, foe.kind, battleBoundary(id), id === 'road' ? roadPack : [foe])
-    fight.enterFrom(prev)
-    fight.locked = this.autoLock
-    this.duel = fight
-    this.enemy = id
+  private enterNave() {
+    this.releaseTarget()
+    this.world.events.length = 0
+    this.duel = new Duel(1, 'bell', bellBoundary, [enemies.bell])
+    this.duel.enterFrom(this.world)
+    this.duel.locked = true
     this.noticeTime = 0
     this.empower()
   }
 
   acquire() {
-    this.autoLock = true
-    const id = this.nearby(true)
-    if (this.riding || this.gesture > 0 || !id) {
-      this.say('No target', 1)
-      return
-    }
-    this.engage(id)
+    if (this.riding || this.gesture > 0 || this.duel.result) return
+    if (!this.duel.acquire()) this.say('No target', 1)
   }
 
   command(command: Command) {
     if (this.riding || this.gesture > 0) return
-    if (!this.enemy && (command === 'burst' || command === 'heavy' || command === 'light')) {
-      const id = this.nearby(true)
-      if (id) this.engage(id)
-    }
     this.duel.command(command)
   }
 
@@ -169,7 +137,7 @@ export class Parish {
   }
 
   prompt(): Prompt | null {
-    if (this.enemy || this.riding || this.gesture > 0) return null
+    if (this.enemy || this.duel.result || this.riding || this.gesture > 0) return null
     const h = this.hero
     for (let i = 0; i < evidence.length; i++) {
       if (!(this.file.clues & (1 << i)) && distance(h, evidence[i]) < 2.65) {
@@ -182,11 +150,11 @@ export class Parish {
     if (!this.file.doors && Math.hypot(h.x, h.z) < 3.05) {
       return { use: 'door', text: h.z > 0 ? 'Try doors' : 'Open shortcut' }
     }
-    if (this.file.fiend && !this.file.sluice && distance(h, { x: 15.8, z: -39.1 }) < 4.25) {
+    if (!this.file.sluice && distance(h, { x: 15.8, z: -39.1 }) < 4.25) {
       return { use: 'gate', text: 'Raise gate' }
     }
     if (this.area === 'lift') return { use: 'lift', text: this.gates.lift === 0 ? 'Descend' : 'Ascend' }
-    if (distance(h, hoist) < 4.8 && this.height !== this.gates.lift) return { use: 'lift', text: 'Call lift' }
+    if (!this.ride && distance(h, hoist) < 4.8 && this.height !== this.gates.lift) return { use: 'lift', text: 'Call lift' }
     if (!this.gates.veil && Math.hypot(h.x, h.z + 8) < 3.12) return { use: 'veil', text: 'Cross veil' }
     if (this.file.bell && Math.hypot(h.x, h.z + 33) < 3.25) return { use: 'altar', text: 'Pray' }
     return null
@@ -213,13 +181,16 @@ export class Parish {
         this.say('Shortcut opened')
         break
       case 'rest':
+        this.releaseTarget()
         this.file.rest = i
+        this.world.resetWorld()
         this.replenish()
         this.gestureYaw = bearing(this.hero, lanterns[i])
         this.gesture = gestureDuration
         this.say('Saved · Enemies return')
         break
       case 'clue':
+        this.releaseTarget()
         this.inspecting = i
         this.file.clues |= 1 << i
         this.empower()
@@ -234,6 +205,7 @@ export class Parish {
         this.say('Bridge open')
         break
       case 'lift':
+        if (this.area === 'lift') this.releaseTarget()
         this.ride = 3.85
         this.destination = this.gates.lift === 0 ? -9 : 0
         this.liftYaw = this.duel.viewYaw
@@ -242,6 +214,7 @@ export class Parish {
         this.gates.veil = true
         break
       case 'altar':
+        this.releaseTarget()
         this.say(this.file.clues === 7 ? 'Case closed' : 'Evidence ' + this.clueCount + '/3')
         this.gestureYaw = bearing(this.hero, { x: 0, z: -34.21 })
         this.gesture = gestureDuration
@@ -261,7 +234,7 @@ export class Parish {
       if (this.duel.elapsed > 1.09) this.arriving = false
     }
     if (!this.file.bell) this.file.elapsed += tick
-    if (this.riding) {
+    if (this.ride > 0) {
       this.ride = Math.max(0, this.ride - tick)
       const u = ramp(3.85, 0, this.ride)
       this.gates.lift = lerp(this.destination === 0 ? -9 : 0, this.destination, u)
@@ -277,7 +250,10 @@ export class Parish {
     // the investigator. The grate is 2.3 m up halfway through its travel.
     if (this.doorTime > 0) {
       this.doorTime = Math.max(0, this.doorTime - tick)
-      this.gates.doors = this.doorProgress >= 0.84
+      if (!this.gates.doors && this.doorProgress >= 0.84) {
+        this.gates.doors = true
+        for (const foe of this.world.foes) if (foe.health > 0) clearDoor(foe, this.gates)
+      }
     }
     if (this.sluiceTime > 0) {
       this.sluiceTime = Math.max(0, this.sluiceTime - tick)
@@ -288,39 +264,24 @@ export class Parish {
       this.gesture = Math.max(0, this.gesture - tick)
       if (!this.gesture) this.inspecting = null
     }
-    if (!this.enemy && this.gesture === 0 && !this.riding) {
-      const id = this.nearby(false)
-      if (id) this.engage(id)
-    }
+    if (this.duel.inWorld && !this.file.bell && this.area === 'nave' && this.hero.z < -10.1) this.enterNave()
     const d = this.duel
-    d.step(this.riding || this.gesture > 0 ? still : move)
-    if (d.result) this.recordEnd()
-    else if (d.regular && d.foes.every(f => !f.health || distance(d.hero, f) > 9.4)) {
-      // Outrunning one survivor back through the den must not immediately
-      // respawn the entire pack on top of the player.
-      if (this.enemy !== 'road' || !this.nearby(true)) this.explore()
+    d.step(move, this.riding || this.gesture > 0)
+    const slain = d.inWorld && !this.file.fiend && !this.alive('fiend')
+    if (slain) this.file.fiend = true
+    if (d.result === 'lose') this.file.deaths++
+    if (d.result === 'win' && this.enemy === 'bell') {
+      this.file.bell = true
+      this.signals.push('victory')
     }
-  }
-
-  private recordEnd() {
-    if (this.ending) return
-    this.ending = true
-    if (this.duel.result === 'lose') {
-      this.file.deaths++
-    } else if (this.enemy) {
-      this.defeated.add(this.enemy)
-      if (this.enemy === 'fiend' || this.enemy === 'bell') {
-        this.file[this.enemy] = true
-        this.signals.push('victory')
-      }
-    }
-    this.persist(this.file)
+    if (slain || d.result) this.persist(this.file)
   }
 
   leaveBattle() {
-    const id = this.enemy
-    if (!id || this.duel.result !== 'win') return
-    this.explore()
-    if (id === 'fiend') this.say('Fiend slain')
+    if (this.enemy !== 'bell' || this.duel.result !== 'win') return
+    this.releaseTarget()
+    this.world.enterFrom(this.duel)
+    this.duel = this.world
+    Object.assign(this.hero, { action: null, time: 0, combo: 0, comboTime: 0, pushX: 0, pushZ: 0 })
   }
 }

@@ -6,7 +6,7 @@ import type { Parish } from './parish.ts'
 export function waypoint(game: Parish) {
   const { file, hero: { x, z }, gates } = game
   const mark = (label: string, x: number, z: number) => ({ label, x, z })
-  if (game.enemy || game.riding || game.gesture) return null
+  if (game.enemy === 'bell' || game.riding || game.gesture) return null
   if (file.bell) {
     const nearby = evidence.find((point, i) => !(file.clues & (1 << i)) && point.y === game.height &&
       Math.hypot(x - point.x, z - point.z) < 8)
@@ -37,7 +37,6 @@ export function waypoint(game: Parish) {
     case 'bridge':
       return mark('Cistern', 25, -42)
     case 'cistern':
-      if (!file.fiend) return mark('Ash Fiend', 25, -44.4)
       if (!file.sluice) return mark('Brass wheel', 16.9, -40.7)
       if (Math.abs(z + 42) > 1.4) return mark('Lift', 20, -42)
       return mark('Lift', hoist.x, hoist.z)

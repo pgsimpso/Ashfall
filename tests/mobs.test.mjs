@@ -9,6 +9,68 @@ function advance(d, seconds, input = still) {
   for (let i = 0; i < Math.round(seconds / tick); i++) d.step(input)
 }
 
+test('closed doors stop targeting, pursuit, axe swings, enemy hits and shockwaves', () => {
+  const gates = { doors: false, sluice: false, veil: false, lift: -9 }
+  const d = Duel.world(gates)
+  const guard = d.foes.find(f => f.kind === 'watch')
+  Object.assign(d.hero, { x: 0, z: 1, yaw: 0 })
+  Object.assign(guard, { x: 0, z: -1, yaw: Math.PI, alerted: true, memory: 5, attack: 'jab', time: .55 })
+  assert.equal(d.acquire(), false)
+  d.waves.push({ x: 0, z: -1, radius: 2, hit: false, foe: guard })
+  d.command('light')
+  advance(d, 1.5)
+  assert.equal(d.hero.health, 100)
+  assert.equal(guard.health, guard.maxHealth)
+  assert.ok(d.hero.z >= .58 && guard.z <= -.58)
+  gates.doors = true
+  assert.equal(d.acquire(), true)
+  assert.equal(d.fiend, guard)
+  d.command('light')
+  advance(d, .3)
+  assert.ok(guard.health < guard.maxHealth)
+  assert.equal(d.events.find(e => e.kind === 'strike').foe, guard)
+})
+
+test('the optional Fiend stays dangerous across the bridge and dies without stopping play', () => {
+  const gates = { doors: false, sluice: false, veil: false, lift: -9 }
+  const d = Duel.world(gates)
+  const fiend = d.foes.find(f => f.kind === 'fiend')
+  Object.assign(d.hero, { x: 25, z: -34, yaw: Math.PI })
+  d.viewYaw = Math.PI
+  advance(d, 2.1, { ...still, forward: 1 })
+  assert.ok(d.hero.z > -31)
+  assert.equal(d.kind, 'fiend')
+  assert.equal(d.locked, false)
+  for (let i = 0; i < 10 / tick && !d.events.some(e => e.kind === 'warning'); i++) d.step()
+  assert.ok(fiend.z > -33)
+  assert.ok(d.events.some(e => e.kind === 'warning' && e.foe === fiend))
+  assert.ok(d.acquire())
+  Object.assign(fiend, { health: 5, stun: 1 })
+  d.command('burst')
+  advance(d, .75)
+  assert.equal(fiend.health, 0)
+  assert.equal(d.result, null)
+  assert.equal(d.kind, 'roam')
+  assert.equal(d.locked, false)
+  assert.equal(d.events.find(e => e.kind === 'down').foe, fiend)
+  assert.ok(fiend.deathTime > 0)
+})
+
+test('a foe cannot see or attack the lift from the opposite landing', () => {
+  const gates = { doors: false, sluice: true, veil: false, lift: -9 }
+  const d = Duel.world(gates)
+  const choir = d.foes.find(f => f.kind === 'choir')
+  Object.assign(choir, { x: -2.5, z: -42, yaw: Math.PI / 2, attack: 'hook', time: 1.1 })
+  Object.assign(d.hero, { x: -1, z: -42, yaw: -Math.PI / 2 })
+  assert.equal(d.targetable(choir), false)
+  d.command('burst')
+  advance(d, .4)
+  assert.equal(d.hero.health, 100)
+  assert.equal(choir.health, choir.maxHealth)
+  gates.lift = 0
+  assert.equal(d.targetable(choir), true)
+})
+
 test('the three patrols have distinct openings, and only the choir guard chains a return', () => {
   for (const [id, pattern] of Object.entries({
     road: ['pounce', 'maul', 'tail'],

@@ -186,7 +186,7 @@ export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFl
     const raised = parish.sluiceProgress
     grate.position.y = -9 + ramp(0, 1, raised) * 4.6
     valve.rotation.z = raised * tau * 1.5
-    glow.visible = parish.file.fiend && !parish.file.sluice
+    glow.visible = !parish.file.sluice
     glow.material.opacity = .7 + .3 * Math.sin(clock.value * 3)
   }
 }

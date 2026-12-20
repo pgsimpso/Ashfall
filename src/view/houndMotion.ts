@@ -13,8 +13,7 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
   let previous: Duel | undefined, attack: Attack | null = null
   let phase = 0, trot = 0, at = 0, forward = 1, right = 0
 
-  function update(duel: Duel, time: number, dt: number, endTime: number) {
-    const f = duel.foes[slot]
+  function update(duel: Duel, time: number, dt: number, endTime: number, f = duel.foes[slot]) {
     const t = time + slot * .637
     if (duel !== previous) {
       previous = duel
