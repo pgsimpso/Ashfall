@@ -1,6 +1,9 @@
 import { angleDelta, bearing, clamp, distance, offset, ramp, type Point } from './math.ts'
 import { watchAttack, watchBlocks, watchSpacing, watchStats } from './watch.ts'
-import { areaAt, constrain, enemies, floorAt, houndRounds, patrolPeriod, roadPack, type EnemyId, type GateState } from './layout.ts'
+import {
+  areaAt, constrain, enemies, floorAt, houndRounds, patrolPeriod, roadPack, watchPeriod, watchRounds,
+  type EnemyId, type GateState,
+} from './layout.ts'
 import { nextStep, visible } from './navigation.ts'
 import {
   actions, arena, attacks, knellDelay, comboWindow, flaskHealth, isRing, maxFlasks, maxFocus, rollEnd, rollStart, staggerDuration, tick,
@@ -116,17 +119,16 @@ function makeFoe(kind: Species, home: Spawn, slot: number, level: number, alerte
 }
 export type Foe = ReturnType<typeof makeFoe>
 
-function prowl(f: Foe, time: number) {
-  const route = houndRounds[f.slot]
+function patrol(f: Foe, route: readonly (Spawn & { leave: number })[], time: number, pace: number, turnRate: number) {
   const target = route.find(stop => time < stop.leave) ?? route[0]
   const gap = distance(f, target)
   const heading = gap > .0001 ? bearing(f, target) : target.yaw
   const turn = angleDelta(f.yaw, heading)
-  f.yaw += clamp(turn, -2 * tick, 2 * tick)
+  f.yaw += clamp(turn, -turnRate * tick, turnRate * tick)
   if (gap <= .0001) return
   // The schedule only changes the destination. Turn, then walk there
   // from the current position, including after a chase.
-  const speed = Math.min(1.16, Math.hypot(f.vx, f.vz) + 3 * tick, Math.sqrt(6 * gap))
+  const speed = Math.min(pace, Math.hypot(f.vx, f.vz) + 3 * tick, Math.sqrt(6 * gap))
   move(f, heading, Math.min(gap, speed * tick * ramp(.52, .06, Math.abs(turn))))
 }
 
@@ -280,18 +282,23 @@ export class Duel {
 
   private sense(input: Move) {
     const h = this.hero
-    // A careful approach can skirt a hound's gaze. Sprinting on wet stone
-    // or fighting next to a resting animal carries beyond its blind side.
-    const fighting = h.action && (h.action === 'roll' || actions[h.action].damage > 0)
+    const action = h.action && actions[h.action]
+    const attacking = action && action.damage > 0
     const running = !h.action && input.sprint && this.canSprint && Math.hypot(input.forward, input.right) > .6
-    const hearing = fighting ? 5.5 : running ? 6.15 : 3.15
+    // Hounds hear the wind-up. A watchman hears the swing at contact,
+    // leaving time to land a quiet first blow from behind.
+    const houndHearing = h.action === 'roll' || attacking ? 5.5 : running ? 6.15 : 3.15
+    const watchHearing = h.action === 'roll' || (attacking && h.time >= action.contact) ? 5.5 : running ? 6.15 : 1.12
     for (const f of this.foes) {
       if (f.health <= 0) continue
       const gap = distance(f, h)
       let reach = f.alerted ? 16 : f.kind === 'fiend' ? 10.9 : 7.4
       if (!f.alerted && f.kind === 'hound') {
         const facing = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= .71
-        reach = facing ? 6.23 : hearing
+        reach = facing ? 6.23 : houndHearing
+      } else if (!f.alerted && isGuard(f.kind)) {
+        const facing = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= .94
+        reach = facing ? 7.4 : watchHearing
       }
       if (gap <= reach && this.clear(f, h)) {
         this.alert(f)
@@ -339,7 +346,7 @@ export class Duel {
     applyRecoil(h, h0, this.boundary)
     if (this.foes.length > 1) this.separatePack(interacting)
     this.foes.forEach((f, i) => velocity(f, starts[i]))
-    if (this.inWorld) this.patrolTick = (this.patrolTick + 1) % (patrolPeriod / tick)
+    if (this.inWorld) this.patrolTick++
     velocity(h, h0)
   }
 
@@ -446,7 +453,7 @@ export class Duel {
     if (this.locked) return distance(h, this.fiend) > 1.42
     // The closest pursuer may be at our back. Only a body inside the
     // forward strike can check an unlocked swing's momentum.
-    return this.kind === 'roam' || !this.foes.some(f => f.health > 0 && distance(h, f) <= 1.42
+    return !this.foes.some(f => f.health > 0 && distance(h, f) <= 1.42
       && Math.abs(angleDelta(h.yaw, bearing(h, f))) <= swingArc && this.clear(h, f))
   }
 
@@ -529,12 +536,14 @@ export class Duel {
 
   private strike(f: Foe, action: Action, primary: boolean) {
     const h = this.hero, a = actions[action]
-    if (this.inWorld && !f.alerted) this.alert(f)
-    const exposed = f.stun > 0 || (f.attack && f.time > attacks[f.attack].contact)
     const burst = action === 'burst'
+    const blocked = burst && isGuard(f.kind) && watchBlocks(f, h)
+    const ambush = !burst && !f.alerted && isGuard(f.kind) &&
+      Math.abs(angleDelta(f.yaw, bearing(f, h))) > 2 * Math.PI / 3
+    if (this.inWorld && !f.alerted) this.alert(f)
+    const exposed = ambush || f.stun > 0 || (f.attack && f.time > attacks[f.attack].contact)
     // The lantern staggers the whole cone but concentrates heat on one foe.
     const power = burst ? this.burstPower * (primary ? 1 : 0.5) : this.axePower * (exposed ? 1.2 : 1)
-    const blocked = burst && isGuard(f.kind) && watchBlocks(f, h)
     const damage = Math.round(a.damage * power * (blocked ? 0.4 : 1))
     f.health = Math.max(0, f.health - damage)
     f.flinch = 0.24
@@ -564,7 +573,7 @@ export class Duel {
         }
         f.poise += a.poise * (burst ? 0.65 : 1.15)
       } else f.poise += profiles[f.kind].regular ? a.poise * 2.25 : a.poise
-      if (f.poise >= 100) {
+      if (f.poise >= 100 || (ambush && action === 'heavy')) {
         f.stun = staggerDuration
         f.attack = null
         f.followUp = false
@@ -605,7 +614,11 @@ export class Duel {
     if (!f.attack) {
       if (this.gates) {
         if (!f.alerted && f.kind === 'hound' && areaAt(f, this.gates) === 'quay') {
-          return prowl(f, this.patrolTick * tick)
+          return patrol(f, houndRounds[f.slot], (this.patrolTick % (patrolPeriod / tick)) * tick, 1.16, 2)
+        }
+        if (!f.alerted && isGuard(f.kind)) {
+          const route = watchRounds[f.kind]
+          if (route.floor(f)) return patrol(f, route.stops, (this.patrolTick % (watchPeriod / tick)) * tick, route.pace, 1.8)
         }
         const goal = f.alerted ? h : f.home
         if (goal === f.home && distance(f, goal) < 0.08) {
@@ -633,6 +646,7 @@ export class Duel {
         // long pounce must still leave time for a second dodge.
         if (this.foes.length > 1) this.nextPackContact = contact + (f.kind === 'hound' ? 0.72 : 0.54)
       } else if (isGuard(f.kind)) {
+        if (Math.abs(angleDelta(f.yaw, bearing(f, h))) > 1.2) return
         const { direction, speed } = watchSpacing(f, dist, f.kind)
         move(f, f.yaw + direction, tick * speed)
       } else if (dist > 2.25) {

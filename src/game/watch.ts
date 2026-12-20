@@ -8,10 +8,9 @@ export function watchStats(kind: Guard) {
   return { hp: kind === 'watch' ? 235 : 220, speed: approach, clearance: .91, regular: true }
 }
 
-// A free polearm can intercept a frontal lantern blast. Baiting a strike
-// or getting behind the guard leaves the lantern at full power.
+// Only a guard who saw the attack coming can raise a free polearm in time.
 export function watchBlocks(f: Foe, hero: Point) {
-  return !f.attack && !f.stun && Math.abs(angleDelta(f.yaw, bearing(f, hero))) < 1.18
+  return f.alerted && !f.attack && !f.stun && Math.abs(angleDelta(f.yaw, bearing(f, hero))) < 1.18
 }
 
 // Both weapons punish backing away. Closing on the diver denies his long

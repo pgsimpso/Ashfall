@@ -80,6 +80,32 @@ export function inside(p: Point, x1: number, x2: number, z1: number, z2: number)
   return p.x >= x1 && p.x <= x2 && p.z >= z1 && p.z <= z2
 }
 
+// The walks stay on the open stone floors. A watchman who has chased the
+// player onto a bridge or around a corner navigates back before resuming.
+const forebay = (p: Point) => inside(p, 40, 49, -27, -4)
+const cloister = (p: Point) => inside(p, -24, -15.8, -40, -1.54)
+export const watchPeriod = 26
+export const watchRounds = {
+  watch: {
+    floor: forebay, pace: 1.28,
+    stops: [
+      { ...enemies.east, leave: .75 },
+      { x: 44.1, z: -12.4, yaw: -2.68, leave: 6.35 },
+      { x: 45.7, z: -13.35, yaw: 1.53, leave: 13.65 },
+      { x: 44, z: -19.5, yaw: -1.04, leave: 21.25 },
+    ],
+  },
+  choir: {
+    floor: cloister, pace: 1.36,
+    stops: [
+      { ...enemies.west, leave: .95 },
+      { x: -20.4, z: -22.65, yaw: .12, leave: 6.95 },
+      { x: -21.2, z: -20.1, yaw: -1.7, leave: 14.45 },
+      { x: -19.85, z: -14.4, yaw: 2.65, leave: 21.15 },
+    ],
+  },
+} as const
+
 export function areaAt(p: Point, gates: GateState): Area | undefined {
   if (inside(p, -10, 11, 14, 40)) {
     if (inside(p, engine.x - 1.82, engine.x + 1.82, engine.z - 4.55, engine.z + 4.55)) return
@@ -90,12 +116,12 @@ export function areaAt(p: Point, gates: GateState): Area | undefined {
   if (inside(p, 22.63, 27.37, -3, 13)) return 'descent'
   if (inside(p, 19, 31, -14, -3.35) || inside(p, 22.63, 27.37, -3.35, -3)) return 'intake'
   if (inside(p, 23.13, 26.87, -34, -14)) return 'bridge'
-  if (inside(p, 31, 40, -9.67, -6.33) || inside(p, 40, 49, -27, -4)
+  if (inside(p, 31, 40, -9.67, -6.33) || forebay(p)
     || inside(p, 26.87, 40, -25.67, -22.33)) return 'foundry'
   if (distance(p, bowl) <= 9.74) return 'cistern'
   if (gates.sluice && inside(p, 2.3, 16, -43.77, -40.23)) return 'cistern'
   if (inside(p, -2.3, 2.3, -44.05, -39.95)) return 'lift'
-  if (inside(p, -24, -2.3, -44, -40) || inside(p, -24, -15.8, -40, -1.54)) return 'gallery'
+  if (inside(p, -24, -2.3, -44, -40) || cloister(p)) return 'gallery'
   if (inside(p, -15.8, -6.3, -6.16, -2.84)) return 'porch'
   if (inside(p, -9.45, 9.45, -7.53, -0.58)) return 'porch'
   if (gates.doors && inside(p, -1.88, 1.88, -0.59, 0.59)) return 'porch'

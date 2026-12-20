@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Duel } from '../src/game/duel.ts'
 import { areaAt, constrain, walkable } from '../src/game/layout.ts'
-import { distance } from '../src/game/math.ts'
+import { angleDelta, distance } from '../src/game/math.ts'
 import { tick } from '../src/game/moves.ts'
 import { clearFraction, nextStep, visible } from '../src/game/navigation.ts'
 
@@ -77,7 +77,7 @@ test('a route updates when the shortcut, veil, sluice or lift changes', () => {
   assert.equal(nextStep(porch, nave, gates), nave)
 })
 
-test('an alerted watchman rounds a blind corner then returns home after losing the player', () => {
+test('an alerted watchman rounds a blind corner then rejoins his rounds after losing the player', () => {
   const gates = closed(), world = Duel.world(gates)
   const guard = world.foes.find(f => f.kind === 'watch')
   Object.assign(guard, { x: 42, z: -15, alerted: true, memory: 5.25 })
@@ -94,7 +94,12 @@ test('an alerted watchman rounds a blind corner then returns home after losing t
   advance(5)
   assert.ok(distance(guard, world.hero) < 4)
   Object.assign(world.hero, point(0, 35))
-  advance(22)
+  advance(29)
   assert.equal(guard.alerted, false)
-  assert.ok(distance(guard, guard.home) < .1)
+  const quiet = Duel.world(gates)
+  for (let i = 0; i < Math.round(world.elapsed / tick); i++) quiet.step()
+  const expected = quiet.foes.find(f => f.kind === 'watch')
+  assert.ok(distance(expected, guard.home) > 3)
+  assert.ok(distance(guard, expected) < .001)
+  assert.ok(Math.abs(angleDelta(guard.yaw, expected.yaw)) < .001)
 })
