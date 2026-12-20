@@ -13,6 +13,9 @@ export type Place = Point & { y: number }
 export const engine = { x: -5.15, y: -3, z: 27.6 }
 export const bowl = { x: 25, y: -9, z: -42 }
 export const hoist = { x: 0, z: -42 }
+// Both pairs have a flared plinth projecting into the doorway approaches.
+export const entryPier = { x: 3.38, z: .29, clearance: 1.04 }
+export const veilPier = { x: 3.65, z: -8.19, clearance: 1.14 }
 
 // Shared by the simulation and architecture. Rectangles meet at open edges.
 // The walkable area is inset from railings by the investigator's body radius.
@@ -46,6 +49,11 @@ export const enemies = {
 } as const
 export type EnemyId = keyof typeof enemies
 export const enemyIds = Object.keys(enemies) as EnemyId[]
+export const roadPack = [
+  enemies.road,
+  { x: 22.7, y: -3, z: 21.8, yaw: -1.09 },
+  { x: 23.4, y: -3, z: 15.65, yaw: -2.04 },
+] as const
 
 export function inside(p: Point, x1: number, x2: number, z1: number, z2: number) {
   return p.x >= x1 && p.x <= x2 && p.z >= z1 && p.z <= z2
@@ -59,7 +67,7 @@ export function areaAt(p: Point, gates: GateState): Area | undefined {
   if (inside(p, -4.36, 4.36, 0.58, 14)) return 'steps'
   if (inside(p, 11, 30, 13, 24)) return 'quay'
   if (inside(p, 22.63, 27.37, -3, 13)) return 'descent'
-  if (inside(p, 19, 31, -14, -3)) return 'intake'
+  if (inside(p, 19, 31, -14, -3.35) || inside(p, 22.63, 27.37, -3.35, -3)) return 'intake'
   if (inside(p, 23.13, 26.87, -34, -14)) return 'bridge'
   if (inside(p, 31, 40, -9.67, -6.33) || inside(p, 40, 49, -27, -4)
     || inside(p, 26.87, 40, -25.67, -22.33)) return 'foundry'
@@ -98,11 +106,18 @@ export function floorAt(p: Point, gates: GateState) {
 export function constrain(p: Point, before: Point, gates: GateState) {
   const height = floorAt(before, gates)
   if (height === undefined) throw new Error('No floor beneath actor')
+  // The west side of the cage faces a solid wall below the upper landing.
+  if (gates.lift < 0 && before.x < 0 && areaAt(before, gates) === 'lift') p.x = Math.max(p.x, -1.76)
   const allowed = () => {
     const y = floorAt(p, gates)
     if (y === undefined || Math.abs(height - y) > 0.09) return false
     // The open leaves project out over the steps from hinges at ±2.42 m.
     if (gates.doors && p.z >= 0 && p.z < 2.9 && Math.abs(Math.abs(p.x) - 2.42) < 0.54) return false
+    if (y === 0) {
+      const x = Math.abs(p.x)
+      if (Math.hypot(x - entryPier.x, p.z - entryPier.z) < entryPier.clearance
+        || Math.hypot(x - veilPier.x, p.z - veilPier.z) < veilPier.clearance) return false
+    }
     return !lanterns.some(lamp => y === lamp.y && distance(p, lamp) < 0.71)
   }
   const z = p.z

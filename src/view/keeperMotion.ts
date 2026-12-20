@@ -5,7 +5,7 @@ import type { XYZ } from '../art/model.ts'
 import type { Duel } from '../game/duel.ts'
 import { clamp, ramp, smooth } from '../game/math.ts'
 import { attacks, knellDelay, staggerDuration } from '../game/moves.ts'
-import { blend, Gait, mix3, upperBody, type Pose } from './motion.ts'
+import { blend, Gait, mix3, type Pose } from './motion.ts'
 
 // Bearing, height and radius from the feet. Interpolating the flail on an
 // arc keeps it outside the body as it sweeps from one side to the other.
@@ -28,12 +28,13 @@ function play(t: number, ...keys: [number, Frame][]) {
 }
 
 function stance(t: number): Frame {
-  const breath = Math.sin(t * 1.57)
+  const breath = Math.sin(t * 1.76), sway = Math.sin(t * 2.07)
   return {
-    height: 1.945 + .018 * breath, torso: [-.18 + .03 * breath, -.14, .08],
-    head: [-.1, .11, -.31 + .049 * Math.sin(1.78 * t)],
-    left: [-1.23, -1.06, -.36], right: [1.31, -.43 + .04 * breath, -.56],
-    grip: [.04, 0, .16], orbit: [1.12, .32, 1.58],
+    height: 1.945 + .018 * breath, torso: [-.19 + .038 * breath, -.14 + .051 * sway, .071],
+    head: [-.1, .11 - .04 * sway, -.31 + .064 * Math.sin(1.78 * t)],
+    left: [-1.18 + .101 * sway, -.879 + .067 * breath, -.68 - .113 * sway],
+    right: [1.31, -.43 + .08 * breath, -.56 + .065 * sway],
+    grip: [.04, .11 * sway, .16], orbit: [1.12, .32, 1.58],
   }
 }
 
@@ -68,9 +69,14 @@ const across: Frame = {
   orbit: [-1.69, 1.44, 4.18],
 }
 const summon: Frame = {
-  height: 2.07, torso: [.23, .04, -.04], head: [.32, -.09, .48],
-  left: [-2.04, 2.5, -.11], right: [2.04, 2.43, -.36], grip: [1.16, -.61, 1.29],
+  height: 2.07, torso: [.23, .12, -.099], head: [.32, -.09, .48],
+  left: [-1.93, 2.79, -.64], right: [2.24, 2.19, -.24], grip: [1.16, -.61, 1.29],
   orbit: [1.32, 2.62, 3.27],
+}
+const gather: Frame = {
+  height: 1.88, torso: [-.13, -.21, .093], head: [.03, .18, .19],
+  left: [-1.93, 1.204, -.82], right: [2.1, 1.92, -.035], grip: [.86, -.67, .98],
+  orbit: [1.59, 1.54, 3.132],
 }
 const toll: Frame = {
   height: 1.12, torso: [-.92, -.06, .11], head: [-.15, .21, -.43],
@@ -98,9 +104,11 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
     const f = duel.fiend
     model.root.position.set(f.x, 0, f.z)
     model.root.rotation.y = -f.yaw
-    gait.update(f, !f.attack && !f.stun && !duel.result, dt, true)
+    gait.update(f, !f.attack && !f.stun && !duel.result, dt, true, 20)
     const idle = stance(t)
     gait.walk(idle, true)
+    idle.left[2] -= Math.cos(gait.phase) * .24 * gait.amount
+    idle.left[1] += gait.amount * (.155 + .155 * Math.cos(gait.phase))
     idle.orbit[0] += gait.amount * (.46 + .1 * Math.sin(gait.phase))
 
     let pose = idle, advance = 0, jump = 0, warning = 0
@@ -122,20 +130,22 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
           const leap = f.attack === 'leap'
           if (leap) jump = .93 * Math.sin(Math.PI * clamp(1 + at / .72))
           const impact: Frame = leap ? { ...toll, orbit: [0, .32, 2.02] } : cast
-          pose = play(at, [-contact, idle], [-.73, coil], [-.46, overhead],
+          pose = play(at, [-contact, idle], [-.81, coil], [-.46, overhead],
             [-.29, { ...overhead, right: [1.34, 2.42, -1.06], orbit: [.72, 5.86, 3.45] }],
-            [0, impact], [.41, { ...impact, height: impact.height - .14 }], [end, idle])
+            [0, impact], [.166, { ...impact, height: impact.height - .14, head: [-.29, -.02, -.448] }],
+            [end - .12, idle])
           break
         }
         case 'reap':
         case 'sweep':
-          pose = play(at, [-contact, idle], [-.41, drawn], [-.31, drawn],
+          pose = play(at, [-contact, idle], [-.41, { ...drawn, height: 1.61, orbit: [2.073, .774, 3.68] }],
+            [-.31, drawn],
             [0, { ...swing, orbit: [0, .83, attacks[f.attack].reach] }],
             [.28, across], [.38, across], [end, f.followUp ? across : idle])
           break
         case 'return':
           advance = 1 - ramp(.32, end, at)
-          pose = play(at, [-contact, across], [-.28, across],
+          pose = play(at, [-contact, across], [-.28, { ...across, height: 1.485, orbit: [-1.74, .912, 4.02] }],
             [0, { ...swing, right: [.61, .21, -2.06], orbit: [0, 1.14, attacks.return.reach] }],
             [.31, drawn], [end, idle])
           break
@@ -146,10 +156,10 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
             // The delayed second wave gets its own wind-up and contact.
             const echo = at - knellDelay
             warning = Math.max(warning, flare(echo))
-            pose = play(echo, [-.9, toll], [-.24, summon], [0, toll], [end - knellDelay, idle])
+            pose = play(echo, [-.9, toll], [-.525, gather], [-.24, summon], [0, toll], [end - knellDelay, idle])
           } else {
-            pose = play(at, [-contact, idle], [-contact + .36, broken], [-.64, summon],
-              [-.28, summon], [0, toll], [.39, toll], [end, idle])
+            pose = play(at, [-contact, idle], [-contact + .36, broken], [-.776, gather],
+              [-.28, summon], [0, toll], [.17, toll], [.48, broken], [end - .12, idle])
           }
           break
       }
@@ -173,8 +183,15 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
       pose.torso[0] += .11 * recoil
       pose.head[2] += .19 * recoil
     }
-    upperBody(model, pose, true)
-    model.pelvis.position.y += jump
+    model.pelvis.position.y = pose.height + jump
+    model.chest.rotation.set(...pose.torso, 'YXZ')
+    model.head.rotation.set(...pose.head, 'YXZ')
+    // Roll the talons outward with the forearm instead of leaving them
+    // hanging straight down through the whole toll.
+    const reach = ramp(-.62, 2.72, pose.left[1])
+    model.left.pose(pose.left, [-.691, -.38, 1],
+      [.27 + reach * .73, .16 - pose.torso[1] * .33, .08 - .85 * reach + .08 * Math.sin(t * 2.6)])
+    model.right.pose(pose.right, [.49, -.5, 1 - .36 * ramp(.18, 1.61, pose.right[1])], pose.grip)
     // The stationary foot travels back at the ground speed. Only the
     // returning foot eases forward, lifting the long toes off the floor.
     for (let i = 0; i < 2; i++) {

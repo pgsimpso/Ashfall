@@ -12,8 +12,8 @@ function advance(d, seconds, input = still) {
 test('the three patrols have distinct openings, and only the choir guard chains a return', () => {
   for (const [id, pattern] of Object.entries({
     road: ['pounce', 'maul', 'tail'],
-    east: ['jab', 'sweep', 'jab', 'jab'],
-    west: ['sweep', 'jab', 'sweep', 'return'],
+    east: ['harpoon', 'jab', 'sweep', 'harpoon'],
+    west: ['hook', 'return', 'jab', 'sweep'],
   })) {
     const d = new Duel(1, enemies[id].kind)
     advance(d, 20)
@@ -40,17 +40,15 @@ test('a committed pounce covers its full distance but can be sidestepped', () =>
   assert.equal(d.stats.dodges, 0)
 })
 
-test('a heavy hit through half health staggers every patrol without triggering rage', () => {
-  for (const { kind } of [enemies.road, enemies.east, enemies.west]) {
-    const d = new Duel(1, kind)
-    Object.assign(d.hero, { x: d.fiend.x, z: d.fiend.z + 2 })
-    d.command('heavy')
-    advance(d, 0.55)
-    assert.ok(d.fiend.health > 0 && d.fiend.health < d.fiend.maxHealth / 2)
-    assert.equal(d.fiend.phase, 1)
-    assert.equal(d.fiend.attack, null)
-    assert.ok(d.fiend.stun > 0)
-  }
+test('a heavy hit through half health staggers a hound without triggering rage', () => {
+  const d = new Duel(1, enemies.road.kind)
+  Object.assign(d.hero, { x: d.fiend.x, z: d.fiend.z + 2 })
+  d.command('heavy')
+  advance(d, 0.55)
+  assert.ok(d.fiend.health > 0 && d.fiend.health < d.fiend.maxHealth / 2)
+  assert.equal(d.fiend.phase, 1)
+  assert.equal(d.fiend.attack, null)
+  assert.ok(d.fiend.stun > 0)
 })
 
 test('the Keeper lashes at the flail tip and echoes the second-phase knell after 1.07 seconds', () => {

@@ -51,13 +51,13 @@ export class Gait {
   right = 0
   step = 0
 
-  update(body: Strider, moving: boolean, dt: number, giant = false) {
+  update(body: Strider, moving: boolean, dt: number, giant = false, response = 14) {
     if (this.body !== body) {
       this.body = body
       this.phase = this.amount = this.travel = this.forward = this.right = 0
     }
     const speed = Math.hypot(body.vx, body.vz)
-    const blend = 1 - Math.exp(-dt * 14)
+    const blend = 1 - Math.exp(-dt * response)
     this.amount = lerp(this.amount, moving ? clamp(speed / 1.7) : 0, blend)
     const rate = giant ? 3.3 + 1.38 * Math.min(speed, 3) : 5 + 1.85 * Math.min(speed, 5.4)
     if (moving && speed > 0.1) {
@@ -92,16 +92,22 @@ export class Gait {
   footprint(i: number, half = Math.PI / 2) {
     const phase = (this.phase + (1 - i) * Math.PI) % (2 * Math.PI)
     const swing = clamp((phase - 2 * half) / (2 * Math.PI - 2 * half))
-    const stride = (half - Math.min(phase, 2 * half) + smooth(swing) * 2 * half) * this.travel * this.amount
-    return { stride, up: Math.sin(Math.PI * swing) * this.amount }
+    const reach = smooth(swing) * 2 * half
+    const stride = (half - Math.min(phase, 2 * half) + reach) * this.travel * this.amount
+    // Distance along the path from the nearest stationary footprint.
+    const carry = (Math.max(0, phase - 2 * half) + reach - (swing > .5 ? 2 * Math.PI : 0))
+      * this.travel * this.amount
+    return { stride, up: Math.sin(Math.PI * swing) * this.amount, carry }
   }
 
   legs(rig: Rig, h: number, giant: boolean, tuck = 0, lead = 0, lift = 0) {
+    // Short, wide sidesteps keep the guards' boots apart as they circle.
+    const shuffle = Math.abs(this.right) * this.amount
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1
-      const { stride, up } = this.footprint(i, giant ? 1.12 : 1.18)
+      const { stride, up } = this.footprint(i, giant ? 1.12 : 1.18 - .57 * shuffle)
       const z = side * (giant ? 0.184 : 0.153) * (1 - this.amount) - stride * this.forward
-      const x = side * (giant ? 0.339 : 0.185) + stride * this.right
+      const x = side * (giant ? 0.339 : 0.185 + .055 * shuffle) + stride * this.right
       const height = (giant ? 0.151 : 0.106) - h + up * (giant ? 0.201 : 0.155)
       const foot = mix3([x, height + lift, z + lead * side], [side * 0.21, -0.38, 0.048 + side * 0.125], tuck)
       rig.legs[i].pose(foot, [side * (giant ? 0.37 : 0.23), 0, -1],

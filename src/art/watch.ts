@@ -27,7 +27,8 @@ function diver(body: Rig, coat: Group, m: Materials) {
   const copper = m.iron.clone()
   copper.color.set(0xf19550)
   copper.metalness = .43
-  const helmet = group(body.head, 0, .171, -.04)
+  const helmet = group(body.head, 0, .124, -.018)
+  helmet.scale.set(.675, .701, .688)
   ball(helmet, copper, [0, 0, 0], [.224, .241, .228], 32)
   porthole(group(helmet, 0, 0, -.204), m, .147)
   for (const side of [-1, 1]) {
@@ -48,39 +49,41 @@ function diver(body: Rig, coat: Group, m: Materials) {
     [.238, -.228, .442, .036], [.058, -.172, .303, .035], [.031, -.068, .199, .036],
   ], 9, 88, (_, u) => 1 + .12 * Math.cos(tau * u * 36))
   batch(helmet)
-  halo(helmet, [0, 0, -.269], 0x53ebff, .63, .47)
+  halo(helmet, [0, 0, -.269], 0x53ebff, .54, .4)
 
   loft(coat, copper, [
-    [.375, .199, .192], [.428, .296, .237], [.535, .319, .226],
-    [.598, .238, .206], [.64, .201, .202],
-  ], 36, (p, a) => { p.y -= .062 * Math.cos(a) ** 2 })
-  for (const y of [.563, .587, .626]) cylinder(coat, m.brass, [0, y, -.022], .227, .23, .013, 28)
+    [.409, .24, .219], [.46, .273, .23], [.541, .271, .202],
+    [.608, .201, .173], [.64, .177, .166],
+  ], 36, (p, a) => { p.y -= .056 * Math.cos(a) ** 2 })
+  for (const y of [.581, .608, .626]) cylinder(coat, m.brass, [0, y, -.022], .19, .188, .009, 28)
   for (let i = 0; i < 14; i++) {
     const a = tau * i / 14
-    ball(coat, m.brass, [.294 * Math.sin(a), .46 - .064 * Math.cos(a) ** 2, .235 * Math.cos(a)], [.014, .014, .014], 8)
+    ball(coat, m.brass, [.272 * Math.sin(a), .46 - .056 * Math.cos(a) ** 2, .23 * Math.cos(a)], [.01, .01, .01], 8)
   }
 
   for (const s of [-1, 1]) {
-    box(coat, m.hide, [.137 * s, .22, -.171], [.06, .43, .037], .009).rotation.z = -s * .14
-    box(coat, m.brass, [.139 * s, .206, -.193], [.074, .062, .021], .006)
+    box(coat, m.hide, [.121 * s, .205, -.149], [.048, .408, .035], .009).rotation.z = -s * .14
+    box(coat, m.brass, [.121 * s, .206, -.171], [.057, .042, .018], .006)
   }
-  const depth = group(coat, .074, .324, -.234)
+  const depth = group(coat, .074, .313, -.195)
+  depth.scale.setScalar(.77)
   cylinder(depth, m.bronze, [0, 0, 0], .079, .076, .051, 24).rotation.x = Math.PI / 2
   cylinder(depth, m.tape, [0, 0, -.026], .057, .057, .005, 24).rotation.x = Math.PI / 2
   link(depth, m.iron, [0, 0, -.031], [.034, .035, -.031], .005, .002)
   // Three windings of a frayed salvage line, looping over the shoulder.
   for (let i = 0; i < 3; i++) {
-    const x = -.206 - i * .025
+    const x = -.177 - i * .021
     sweep(coat, m.trim, [
-      [x, .52, .18, .02], [x, .614, .015, .02], [x, .55, -.157, .02], [x, .315, -.232, .02],
-      [x - .061, -.056 - i * .034, -.173, .02], [x - .051, -.094 - i * .022, .119, .02],
-      [x, .269, .196, .02], [x, .52, .18, .02],
+      [x, .52, .155, .016], [x, .614, .015, .016], [x, .55, -.157, .016], [x, .315, -.191, .016],
+      [x - .078, .046 - i * .018, -.141, .016], [x - .081, .011 - i * .019, .119, .016],
+      [x, .269, .167, .016], [x, .52, .155, .016],
     ], 8, 84, (a, v) => 1 + .14 * Math.cos(3 * a - v * tau * 22))
   }
 }
 
 function cantor(body: Rig, coat: Group, m: Materials, cloth: MeshStandardMaterial) {
-  const hood = group(body.head)
+  const hood = group(body.head, 0, .027)
+  hood.scale.set(.623, .682, .686)
   loft(hood, cloth, [
     [-.137, .232, .182, .06], [-.034, .187, .162, .03], [.088, .18, .168, .032],
     [.227, .173, .184, .01], [.315, .14, .154, .018], [.398, .048, .077, .062],
@@ -126,9 +129,9 @@ function cantor(body: Rig, coat: Group, m: Materials, cloth: MeshStandardMateria
   for (const side of [-1, 1]) halo(hood, [.055 * side, .157, -.29], 0xff9434, .18, .61)
 
   for (let i = 0; i < 3; i++) {
-    const y = .443 + i * .053
+    const y = .451 + i * .042
     loft(coat, cloth, [
-      [y, .384 - i * .041, .252], [y + .044, .342 - i * .041, .204], [y + .144, .165, .141],
+      [y, .312 - i * .054, .219], [y + .044, .282 - i * .054, .199], [y + .142, .111, .126],
     ], 42, (p, a, v) => {
       p.y += (.065 * Math.cos(a) - .044 * Math.cos(a * 2) + .018 * Math.sin(7 * a + i * .66)) * (1 - v)
       p.z += .011 * Math.sin(11 * a + i)
@@ -152,12 +155,11 @@ function cantor(body: Rig, coat: Group, m: Materials, cloth: MeshStandardMateria
 
 function dress(body: Rig, m: Materials, cloth: MeshStandardMaterial, choir: boolean) {
   const coat = group(body.chest)
-  const size = choir ? .94 : 1.13
+  coat.scale.set(choir ? .771 : .829, 1, .778)
   loft(coat, cloth, [
-    [-.114, .197, .133], [.022, .213, .156], [.124, .195, .157], [.237, .227, .163],
-    [.339, .249, .184], [.448, .269, .19], [.532, .252, .168], [.594, .157, .122], [.658, .119, .111],
+    [-.114, .192, .137], [.022, .217, .156], [.124, .193, .158], [.237, .207, .163],
+    [.339, .232, .184], [.448, .249, .19], [.532, .231, .157], [.594, .136, .108], [.687, .092, .089],
   ], 36, (p, a, v) => {
-    p.x *= size
     p.z += .012 * Math.sin(11 * a - 4 * v) + .007 * Math.cos(a * 7 + v * 5)
     p.y += .013 * Math.sin(4 * a + v * 3)
   })
@@ -165,31 +167,33 @@ function dress(body: Rig, m: Materials, cloth: MeshStandardMaterial, choir: bool
   else diver(body, coat, m)
   batch(coat)
   const belt = group(body.pelvis)
-  loft(belt, m.hide, [[-.085, .252, .203], [.044, .248, .197]], 24)
-  for (let i = 0; i < 14; i++) {
-    const a = i * tau / 14
-    const buckle = group(belt, .245 * Math.sin(a), -.018, .199 * Math.cos(a))
-    buckle.rotation.y = a
-    box(buckle, choir ? m.bronze : m.iron, [0, 0, 0], [.083, .111, .055], .009)
-    ball(buckle, m.brass, [0, 0, .027], [.013, .013, .007], 8)
+  loft(belt, m.hide, [[-.047, .197, .15], [.026, .191, .151]], 32)
+  hoop(belt, m.brass, [0, -.01, -.161], .033, .006).scale.x = 1.31
+  link(belt, m.brass, [-.043, -.01, -.163], [.011, -.01, -.168], .005)
+  for (const a of [.65, -.65, 1.54, -1.54, 2.26, -2.26]) {
+    const loop = group(belt, .194 * Math.sin(a), -.01, .151 * Math.cos(a))
+    loop.rotation.y = a
+    box(loop, m.hide, [0, 0, 0], [.032, .089, .018], .006)
+    ball(loop, m.bronze, [0, -.018, .012], [.008, .008, .005], 8)
   }
   batch(belt)
   const hem = group(body.pelvis)
   const drape = grid(74, 19, (u, v, p) => {
     const t = 1 - v
     const a = (2 * u - 1) * (2.87 - .89 * t)
-    const fold = .031 * Math.cos(12 * a) + .014 * Math.sin(19 * a + u * 4)
+    const fold = .023 * Math.cos(12 * a) + .012 * Math.sin(19 * a + u * 4)
     const fray = .061 * Math.sin(39 * u) + .029 * Math.sin(131 * u) + .014 * Math.sin(292 * u)
     const length = (choir ? .721 : .379) - .091 * Math.sin(2.6 * a + .8)
-    p.set(Math.sin(a) * (.251 + t * (.122 + fold)), -.01 - length * t + fray * t ** 4,
-      Math.cos(a) * (.196 + t * (.074 + fold)) + (choir ? .125 : .034) * t ** 2 + fold)
+    p.set(Math.sin(a) * (.189 + t * (.096 + fold)), -.01 - length * t + fray * t ** 4,
+      Math.cos(a) * (.139 + t * (.074 + fold)) + (choir ? .125 : .034) * t ** 2 + t * fold)
   })
   mesh(hem, drape, cloth)
   const tabs: Group[] = []
   if (choir) {
     for (const side of [-1, 1]) {
-      const tab = group(body.pelvis, .127 * side, -.044, -.218)
-      tab.rotation.z = side * .33
+      const tab = group(body.pelvis, .104 * side, -.027, -.131)
+      tab.scale.x = .76
+      tab.rotation.z = side * .181
       const stole = grid(8, 12, (u, v, p) => {
         const t = 1 - v
         p.set(.134 * (u - .5) + .044 * Math.sin(5 * t) * t, -.68 * t + t ** 4 * .052 * Math.cos(9 * u),
@@ -207,53 +211,72 @@ function dress(body: Rig, m: Materials, cloth: MeshStandardMaterial, choir: bool
 }
 
 function limbs(body: Rig, m: Materials, cloth: MeshStandardMaterial, choir: boolean) {
+  const wool = m.canvas.clone()
+  wool.color.set(choir ? 0x38414a : 0x534234)
+  wool.metalness = .015
+  wool.normalScale.setScalar(.47)
+  loft(body.pelvis, wool, [
+    [-.148, .088, .005], [-.132, .163, .096], [-.074, .184, .128], [-.002, .174, .136],
+  ], 28, (p, a) => {
+    p.z += .008 * Math.sin(9 * a + p.y * 22)
+    p.y += .013 * Math.cos(6 * a)
+  })
   for (const side of [-1, 1]) {
     const arm = side === 1 ? body.right : body.left
     const leg = body.legs[side === 1 ? 1 : 0]
-    clothLimb(arm, choir ? m.iron : cloth, false, side)
-    clothLimb(leg, m.coat, true, side)
+    clothLimb(arm, choir ? wool : cloth, false, side, .71)
+    clothLimb(leg, wool, true, side, .75)
 
     const shoulder = group(arm.upper)
+    shoulder.scale.set(.721, .91, .726)
     if (choir) {
       // Scalloped rows evoke the camail draped over the upper arm.
       for (let i = 0; i < 7; i++) {
         const y = -.19 + .034 * i
-        loft(shoulder, i % 3 ? m.iron : m.bronze, [[y, .128, .146], [y + .042, .109, .114]], 36,
-          (p, a) => { p.y += .008 * Math.sin(12 * a) + .048 * side * Math.sin(a) })
+        const r = .13 - .034 * (i / 6) ** 4
+        loft(shoulder, i % 3 ? m.iron : m.bronze,
+          [[y, r, r * 1.13], [y + .042, r - .018, r - .011]], 36,
+          (p, a) => { p.y += .008 * Math.sin(12 * a) + .031 * side * Math.sin(a) })
       }
     } else {
-      loft(shoulder, m.hide, [[-.138, .115, .118], [-.026, .123, .136], [.071, .077, .076], [.088, .012, .012]])
-      cylinder(shoulder, m.bronze, [0, -.143, 0], .117, .119, .045)
+      loft(shoulder, m.hide, [[-.138, .12, .122], [-.026, .123, .136], [.071, .077, .076], [.088, .012, .012]])
+      cylinder(shoulder, m.bronze, [0, -.143, 0], .124, .125, .029)
     }
     batch(shoulder)
     const cuff = group(arm.lower)
-    loft(cuff, m.iron, [[-.331, .082, .081], [-.264, .079, .085], [-.126, .097, .103], [-.103, .114, .102]], 18)
-    for (const y of [-.317, -.281, -.122]) {
-      const r = y > -.2 ? .111 : .09
-      cylinder(cuff, m.bronze, [0, y, 0], r, r, .024, 14)
+    loft(cuff, m.iron, [[-.341, .052, .053], [-.264, .055, .059], [-.126, .069, .076], [-.103, .074, .079]], 18)
+    for (const y of [-.331, -.291, -.122]) {
+      const r = y > -.2 ? .076 : .057
+      cylinder(cuff, m.bronze, [0, y, 0], r, r, .014, 18)
     }
     batch(cuff)
     const hand = group(arm.end)
+    hand.scale.set(.79, .806, .841)
     ball(hand, m.hide, [0, 0, .025], [.073, .089, .067])
     for (let i = 0; i < 4; i++) {
-      const y = (i - 1.5) * .032
-      sweep(hand, choir ? m.iron : m.hide, [[side * .029, y, .049, .022], [side * .056, y, -.027, .021],
-        [side * .029, y, -.063, .018], [-side * .031, y, -.049, .014]], 7, 8)
+      const y = (i - 1.5) * .031, d = Math.abs(i - 1.7)
+      sweep(hand, choir ? m.iron : m.hide, [[side * .027, y, .053, .021], [side * .057, y, -.022, .02],
+        [side * .034, y - .004, -.069 + .006 * d, .018], [-side * .019, y, -.061, .016],
+        [-side * .043, y - .003, -.024 - .014 * d, .012]], 8, 11)
     }
-    link(hand, m.hide, [-side * .052, .04, .023], [-side * .044, .018, -.052], .031, .023)
+    sweep(hand, m.hide, [[-side * .028, .054, .048, .031], [-side * .062, .044, .012, .03],
+      [-side * .061, .023, -.036, .021], [-side * .034, .01, -.058, .014]], 8, 9)
     batch(hand)
     const boot = group(leg.lower)
-    loft(boot, m.hide, [[-.438, .09, .103], [-.361, .097, .103], [-.239, .105, .104], [-.146, .116, .126]], 16)
-    for (const y of [-.375, -.241, -.157]) {
-      const r = .137 + .078 * y
-      cylinder(boot, m.iron, [0, y, 0], r, r, .04, 12)
+    loft(boot, m.hide, [[-.456, .061, .073], [-.366, .065, .074], [-.237, .076, .087, .012],
+      [-.166, .083, .097, .019], [-.12, .086, .091, .016]], 22)
+    for (const y of [-.381, -.193, -.136]) {
+      const r = y < -.3 ? .069 : .087
+      cylinder(boot, m.iron, [0, y, y < -.3 ? 0 : .017], r, r, .019, 16).scale.z = 1.16
     }
     batch(boot)
     const shoe = group(leg.end)
-    loft(shoe, m.hide, [[-.092, .094, .182, -.063], [-.049, .096, .186, -.062],
-      [.037, .092, .134, -.026], [.093, .091, .106, 0]], 18)
-    ball(shoe, m.iron, [0, -.054, -.164], [.1, .055, .101])
-    cylinder(shoe, m.iron, [0, -.088, -.06], .097, .1, .035).scale.z = 1.86
+    loft(shoe, m.hide, [[-.092, .067, .148, -.061], [-.048, .069, .151, -.062],
+      [-.023, .064, .135, -.053], [.033, .062, .093, -.016], [.081, .064, .079, 0]], 22)
+    ball(shoe, m.iron, [0, -.058, -.146], [.065, .039, .078])
+    loft(shoe, m.rubber, [[-.105, .067, .154, -.068], [-.096, .073, .157, -.068],
+      [-.077, .072, .157, -.068]], 28, (p, a) => { p.x *= 1 - .12 * Math.sin(3 * a) ** 2 })
+    cylinder(shoe, m.rubber, [0, -.101, -.068], .069, .068, .008, 22).scale.z = 2.23
     batch(shoe)
   }
 }
@@ -261,13 +284,13 @@ function limbs(body: Rig, m: Materials, cloth: MeshStandardMaterial, choir: bool
 function polearm(root: Group, m: Materials, choir: boolean) {
   const shaft = group(root)
   const wood = group(shaft)
-  cylinder(wood, m.wood, [0, .359, 0], .032, .029, 1.96, 12)
+  cylinder(wood, m.wood, [0, .359, 0], .026, .023, 1.96, 12)
   cylinder(wood, m.iron, [0, -.65, 0], .001, .048, .165, 8)
   for (const y of [-.61, -.46, .15, .857, 1.087, 1.169]) {
-    cylinder(wood, m.brass, [0, y, 0], .041, .041, .036, 10)
+    cylinder(wood, m.brass, [0, y, 0], .032, .032, .029, 10)
   }
   for (let i = 0; i < 15; i++) {
-    const wrap = cylinder(wood, m.hide, [0, -.387 + i * .034, 0], .035, .035, .032, 9)
+    const wrap = cylinder(wood, m.hide, [0, -.387 + i * .034, 0], .029, .029, .032, 9)
     wrap.rotation.z = -.25
   }
   const edge = m.steel.clone()
@@ -309,7 +332,7 @@ function polearm(root: Group, m: Materials, choir: boolean) {
 }
 
 export function watch(scene: Object3D, m: Materials, choir: boolean) {
-  const body = rig(scene, [choir ? .243 : .277, .531, -.012], [.365, .375], .121, [.462, .463], [0, .636, -.044])
+  const body = rig(scene, [choir ? .185 : .195, .531, -.012], [.365, .375], .1, [.462, .463], [0, .636, -.044])
   const cloth = m.coat.clone()
   cloth.color.set(choir ? 0x246469 : 0xac7336)
   cloth.roughness = choir ? 1.71 : .94
@@ -317,6 +340,6 @@ export function watch(scene: Object3D, m: Materials, choir: boolean) {
   limbs(body, m, cloth, choir)
   const weapon = polearm(body.right.end, m, choir)
   const model = { ...body, weapon: { tip: weapon.tip } }
-  const target = group(body.chest, 0, .399, -.197)
+  const target = group(body.chest, 0, .399, -.148)
   return { model, target, hem, tabs, adjust: weapon.adjust }
 }

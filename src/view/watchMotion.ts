@@ -3,8 +3,9 @@ import type { Materials } from '../art/materials.ts'
 import type { XYZ } from '../art/model.ts'
 import { watch } from '../art/watch.ts'
 import type { Duel } from '../game/duel.ts'
-import { ramp } from '../game/math.ts'
-import { attacks, staggerDuration } from '../game/moves.ts'
+import { clamp, ramp } from '../game/math.ts'
+import { actions, attacks, staggerDuration } from '../game/moves.ts'
+import { watchBlocks } from '../game/watch.ts'
 import { blend, Gait, mix3, sequence, upperBody, type Pose } from './motion.ts'
 
 // The shaft points along +Y in the fist. Elevation zero levels the point.
@@ -23,6 +24,10 @@ function stance(t: number, choir: boolean): Pose {
   }
 }
 
+const guard: Pose = {
+  height: .846, torso: [-.183, -.106, -.023], head: [-.074, .098, .15],
+  right: [.353, .368, -.532], grip: grip(-1.551, .366), left: [-.28, .59, -.548],
+}
 const draw: Pose = {
   height: .839, torso: [-.142, -.624, -.106], head: [.054, .54, .09],
   right: [.425, .322, .189], grip: grip(-.3, -.09), left: [-.192, .266, -.75],
@@ -30,6 +35,18 @@ const draw: Pose = {
 const thrust: Pose = {
   height: .795, torso: [-.44, .45, -.142], head: [.32, -.37, .132],
   right: [.206, .32, -.784], grip: grip(-.122, -.047), left: [-.623, .383, .281],
+}
+const crouch: Pose = {
+  height: .703, torso: [-.533, -.573, -.169], head: [.438, .535, .195],
+  right: [.546, .42, .215], grip: grip(-.194, .036), left: [-.326, .214, -.955],
+}
+const pierce: Pose = {
+  height: .724, torso: [-.677, .55, -.12], head: [.53, -.483, .112],
+  right: [.18, .29, -1.091], grip: grip(-.107, -.021), left: [-.635, .523, .249],
+}
+const raised: Pose = {
+  height: .953, torso: [.084, -.612, .163], head: [-.171, .517, -.135],
+  right: [.514, 1.025, .216], grip: grip(2.225, .768), left: [-.183, .479, -.711],
 }
 const opened: Pose = {
   height: .88, torso: [-.238, -.966, -.17], head: [.173, .824, .171],
@@ -58,6 +75,7 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
   const offset = new Vector3(), orientation = new Euler()
   let previous: { pose: Pose; slide: number } | undefined
   let interrupted: typeof previous
+  let block = 0
 
   function update(duel: Duel, t: number, dt: number, endTime: number) {
     const f = duel.fiend
@@ -68,7 +86,7 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     gait.walk(idle)
     idle.right[2] -= .16 * gait.amount * Math.cos(gait.phase)
     idle.grip[2] = 0
-    let pose = idle, warning = 0, slide = 0, lead = 0, fold = 0
+    let pose = idle, warning = 0, slide = 0, lead = 0, fold = 0, jump = 0
     let brace = choir ? 0 : 1
     if (duel.events.some(e => e.kind === 'win' || e.kind === 'stagger')) interrupted = previous
     if (duel.result === 'win' || f.stun > 0) {
@@ -88,22 +106,43 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       const reverse = f.attack === 'return'
       const recover = f.followUp ? 0 : ramp(.342, end, at)
       const ready = reverse ? 1 : ramp(0, .305, time)
-      warning = ramp(-.45, -.244, at) * (1 - ramp(0, .179, at))
+      warning = ramp(f.attack === 'harpoon' ? -.66 : -.45, -.244, at) * (1 - ramp(0, .179, at))
       brace *= 1 - ready * (1 - recover)
       lead = .21 * ramp(-.337, -.018, at) * (1 - ramp(.115, .35, at))
-      if (f.attack === 'jab') {
+      if (f.attack === 'harpoon') {
+        // Settle low and sight along the shaft, then launch. Keep a short
+        // thrust grounded if the player moved in before the aim locked.
+        jump = Math.sin(Math.PI * clamp((at + .48) / .48)) * ramp(.81, 3.45, f.stride)
+        pose = sequence(at, [-spec.contact, idle], [-.883, { ...crouch, right: [.534, .35, -.222] }],
+          [-.69, crouch], [-.48, crouch],
+          [-.182, thrust], [0, pierce], [.18, pierce], [.61, draw], [end, idle])
+        lead = .301 * ramp(-.4, -.04, at) * (1 - ramp(.17, .655, at))
+      } else if (f.attack === 'jab') {
         pose = sequence(at, [-spec.contact, idle], [-.352, draw], [-.173, draw],
           [0, thrust], [.147, thrust], [.4, { ...thrust, right: [.367, .168, -.493] }], [end, idle])
       } else {
         // Keep the bill extended and crossed through the chained backswing.
         slide = (.42 - (reverse ? .07 * ramp(0, .3, time) : 0)) * ready * (1 - recover)
-        pose = sequence(at, [-spec.contact, reverse ? crossed : idle], [-.376, reverse ? crossed : opened],
-          [-.229, reverse ? crossed : opened], [0, slash], [.234, reverse ? opened : crossed])
+        const windup = f.attack === 'hook' ? raised : reverse ? crossed : opened
+        pose = sequence(at, [-spec.contact, reverse ? crossed : idle],
+          [f.attack === 'hook' ? -.692 : -.376, windup], [-.229, windup],
+          [0, slash], [.234, reverse ? opened : crossed])
         // Arc around the breastplate to clear the shaft on the return.
         const arc = (reverse ? 1 : -1) * at
         if (arc > 0 && arc < .23) pose.right[0] += .26 * Math.sin(arc * Math.PI / .23)
         pose = blend(pose, idle, recover)
       }
+    }
+    // A guard can begin an attack on the same tick a burst lands. Ease
+    // the polearm out of the block even in that transition.
+    block = Math.max(0, block - dt * 9)
+    if (duel.hero.action === 'burst' && !duel.result && watchBlocks(f, duel.hero)) {
+      const at = duel.hero.time - actions.burst.contact
+      block = ramp(-actions.burst.contact, -.044, at) * (1 - ramp(.033, .234, at))
+    }
+    if (block > 0) {
+      pose = blend(pose, guard, block)
+      brace = Math.max(brace, block)
     }
     if (f.flinch > 0 && !duel.result) {
       const recoil = Math.sin(Math.PI * f.flinch / .24)
@@ -121,9 +160,10 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       const hand = mix3(pose.left, [x + offset.x, y + offset.y, z + offset.z], brace)
       model.left.pose(hand, [-.49, -.65, .91], mix3([0, .43, 0], pose.grip, brace))
     }
-    gait.legs(model, pose.height, false, fold, lead)
+    model.pelvis.position.y += .204 * jump
+    gait.legs(model, pose.height, false, fold, lead, .084 * jump)
     adjust(slide, warning)
-    hem.rotation.x = -.08 - gait.amount * (.19 + .082 * Math.cos(2 * gait.phase)) - .26 * lead
+    hem.rotation.x = -.08 - gait.amount * (.19 + .082 * Math.cos(2 * gait.phase)) - .26 * lead - .37 * jump
     hem.rotation.z = .057 * gait.amount * Math.sin(gait.phase) + .014 * Math.sin(clock.value * 1.7)
     for (let i = 0; i < tabs.length; i++) {
       const { lower, upper } = model.legs[i]

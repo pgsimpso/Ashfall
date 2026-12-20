@@ -1,12 +1,12 @@
 // All distances in metres, times in seconds. Animation and simulation share contact times.
 export const actions = {
-  light:  { cost: 16, contact: 0.155, duration: 0.425, reach: 2.20, step: 0.72, damage: 29, poise: 12 },
-  return: { cost: 17, contact: 0.17, duration: 0.46, reach: 2.28, step: 0.54, damage: 34, poise: 16 },
-  cleave: { cost: 21, contact: 0.265, duration: 0.61, reach: 2.42, step: 0.70, damage: 45, poise: 28 },
-  heavy:  { cost: 32, contact: 0.395, duration: 0.805, reach: 2.52, step: 1.00, damage: 68, poise: 46 },
+  light:  { cost: 16, contact: 0.12, duration: 0.355, reach: 2.20, step: 0.72, damage: 29, poise: 12 },
+  return: { cost: 17, contact: 0.138, duration: 0.396, reach: 2.28, step: 0.54, damage: 34, poise: 16 },
+  cleave: { cost: 21, contact: 0.225, duration: 0.53, reach: 2.42, step: 0.70, damage: 45, poise: 28 },
+  heavy:  { cost: 32, contact: 0.325, duration: 0.69, reach: 2.52, step: 1.00, damage: 68, poise: 46 },
   burst:  { cost: 0, contact: 0.235, duration: 0.62, reach: 7.5, step: 0, damage: 54, poise: 100 },
   heal:   { cost: 0, contact: 0.545, duration: 0.89, reach: 0, step: 0, damage: 0, poise: 0 },
-  roll:   { cost: 21, contact: 0, duration: 0.524, reach: 0, step: 2.64, damage: 0, poise: 0 },
+  roll:   { cost: 21, contact: 0, duration: 0.4, reach: 0, step: 2.86, damage: 0, poise: 0 },
   hurt:   { cost: 0, contact: 0, duration: 0.327, reach: 0, step: 0, damage: 0, poise: 0 },
 }
 export type Action = keyof typeof actions
@@ -20,7 +20,9 @@ export const attacks = {
   leap:   { contact: 1.18, duration: 2.48, reach: 2.78, arc: 1.25, step: 5.2, damage: 36 },
   nova:   { contact: 1.46, duration: 2.85, reach: 2.25, arc: Math.PI, step: 0, damage: 32 },
   rage:   { contact: 1.92, duration: 3.06, reach: 2.25, arc: Math.PI, step: 0, damage: 30 },
-  jab:    { contact: 0.73, duration: 1.54, reach: 2.46, arc: 0.68, step: 0.84, damage: 16 },
+  jab:    { contact: 0.56, duration: 1.18, reach: 2.46, arc: 0.68, step: 0.84, damage: 20 },
+  harpoon: { contact: 1.06, duration: 2.31, reach: 2.77, arc: 0.355, step: 4.15, damage: 29 },
+  hook:   { contact: 1.125, duration: 2.04, reach: 3.23, arc: 1.66, step: 1.38, damage: 26 },
   pounce: { contact: 0.87, duration: 1.66, reach: 2.10, arc: 0.64, step: 3.82, damage: 20 },
   maul:   { contact: 0.52, duration: 1.21, reach: 2.20, arc: 0.82, step: 0.68, damage: 13 },
   tail:   { contact: 0.76, duration: 1.48, reach: 2.78, arc: 2.40, step: 0.24, damage: 18 },
@@ -30,10 +32,10 @@ export const attacks = {
 }
 export type Attack = keyof typeof attacks
 export const isRing = (attack: Attack) => attack === 'rage' || attack === 'nova' || attack === 'knell'
-export const isSweep = (attack: Attack) => attack === 'sweep' || attack === 'return' || attack === 'reap' || attack === 'tail'
+export const isSweep = (attack: Attack) => attack === 'sweep' || attack === 'return' || attack === 'reap' || attack === 'tail' || attack === 'hook'
 export const knellDelay = 1.07
-export const rollStart = 0.025
-export const rollEnd = 0.373
+export const rollStart = 0.017
+export const rollEnd = 0.278
 export const staggerDuration = 1.64
 export const hall = { width: 1.58, height: 1.78, length: 1.54 }
 export const arena = { x: 7.84, z: 11.75 }

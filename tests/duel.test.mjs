@@ -77,9 +77,9 @@ test('a miss costs stamina, cannot hurt the enemy, and regenerates after recover
 test('late follow-ups buffer into a single three-part axe combo', () => {
   const d = nearby()
   d.fiend.cooldown = 10
-  for (const interval of [0.46, 0.54, 0.71]) {
+  for (const { duration } of [actions.light, actions.return, actions.cleave]) {
     d.command('light')
-    advance(d, interval)
+    advance(d, duration + .04)
   }
   assert.deepEqual(d.events.filter(e => e.kind === 'strike').map(e => e.action), ['light', 'return', 'cleave'])
   assert.equal(d.fiend.health, d.fiend.maxHealth - 29 - 34 - 45)

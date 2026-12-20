@@ -4,7 +4,8 @@ import { Group, MeshStandardMaterial, Vector3 } from 'three'
 import { investigator } from '../src/art/investigator.ts'
 import { Duel } from '../src/game/duel.ts'
 import { tick } from '../src/game/moves.ts'
-import { gestureDuration } from '../src/game/parish.ts'
+import { gestureDuration, Parish } from '../src/game/parish.ts'
+import { descent, steps } from '../src/game/stairs.ts'
 import { HeroMotion } from '../src/view/heroMotion.ts'
 
 // Use the actual limbs, equipment and mantle without loading decal textures.
@@ -64,6 +65,37 @@ test('both boots stay planted through ground contact at walking and sprint speed
   }
 })
 
+test('boots land on the actual treads walking up, down and across each flight', () => {
+  for (const flight of [steps, descent]) for (const yaw of [0, Math.PI, Math.PI / 2]) {
+    const game = new Parish()
+    const motion = new HeroMotion()
+    game.duel.viewYaw = yaw
+    Object.assign(game.hero, { yaw, x: flight.x - 1.6 * Math.sin(yaw), z: (flight.z1 + flight.z2) / 2 })
+    const planted = new Set()
+    for (let i = 0; i < 120; i++) {
+      game.step({ right: 0, forward: 1, sprint: false })
+      motion.update(model, game.duel, i * tick, tick, 0, game)
+      if (i < 33) continue
+      const edge = world(model.axe.edge)
+      assert.ok(edge.y + game.height > flight.height(edge.z), 'axe struck a tread')
+      for (const [index, leg] of model.legs.entries()) {
+        const side = 2 * index - 1
+        let gap = Infinity
+        for (const z of [-.206, .075]) {
+          const sole = leg.end.localToWorld(new Vector3(0, -.106, z))
+          gap = Math.min(gap, sole.y + game.height - flight.height(sole.z))
+        }
+        assert.ok(gap > -.013, 'boot passed through a tread')
+        if (motion.gait.step === side) {
+          assert.ok(gap < .018, 'footfall above the tread')
+          planted.add(side)
+        }
+      }
+    }
+    assert.equal(planted.size, 2)
+  }
+})
+
 test('buffered swings and dodge continue from the last pose without crossing the air pack', () => {
   const duel = new Duel(1, 'roam', () => {})
   const motion = new HeroMotion()
@@ -73,12 +105,14 @@ test('buffered swings and dodge continue from the last pose without crossing the
   for (let i = 0; i < 220; i++) {
     if ([2, 30, 80].includes(i)) duel.command('light')
     if (i === 140) duel.command('roll')
-    const previous = world(model.axe.edge)
+    // The roll now travels over 13 cm on its first simulation tick. Measure
+    // the motion of the axe relative to its wielder.
+    const previous = world(model.axe.edge).sub(world(model.root))
     duel.step()
     motion.update(model, duel, 1200 + duel.elapsed, tick, 0)
     if (duel.events.some(event => event.kind === 'action')) {
       moves.push(duel.hero.action)
-      assert.ok(world(model.axe.edge).distanceTo(previous) < 0.13, duel.hero.action)
+      assert.ok(world(model.axe.edge).sub(world(model.root)).distanceTo(previous) < 0.13, duel.hero.action)
     }
     for (let v = 0; v < vertices.count; v++) {
       assert.ok(vertices.getX(v) < -0.1 || vertices.getZ(v) >= 0.47)

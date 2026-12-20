@@ -1,4 +1,4 @@
-import type { Object3D } from 'three'
+import { Color, type Object3D } from 'three'
 import { hound } from '../art/hound.ts'
 import type { Materials } from '../art/materials.ts'
 import { tau } from '../art/model.ts'
@@ -6,21 +6,25 @@ import type { Duel } from '../game/duel.ts'
 import { angleDelta, clamp, lerp, ramp } from '../game/math.ts'
 import { attacks, staggerDuration, type Attack } from '../game/moves.ts'
 
-export function createHound(scene: Object3D, m: Materials, clock: { value: number }) {
-  const { model, target, jaw, glass, flare, tip, tail } = hound(scene, m)
+export function createHound(scene: Object3D, m: Materials, clock: { value: number }, slot = 0) {
+  const { model, target, jaw, glass, flare, tip, tail } = hound(scene, m, slot)
+  const tint = new Color([0xffffff, 0x98d5ff, 0xff955e][slot])
   const paws = [model.left, model.right, ...model.legs]
   let previous: Duel | undefined, attack: Attack | null = null
-  let phase = 0, trot = 0, at = 0
+  let phase = 0, trot = 0, at = 0, forward = 1, right = 0
 
-  function update(duel: Duel, t: number, dt: number, endTime: number) {
-    const f = duel.fiend
+  function update(duel: Duel, time: number, dt: number, endTime: number) {
+    const f = duel.foes[slot]
+    const t = time + slot * .637
     if (duel !== previous) {
       previous = duel
       phase = trot = 0
+      forward = 1
+      right = 0
       attack = null
     }
     // Freeze an interrupted strike and drop out of it, even halfway through a spin.
-    const dead = duel.result === 'win'
+    const dead = f.health <= 0
     const down = dead || f.stun > 0
     const age = dead ? endTime : staggerDuration - f.stun
     if (!down) {
@@ -33,8 +37,17 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     const flinch = down ? 0 : Math.sin(Math.PI * f.flinch / .24)
     const breath = Math.sin(t * 3.4)
     const speed = attack || down || duel.result ? 0 : Math.hypot(f.vx, f.vz)
+    // The outer hounds circle with jaws facing in. Shorten lateral strides
+    // and widen the stance so the paws never cross under the ribcage.
+    if (speed > .1) {
+      const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+      const blend = trot ? 1 - Math.exp(-dt * 22) : 1
+      forward = lerp(forward, (f.vx * s - f.vz * c) / speed, blend)
+      right = lerp(right, (f.vx * c + f.vz * s) / speed, blend)
+    }
+    const stepLength = .77 - .26 * Math.abs(right)
     const last = Math.floor(phase)
-    phase += dt * speed / .77
+    phase += dt * speed / stepLength
     trot = lerp(trot, clamp(speed / 1.8), 1 - Math.exp(-dt * 15))
 
     let crouch = 0, spring = 0, snap = 0, gape = 0, turn = 0, lash = 0
@@ -58,8 +71,11 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     const warning = attack && !down ? pulse(-.42, -.21, .012, .17) : 0
     flare.material.opacity = attack === 'tail' ? 0 : warning
     tail.flare.material.opacity = attack === 'tail' ? warning : 0
+    flare.visible = flare.material.opacity > 0
+    tail.flare.visible = tail.flare.material.opacity > 0
     model.weapon.tip = attack === 'tail' ? tail.tip : tip
-    glass.color.setScalar((1.58 + .15 * Math.sin(clock.value * 4.9) + warning * 3) * (1 - collapse))
+    const pulseLight = .15 * Math.sin(clock.value * 4.9 + slot)
+    glass.color.copy(tint).multiplyScalar((1.58 + pulseLight + warning * 3) * (1 - collapse))
 
     const hop = .21 * Math.sin(Math.PI * ramp(-.29, .29, at)) * lash
     const lift = .63 * spring + hop
@@ -86,16 +102,18 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
       const pair = i === 0 || i === 3 ? 0 : 1
       const cycle = (phase + pair) % 2
       let up = Math.sin(Math.PI * Math.max(0, cycle - 1)) * trot
-      let stride = (cycle <= 1 ? cycle - .5 : .5 - ramp(1, 2, cycle)) * .77 * trot
+      const stride = (cycle <= 1 ? cycle - .5 : .5 - ramp(1, 2, cycle)) * stepLength * trot
+      let travel = stride * forward
       if (attack === 'maul') {
         const step = clamp((at + .33) / .165 - pair)
         up += Math.sin(Math.PI * step) * weight
-        stride += (ramp(-.33, 0, at) - ramp(0, 1, step)) * f.stride * weight
+        travel += (ramp(-.33, 0, at) - ramp(0, 1, step)) * f.stride * weight
       }
-      const x = side * ((front ? .29 : .22) + .13 * spring + .26 * fall)
+      const span = (front ? .29 : .22) + .13 * spring + .26 * fall + .15 * Math.abs(right) * trot
+      const x = side * span - stride * right
       const y = .105 - height + .195 * up + (front ? .527 : .186) * spring + .33 * hop
       const stance = (1 - trot) * (1 - spring) * side * (front ? .102 : -.179)
-      const z = (front ? -1.05 : .19) + stride + stance - shift + (front ? -.612 : .51) * spring
+      const z = (front ? -1.05 : .19) + travel + stance - shift + (front ? -.612 : .51) * spring
       paw.pose([x, y, z], [side * .19, 0, front ? 1 : -1],
         [-.43 * up - .79 * spring, -side * .108, 0])
     }

@@ -1,5 +1,5 @@
 import {
-  Bone, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Shape, ShapeGeometry,
+  Bone, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, OctahedronGeometry, Shape, ShapeGeometry,
   Skeleton, SkinnedMesh, Uint16BufferAttribute, type Group, type Material, type Object3D,
 } from 'three'
 import { clamp, randomSource } from '../game/math.ts'
@@ -101,13 +101,13 @@ function windowShard(root: Group, m: Materials, glass: MeshBasicMaterial, width:
   for (let i = 1; i < outline.length; i++) {
     const [x, y] = outline[i - 1], [a, b] = outline[i]
     link(pane, m.bronze, [x, y, 0], [a, b, 0], radius, radius, 6)
-    if (i % 2 === 0) ball(pane, m.brass, [a, b, 0], [radius*1.45, radius*1.45, radius*1.45], 7)
+    if (i % 2 === 0) mesh(pane, new OctahedronGeometry(radius * 1.6), m.brass, [a, b, 0])
   }
   const [x, y] = outline[5]
   link(pane, m.armor, [x, y - .024, 0], [x + width * .11, y + height * .108, 0], .018, .001, 6)
 }
 
-function ribs(chest: Group, m: Materials, bone: Material) {
+function ribs(chest: Group, m: Materials, bone: Material, slot: number) {
   const trunk = group(chest)
   const glass = new MeshBasicMaterial({ map: m.map('angel'), side: DoubleSide, vertexColors: true })
   hide(trunk, m.ash, [
@@ -167,16 +167,20 @@ function ribs(chest: Group, m: Materials, bone: Material) {
     windowShard(group(trunk, s*.114,.23,-.579), m, glass, .34,.556,.51,s,0xffc884,.5)
     windowShard(group(trunk, s*.092,.174,-.171), m, glass, .25,.352,.68,s,0xfc6d42,.722)
   }
+  // A chipped crown on one flank and a swept-back crest on the other.
+  const crown = slot === 1 ? .425 : .712
+  const rake = slot === 2 ? .58 : .24
   for (const [z, y, w, h, tilt, tint, centre, cant] of [
     [-1.203,.214,.197,.269,.445,0xcc8464,.708,-.42],[-.976,.256,.26,.479,.31,0xffb36b,.286,.54],
-    [-.732,.261,.396,.712,.24,0xffcb9f,.5,-.65],[-.436,.219,.314,.556,.54,0xa4c0ff,.5,.69],
+    [-.732,.261,.396,crown,rake,0xffcb9f,.5,-.65],[-.436,.219,.314,.556,.54,0xa4c0ff,.5,.69],
     [-.2,.166,.287,.421,.757,0xffc868,.307,-.35],[.025,.11,.28,.38,.924,0xf4794b,.72,.42],
   ]) windowShard(group(trunk, 0, y, z), m, glass, w, h, tilt, 0, tint, centre, cant)
   batch(trunk)
   return glass
 }
 
-function limbShape(limb: Limb, side: number, fore: boolean, m: Materials, bone: Material) {
+function limbShape(limb: Limb, side: number, fore: boolean, m: Materials, bone: Materials['horn'],
+  skin: Materials['ash']) {
   const thigh = group(limb.upper)
   const shin = group(limb.lower)
   const paw = group(limb.end)
@@ -211,9 +215,19 @@ function limbShape(limb: Limb, side: number, fore: boolean, m: Materials, bone: 
     sweep(paw, bone, [[x,-.054,-reach+.066,.021],[x,-.047,-reach+.023,.026],
       [x*1.12,-.068,-reach-.011,.015],[x*1.15,-.101,-reach-.02,.001]], 7, 7)
   }
-  batch(thigh)
-  batch(shin)
-  batch(paw)
+  // Bake the bone tint into each segment to halve limb draw calls across the pack.
+  for (const section of [thigh, shin, paw]) {
+    for (const part of section.children) {
+      if (!(part instanceof Mesh)) continue
+      const color = part.material === bone ? bone.color : m.ash.color
+      const count = part.geometry.getAttribute('position').count
+      const rgb = new Float32Array(count * 3)
+      for (let i = 0; i < count; i++) color.toArray(rgb, i * 3)
+      part.geometry.setAttribute('color', new Float32BufferAttribute(rgb, 3))
+      part.material = skin
+    }
+    batch(section)
+  }
 }
 
 // A single skinned mesh lets the hooked vertebrae, ragged tendons and
@@ -269,7 +283,7 @@ function tailSkin(parent: Group, m: Materials) {
   return { bones, flare, tip }
 }
 
-export function hound(scene: Object3D, m: Materials) {
+export function hound(scene: Object3D, m: Materials, slot = 0) {
   const body = rig(scene, [.214,.101,-.82], [.538,.772], .166, [.517,.797], [0,.096,-1.343])
   const bone = m.horn.clone()
   bone.color.set(0xd7b585)
@@ -278,12 +292,15 @@ export function hound(scene: Object3D, m: Materials) {
   tooth.color.set(0xffebbf)
   tooth.roughnessMap = null
   tooth.roughness = .61
-  const glass = ribs(body.chest, m, bone)
+  const skin = m.ash.clone()
+  skin.color.set(0xffffff)
+  skin.vertexColors = true
+  const glass = ribs(body.chest, m, bone, slot)
   const { jaw, tip, flare } = muzzle(body.head, m, tooth)
   const tail = tailSkin(body.pelvis, m)
   for (const [i, side] of [-1, 1].entries()) {
-    limbShape(i ? body.right : body.left, side, true, m, bone)
-    limbShape(body.legs[i], side, false, m, bone)
+    limbShape(i ? body.right : body.left, side, true, m, bone, skin)
+    limbShape(body.legs[i], side, false, m, bone, skin)
   }
   const model = { ...body, weapon: { tip } }
   const target = group(body.chest, 0, .078, -.763)

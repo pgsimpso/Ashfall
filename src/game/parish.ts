@@ -1,7 +1,7 @@
 import { Duel, still, type Move } from './duel.ts'
 import {
   areaAt, battleBoundary, bowl, constrain, elevation, enemies, enemyIds, evidence, hoist,
-  inside, lanterns, type Area, type EnemyId, type GateState,
+  inside, lanterns, roadPack, type Area, type EnemyId, type GateState,
 } from './layout.ts'
 import { angleDelta, bearing, clamp, distance, lerp, ramp } from './math.ts'
 import { maxFlasks, maxFocus, tick, type Command } from './moves.ts'
@@ -124,8 +124,10 @@ export class Parish {
         if (inside(this.hero, -9.45, 9.45, -33, -10.1)) return id
       } else {
         if (id === 'east' && this.hero.x < 40) continue
-        if (id === 'road' && this.hero.z < 14) continue
-        if (distance(this.hero, e) <= (extended ? 8.1 : 6.23)) return id
+        const reach = extended ? 8.1 : 6.23
+        if (id === 'road') {
+          if (this.hero.z >= 14 && roadPack.some(f => distance(this.hero, f) <= reach)) return id
+        } else if (distance(this.hero, e) <= reach) return id
       }
     }
     return null
@@ -133,9 +135,8 @@ export class Parish {
 
   private engage(id: EnemyId) {
     const prev = this.duel, foe = enemies[id]
-    const fight = new Duel(1, foe.kind, battleBoundary(id))
+    const fight = new Duel(1, foe.kind, battleBoundary(id), id === 'road' ? roadPack : [foe])
     fight.enterFrom(prev)
-    Object.assign(fight.fiend, { x: foe.x, z: foe.z, yaw: foe.yaw })
     fight.locked = this.autoLock
     this.duel = fight
     this.enemy = id
@@ -294,7 +295,11 @@ export class Parish {
     const d = this.duel
     d.step(this.riding || this.gesture > 0 ? still : move)
     if (d.result) this.recordEnd()
-    else if (d.regular && distance(d.hero, d.fiend) > 9.4) this.explore()
+    else if (d.regular && d.foes.every(f => !f.health || distance(d.hero, f) > 9.4)) {
+      // Outrunning one survivor back through the den must not immediately
+      // respawn the entire pack on top of the player.
+      if (this.enemy !== 'road' || !this.nearby(true)) this.explore()
+    }
   }
 
   private recordEnd() {

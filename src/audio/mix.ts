@@ -71,13 +71,18 @@ export class Mix {
     this.rainLevel = level
   }
 
-  private envelope(start: number, length: number, volume: number, attack: number, release: number) {
+  private envelope(start: number, length: number, volume: number, attack: number, release: number, pan = 0) {
     const node = this.ctx.createGain()
     node.gain.setValueAtTime(0, start)
     node.gain.linearRampToValueAtTime(volume, start + attack)
     node.gain.setValueAtTime(volume, Math.max(start + attack, start + length - release))
     node.gain.exponentialRampToValueAtTime(0.0001, start + length)
-    node.connect(this.main)
+    // Pan only the direct sound. The hall reflections still fill both ears.
+    if (Math.abs(pan) > 0.03) {
+      const panner = this.ctx.createStereoPanner()
+      panner.pan.value = pan
+      node.connect(panner).connect(this.main)
+    } else node.connect(this.main)
     node.connect(this.hall)
     return node
   }
@@ -95,18 +100,18 @@ export class Mix {
   }
 
   note(hz: number, volume: number, length: number, delay = 0, attack = 0.006,
-    endHz = hz, pipes = false) {
+    endHz = hz, pipes = false, pan = 0) {
     const voice = this.ctx.createOscillator()
     const t = this.ctx.currentTime + delay
     if (pipes) voice.setPeriodicWave(this.pipes)
     voice.frequency.setValueAtTime(hz, t)
     if (endHz !== hz) voice.frequency.exponentialRampToValueAtTime(endHz, t + length * 0.67)
-    voice.connect(this.envelope(t, length, volume, attack, length * 0.82))
+    voice.connect(this.envelope(t, length, volume, attack, length * 0.82, pan))
     voice.start(t)
     voice.stop(t + length)
   }
 
-  rustle(hz: number, volume: number, length: number, delay = 0) {
+  rustle(hz: number, volume: number, length: number, delay = 0, pan = 0) {
     const t = this.ctx.currentTime + delay
     const air = this.ctx.createBufferSource()
     air.buffer = this.noise
@@ -114,7 +119,7 @@ export class Mix {
     filter.type = 'bandpass'
     filter.frequency.setValueAtTime(hz, t)
     filter.frequency.exponentialRampToValueAtTime(hz * 0.22, t + length)
-    air.connect(filter).connect(this.envelope(t, length, volume, length * 0.11, length * 0.83))
+    air.connect(filter).connect(this.envelope(t, length, volume, length * 0.11, length * 0.83, pan))
     air.start(t, 0, length)
   }
 

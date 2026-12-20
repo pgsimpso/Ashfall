@@ -31,20 +31,23 @@ function fight(game) {
   const d = game.duel
   const foes = { road: 'hound', east: 'watch', west: 'choir', fiend: 'fiend', bell: 'bell' }
   assert.equal(d.kind, foes[game.enemy])
-  const h = d.hero, f = d.fiend
+  const h = d.hero
   for (let i = 0; i < 90 / tick && !d.result; i++) {
+    const f = d.fiend
     const range = distance(h, f)
     let hit = f.attack ? attacks[f.attack].contact - f.time : Infinity
     if (hit < 0 && f.attack === 'knell' && f.phase === 2) hit += 1.07
     const danger = hit > 0 && hit < 0.86
     if (!h.action && d.hitStop <= 0) {
       if (danger && hit <= 0.21) game.command('roll')
+      else if (h.health <= 55 && h.flasks && d.foes.length === 1 && (!f.attack || hit <= 0)) game.command('heal')
       else if (!danger && h.focus >= 1 && !f.stun && !f.attack && range < 7.3) game.command('burst')
       else if (!danger && range < 2.35 && h.stamina >= 43) game.command('light')
     }
     game.step({ right: !h.action && danger ? 1 : 0, forward: range > 1.7 ? 1 : 0, sprint: false })
   }
-  assert.equal(d.result, 'win', 'Fight at ' + game.area + ' with ' + f.health + ' HP left')
+  assert.equal(d.result, 'win', 'Fight at ' + game.area + ' with ' + d.foes.map(f => f.health) + ' HP left')
+  assert.ok(d.foes.every(f => f.health === 0))
   game.leaveBattle()
 }
 
@@ -181,6 +184,12 @@ test('sprinting into the rising sluice or swinging shortcut waits for clearance'
   assert.ok(game.hero.x > 15.25)
   wait(game, .35, left)
   assert.ok(game.hero.x < 14.7)
+  wait(game, 3.5, left)
+  assert.equal(game.area, 'lift')
+  assert.ok(game.hero.x >= -1.76 && game.hero.x < -1.7, 'pack clears the west wall below the landing')
+  use(game, 'lift', 4)
+  wait(game, 1, { ...still, forward: 1 })
+  assert.equal(game.area, 'gallery')
 
   const shortcut = new Parish({ ...game.file, rest: 2 })
   go(shortcut, 0, -1.1)
@@ -195,7 +204,7 @@ test('sprinting into the rising sluice or swinging shortcut waits for clearance'
   assert.ok(shortcut.hero.x > 1.75 && shortcut.hero.x <= 1.88, 'open leaf blocks sidestepping through it')
   go(shortcut, 1, 4)
   go(shortcut, 3.6, 4)
-  go(shortcut, 3.6, 1)
+  go(shortcut, 3.6, 1.75)
   for (let i = 0; i < 4 / tick && shortcut.hero.z > 0; i++) steer(shortcut)
   assert.ok(shortcut.hero.z <= 0, 'compass routes around the open leaf')
 })

@@ -3,13 +3,86 @@ import assert from 'node:assert/strict'
 import { Group, Scene, Texture, Vector3 } from 'three'
 import { materials } from '../src/art/materials.ts'
 import { Duel } from '../src/game/duel.ts'
-import { enemies } from '../src/game/layout.ts'
+import { enemies, roadPack } from '../src/game/layout.ts'
 import { attacks, knellDelay, tick } from '../src/game/moves.ts'
 import { Parish } from '../src/game/parish.ts'
 import { createEnemies } from '../src/view/enemies.ts'
+import { createHound } from '../src/view/houndMotion.ts'
 
 // Exercise the actual joints and weapon sockets without loading texture files.
 const world = joint => joint.getWorldPosition(new Vector3())
+
+test('the road pack keeps three independent bodies across target changes and deaths', () => {
+  const parish = new Parish()
+  const update = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, parish)
+  const duel = parish.duel = new Duel(1, 'hound', undefined, roadPack)
+  parish.enemy = 'road'
+  Object.assign(duel.hero, { x: 14, z: 18.5 })
+  const actors = new Map()
+  for (let i = 0; i < roadPack.length; i++) {
+    const { active } = update(duel, 0, 0, 0)
+    const { x, z } = duel.fiend
+    assert.deepEqual(active.model.root.position.toArray(), [x, 0, z])
+    actors.set(duel.fiend, active)
+    duel.cycleTarget(1)
+  }
+  assert.equal(new Set(actors.values()).size, 3)
+
+  const [a, b, c] = duel.foes
+  Object.assign(a, { attack: 'pounce', time: attacks.pounce.contact - .24 })
+  Object.assign(b, { attack: 'tail', time: attacks.tail.contact, yaw: 0 })
+  c.z += 1
+  update(duel, .5, tick, 0)
+  assert.ok(world(actors.get(a).model.left.end).y > 1)
+  assert.ok(world(actors.get(b).model.weapon.tip).z < b.z - 2.6)
+  assert.equal(actors.get(c).model.root.position.z, c.z)
+  assert.ok(Math.abs(world(actors.get(c).model.left.end).y - .105) < .001)
+
+  duel.cycleTarget(1)
+  Object.assign(a, { health: 0, deathTime: .6 })
+  assert.equal(update(duel, 1, tick, 0).active, actors.get(duel.fiend))
+  assert.ok(world(actors.get(a).model.pelvis).y < .55)
+  a.deathTime = 1.7
+  update(duel, 2, tick, 0)
+  assert.deepEqual([a, b, c].map(foe => actors.get(foe).model.root.visible), [false, true, true])
+
+  const solo = parish.duel = new Duel(1, 'hound')
+  Object.assign(solo.hero, { x: 14, z: 18.5 })
+  update(solo, 3, tick, 0)
+  assert.deepEqual([a, b, c].map(foe => actors.get(foe).model.root.visible), [true, false, false])
+  parish.respawn()
+  update(parish.duel, 4, tick, 0)
+  for (const [foe, actor] of actors) {
+    const { x, z } = roadPack[duel.foes.indexOf(foe)]
+    assert.ok(actor.model.root.visible)
+    assert.deepEqual(actor.model.root.position.toArray(), [x, 0, z])
+  }
+})
+
+test('flanking hounds plant opposite paws while moving sideways', () => {
+  const { model, update } = createHound(new Scene(), materials(() => new Texture()), { value: 0 })
+  const paws = [model.left, model.right, ...model.legs].map(limb => limb.end)
+  for (const flank of [-1.09, 1.09]) {
+    const duel = new Duel(1, 'hound')
+    const f = duel.fiend
+    f.vx = 3.35 * Math.sin(f.yaw + flank)
+    f.vz = -3.35 * Math.cos(f.yaw + flank)
+    const planted = new Map()
+    for (let i = 0; i < 200; i++) {
+      f.x += tick * f.vx
+      f.z += tick * f.vz
+      update(duel, i * tick, tick, 0)
+      if (i < 75) continue
+      for (const paw of paws) {
+        const p = world(paw)
+        if (p.y > .106) planted.delete(paw)
+        else if (!planted.has(paw)) planted.set(paw, p)
+        else assert.ok(p.distanceTo(planted.get(paw)) < .003)
+      }
+      assert.ok(planted.size >= 2)
+    }
+  }
+})
 
 test('the watchmen and bosses keep a boot planted during each walking step', () => {
   const parish = new Parish()

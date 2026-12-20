@@ -1,5 +1,6 @@
 import encounter from '../assets/encounter.mp3?url'
 import type { Cue, Duel, Opponent } from '../game/duel.ts'
+import { bearing } from '../game/math.ts'
 import type { Parish, Signal } from '../game/parish.ts'
 import { actions, isRing, isSweep } from '../game/moves.ts'
 import { preferences } from '../ui/preferences.ts'
@@ -127,9 +128,24 @@ function cue(m: Mix, event: Cue, duel: Duel) {
     }
     case 'warning':
       if (kind === 'hound') {
-        m.note(68, 0.12, 0.34, 0, 0.026, event.attack === 'pounce' ? 178 : 113, true)
-        m.note(73, 0.076, 0.33, 0, 0.019, 121, true)
-        m.rustle(807, 0.54, 0.31)
+        const facing = duel.locked ? bearing(duel.hero, duel.fiend) : duel.viewYaw
+        const angle = bearing(duel.hero, event.at) - facing
+        const pan = 0.85 * Math.sin(angle)
+        m.note(68, 0.12, 0.34, 0, 0.026, event.attack === 'pounce' ? 178 : 113, true, pan)
+        m.note(73, 0.076, 0.33, 0, 0.019, 121, true, pan)
+        m.rustle(event.attack === 'tail' ? 1890 : 807, 0.48, 0.31, 0, pan)
+        // A double glass click also warns mono listeners about flanking attacks.
+        if (Math.cos(angle) < 0.45) {
+          m.note(1408, 0.055, 0.122)
+          m.note(1876, 0.039, 0.137, 0.071)
+        }
+      } else if (event.attack === 'harpoon') {
+        m.rustle(3890, 0.31, 0.39)
+        m.note(116, 0.078, 0.27, 0, 0.021, 352, true)
+      } else if (event.attack === 'hook') {
+        m.rustle(2210, 0.31, 0.36)
+        m.note(535, 0.061, 0.29, 0, 0.033, 834, true)
+        m.bell(466, 0.047, 0.07)
       } else if (kind === 'watch' || kind === 'choir') {
         m.rustle(1590, 0.42, 0.32)
         if (kind === 'choir') m.bell(311, 0.078)
@@ -146,6 +162,13 @@ function cue(m: Mix, event: Cue, duel: Duel) {
         m.note(176, 0.16, 0.21, 0, 0.003, 46, true)
         m.note(1610, 0.037, 0.21, 0.029)
         m.note(2381, 0.026, 0.17, 0.063)
+      } else if (event.attack === 'harpoon') {
+        m.rustle(831, 0.55, 0.37)
+        m.note(162, 0.14, 0.32, 0, 0.004, 51, true)
+        m.note(488, 0.048, 0.31, 0.045)
+      } else if (event.attack === 'hook') {
+        m.rustle(1160, 0.49, 0.49)
+        m.note(697, 0.059, 0.42, 0, 0.006, 211, true)
       } else if (event.attack === 'jab') {
         m.rustle(980, 0.48, 0.21)
         m.note(672, 0.052, 0.23, 0, 0.003, 420, true)
@@ -181,6 +204,12 @@ function cue(m: Mix, event: Cue, duel: Duel) {
       m.bell(1046, 0.031, 0.15)
       break
     case 'evade': m.bell(1318, 0.039); break
+    case 'down':
+      m.note(208, 0.081, 0.51, 0.05, 0.012, 61, true)
+      m.rustle(2830, 0.22, 0.41, 0.16)
+      m.note(1210, 0.039, 0.35, 0.19)
+      m.note(985, 0.031, 0.39, 0.23)
+      break
     case 'stagger': m.note(75, 0.103, 0.82, 0, 0.06, 37, true); break
     case 'rage':
       m.clip(7.88, 9.2, 0.42, 0.68)
@@ -210,6 +239,7 @@ export function sound() {
   let available = !!window.AudioContext
   let last: Duel | undefined
   let beat = 0, next = 0, intro = true
+  const sounded = new Set<Cue['kind']>()
 
   // Browsers can require a key or tap even after connecting a gamepad.
   function enable() {
@@ -251,7 +281,15 @@ export function sound() {
       m.clip(0.935, 1.418, 0.33, heroStep > 0 ? 1.45 : 1.59)
       m.rustle(1760, 0.17, 0.24, 0.029)
     }
-    for (const event of duel.events) cue(m, event, duel)
+    // A single swing or burst can strike, stagger or drop the entire pack.
+    sounded.clear()
+    for (const event of duel.events) {
+      if (duel.kind === 'hound' && event.kind !== 'warning') {
+        if (sounded.has(event.kind)) continue
+        sounded.add(event.kind)
+      }
+      cue(m, event, duel)
+    }
     if (parish) for (const signal of parish.signals) parishCue(m, signal)
   }
   return { sync, update }
