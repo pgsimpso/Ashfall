@@ -272,11 +272,12 @@ export class HeroMotion {
     const transition = active && this.pushOff ? { feet: this.pushOff,
       weight: 1 - ramp(0, active === 'roll' ? .033 : .071, blendTime) } : undefined
     if (transition) model.pelvis.position.lerp(this.hips, transition.weight)
-    // Guide the pommel around the ribcage when reversing a cross-body cut.
-    if (active === 'burst' || active === 'heavy' || active === 'return' || (!active && h.combo === 1)) {
-      const [x, , z] = pose.right
-      pose.right[2] -= Math.max(0, z + .58) * (1 - ramp(.05, .34, Math.abs(x)))
-    }
+    // Guide the pommel around the ribs on any return from a cross-body
+    // cut, including a flinch. In a dodge the knee is rising to meet it.
+    const tuck = roll ? ramp(0, .074, roll.phase) : 0
+    const crossing = 1 - ramp(.05, .34 + .085 * tuck, Math.abs(pose.right[0]))
+    pose.right[2] -= Math.max(0, pose.right[2] + .58 + .07 * tuck) * crossing
+    pose.right[1] += .15 * crossing * tuck
     // A brass lamp on a swinging bail trails the wrist briefly. Limit
     // its inward motion so the frame stays on the outside of the knee.
     const lag = this.previous && dt >= 0 && dt < .15 ? Math.exp(-dt * 12) : 0

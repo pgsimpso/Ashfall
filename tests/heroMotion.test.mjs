@@ -286,6 +286,40 @@ test('the entire axe and helmet clear the floor in each dodge direction', () => 
   }
 })
 
+test('the axe pommel clears the ribs and knees when a dodge or hit interrupts a cross-body swing', () => {
+  for (const interrupt of ['roll', 'hurt', 'collapse']) {
+    const duel = new Duel(1, interrupt === 'roll' ? 'roam' : 'fiend', () => {})
+    duel.elapsed = 4
+    duel.fiend.stun = 2
+    const motion = new HeroMotion()
+    const h = duel.hero
+    if (interrupt === 'collapse') h.health = 1
+    let endTime = 0, reacted = false
+    motion.update(model, duel, 0, tick, 0)
+    duel.command('light')
+    for (let i = 0; i < 74; i++) {
+      if (interrupt === 'roll' && i === 42) duel.command('roll')
+      if (interrupt !== 'roll' && i === 34) {
+        duel.waves.push({ x: h.x, z: h.z - .41, radius: .41, hit: false, foe: duel.fiend })
+      }
+      duel.step(i >= 42 ? { right: .707, forward: .707, sprint: false } : undefined)
+      motion.update(model, duel, i * tick, tick, endTime)
+      if (duel.result) endTime += tick
+      duel.events.length = 0
+      if (h.action !== 'roll' && h.action !== 'hurt') continue
+      reacted = true
+      // Centre of the iron knob on the handle, with clearance for its radius.
+      const knob = model.right.end.localToWorld(new Vector3(-.035, -.239, 0))
+      const { x, y, z } = model.chest.worldToLocal(knob.clone())
+      const spine = Math.max(.105, Math.min(.464, y))
+      assert.ok(Math.hypot(x, y - spine, z) > .14, interrupt + ' through chest at ' + i)
+      for (const leg of model.legs) assert.ok(knob.distanceTo(world(leg.lower)) > .095, interrupt + ' through knee at ' + i)
+    }
+    assert.ok(reacted, interrupt)
+    assert.equal(duel.result === 'lose', interrupt === 'collapse')
+  }
+})
+
 test('the final collapse settles on the knees with the axe flat and the lantern above the floor', () => {
   const duel = new Duel()
   const motion = new HeroMotion()

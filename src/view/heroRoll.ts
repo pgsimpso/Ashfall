@@ -26,8 +26,11 @@ export function dodge(phase: number, direction: number, start: Pose, idle: Pose)
   // stays beside the body as the hips come over the shoulder.
   const bearing = Math.atan(-Math.tan(direction))
   pose.grip[1] += bearing * fold
+  // Make room for the leading knee when the pommel turns inward.
+  pose.right[1] += .165 * fold * Math.max(0, forward) * Math.max(0, side)
   pose.torso[0] -= .253 * dive * forward
   pose.torso[2] -= .241 * (dive + brace) * side
+  pose.left[0] -= .047 * fold
   pose.left[1] -= .065 * dive
   pose.left[2] -= .139 * dive * forward
   pose.height -= .11 * dive
