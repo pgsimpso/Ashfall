@@ -70,7 +70,9 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
 
   return (duel: Duel, time: number, dt: number, endTime: number) => {
     const floor = duel.height(duel.hero)
-    const nearNave = floor === 0 && Math.abs(duel.hero.x) < 15.5 && duel.hero.z < 1 && duel.hero.z > -38
+    // The open shortcut gives a sightline down the nave from the street.
+    const seeNave = Math.abs(duel.hero.x) < 15.5 && duel.hero.z > -38
+      && (duel.hero.z < 0 || !!parish?.gates.doors)
     actors.length = steps.length = duel.foes.length
     actors.fill(undefined)
     steps.fill(0)
@@ -81,8 +83,7 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
       const foe = state.foes[i]
       const root = actor.model.root
       const age = waiting ? 0 : (foe?.deathTime ?? 0) + endTime
-      const visible = !!foe && (foe.health > 0 || age < 1.58) && distance(duel.hero, foe) < 44
-        && (!waiting || nearNave)
+      const visible = !!foe && (foe.health > 0 || age < 1.58) && (waiting ? seeNave : distance(duel.hero, foe) < 44)
       if (visible !== root.visible) actor.visibilityChanged?.(visible)
       root.visible = visible
       if (root.visible) {

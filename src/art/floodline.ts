@@ -1,5 +1,7 @@
-import { CatmullRomCurve3, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Vector3, type Group } from 'three'
-import { randomSource } from '../game/math.ts'
+import {
+  Box3, CatmullRomCurve3, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Vector3, type Group, type Material,
+} from 'three'
+import { ramp, randomSource, type Point } from '../game/math.ts'
 import { descent, steps } from '../game/stairs.ts'
 import { block, paving, rail, stairs } from './construction.ts'
 import { pumper } from './engine.ts'
@@ -46,6 +48,58 @@ export function fireHose(root: Group, m: Materials) {
   return mesh(root, cloth, new MeshStandardMaterial({ color: 0xd1a12e, roughness: .61 }))
 }
 
+// At minimum chase distance the lens can pass inside Engine 7. Fade the
+// silhouette before the near plane exposes the cab interior. A shared screen
+// pattern keeps overlapping panels opaque to one another during the fade.
+export function engineView(root: Group, m: Materials, hoseMaterial: Material, sky?: ReturnType<typeof storm>) {
+  const truck = group(root)
+  pumper(truck, { ...m, brass: m.brass.clone() }, sky)
+  const bounds = new Box3()
+  const coverage = { value: 1 }
+  function fade(surface: Material, hose = false) {
+    const compile = surface.onBeforeCompile.bind(surface)
+    const key = surface.customProgramCacheKey()
+    surface.customProgramCacheKey = () => key + (hose ? '-hose' : '-pumper')
+    surface.onBeforeCompile = (shader, renderer) => {
+      compile(shader, renderer)
+      shader.uniforms.coverage = coverage
+      // Fade only the raised coupling. The hose stays on the roadway.
+      shader.vertexShader = 'varying float reveal;\nuniform float coverage;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        reveal = ${hose ? 'mix(coverage, 1., smoothstep(-3.6, -2.3, position.x))' : 'coverage'};
+      `)
+      shader.fragmentShader = 'varying float reveal;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+        #include <clipping_planes_fragment>
+        if (reveal < 1. && reveal <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
+      `)
+    }
+  }
+  fade(hoseMaterial, true)
+  truck.traverse(part => {
+    if (!(part instanceof Mesh)) return
+    if (!part.material.transparent) bounds.expandByObject(part)
+    fade(part.material)
+  })
+  const chest = new Vector3(), lens = new Vector3(), point = new Vector3()
+  return (hero: Point, height: number, eye: Vector3) => {
+    chest.set(hero.x, height + 1.4, hero.z)
+    lens.set(eye.x, height + eye.y, eye.z)
+    let amount = 1
+    if (bounds.distanceToPoint(chest) < 8) {
+      // Widen the clearance towards the lens so a grazing orbit fades in
+      // gradually while the player can still walk right up to the door.
+      for (let i = 1; i <= 24 && amount > 0; i++) {
+        const t = i / 24
+        point.lerpVectors(chest, lens, t)
+        amount = Math.min(amount, ramp(.065, .19 + .98 * t, bounds.distanceToPoint(point)))
+      }
+    }
+    coverage.value = amount
+    truck.visible = amount > 0
+    return amount
+  }
+}
+
 export function floodline(root: Group, ground: Group, m: Materials, floor: WetFloor, sky: ReturnType<typeof storm>) {
   const g = group(root)
   pumpHouse(g, m)
@@ -54,7 +108,7 @@ export function floodline(root: Group, ground: Group, m: Materials, floor: WetFl
   paving(ground, floor.stone, 0, 0, 2, 10.8, 4)
   stairs(g, m, steps)
   stairs(g, m, descent)
-  fireHose(g, m)
+  const hose = fireHose(g, m)
   for (const s of [-1, 1]) {
     block(g, m.stone, [s * 8, -1.55, 6.63], [5.84, 3.09, 13.2])
     block(g, m.cut, [s * 8, -3.21, 13.59], [5.84, .42, .82])
@@ -136,5 +190,5 @@ export function floodline(root: Group, ground: Group, m: Materials, floor: WetFl
   }
   batch(shadows)
   batch(g)
-  pumper(root, m, sky)
+  return engineView(root, m, hose.material, sky)
 }

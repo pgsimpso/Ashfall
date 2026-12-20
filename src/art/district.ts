@@ -32,7 +32,7 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
   shadow.top = shadow.right = 19
   shadow.updateProjectionMatrix()
   scene.add(moon.target)
-  floodline(town, ground, m, floor, sky)
+  const engine = floodline(town, ground, m, floor, sky)
   const chapel = basilica(town, ground, m, floor, clock, parish)
   const pumps = cistern(town, ground, m, floor, clock, parish)
   const water = waterworks(ground, m, clock)
@@ -74,6 +74,7 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
 
   return { update(camera: PerspectiveCamera, flash: number) {
     const { x, z } = parish.hero, y = parish.height
+    engine(parish.hero, y, camera.position)
     const under = ramp(-4.4, -8.94, y)
     water.visible = y < -3
     town.position.y = ground.position.y = -y

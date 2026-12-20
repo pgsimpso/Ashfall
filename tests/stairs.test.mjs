@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Box3, Group, MeshStandardMaterial, Raycaster, Vector3 } from 'three'
 import { stairs } from '../src/art/construction.ts'
-import { fireHose } from '../src/art/floodline.ts'
+import { engineView, fireHose } from '../src/art/floodline.ts'
 import { pumpHouse } from '../src/art/pumpHouse.ts'
 import { shell } from '../src/art/vault.ts'
 import { areaAt } from '../src/game/layout.ts'
@@ -65,6 +65,24 @@ test('the brass handrails clear the retaining walls and lamps sit on the coping'
     const hit = new Raycaster(point, new Vector3(0, -1, 0)).intersectObject(deck)[0]
     assert.ok(Math.abs(hit.point.y - foot) < .001, 'unseated lamp at z=' + point.z)
   }
+})
+
+test('the chase camera can graze the bumper without a detached mirror or a sudden cut', () => {
+  const root = new Group(), hero = { x: -3.32, z: 31.36 }
+  const brass = m.brass.onBeforeCompile
+  const update = engineView(root, m, fireHose(root, m).material)
+  const side = new Vector3(-1.61, 1.75, 33.92)
+  let previous = update(hero, -3, side)
+  assert.equal(previous, 1)
+  for (let step = 1; step <= 20; step++) {
+    const amount = update(hero, -3, new Vector3(side.x - .16 * step, side.y, side.z))
+    assert.ok(amount <= previous && previous - amount < .2)
+    previous = amount
+  }
+  assert.equal(previous, 0)
+  assert.equal(update(hero, -3, new Vector3(-6.13, 1.14, 30.07)), 0)
+  assert.equal(update(hero, -3, side), 1)
+  assert.equal(m.brass.onBeforeCompile, brass, 'shared brass outside the truck must stay visible')
 })
 
 test('hose lies flat on the walkable street and bears on every descending tread', () => {

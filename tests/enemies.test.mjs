@@ -111,6 +111,33 @@ test('a mixed pursuit keeps each body, weapon, elevation and death tied to its o
   assert.equal(reset[5].model.root.position.z, enemies.fiend.z)
 })
 
+test('the Keeper remains visible through the shortcut and culling keeps the light count stable', () => {
+  const parish = new Parish()
+  const scene = new Scene()
+  const update = createEnemies(scene, new Group(), materials(() => new Texture()), { value: 0 }, parish)
+  const encounter = new Duel(1, 'bell', undefined, [enemies.bell])
+  const keeper = update(encounter, 0, 0, 0).active.model.root
+  const lights = () => {
+    const result = []
+    scene.traverseVisible(node => { if (node.isPointLight) result.push(node) })
+    return result
+  }
+  parish.gates.veil = parish.gates.doors = true
+  for (const z of [-4, .95, 1, 7, 18, 22]) {
+    Object.assign(parish.hero, { x: 0, z })
+    update(parish.duel, 1, tick, 0)
+    assert.ok(keeper.visible, 'lost the Keeper on the steps at ' + z)
+  }
+  const dim = lights()
+  assert.equal(dim.length, 2)
+  assert.ok(dim.every(light => light.intensity === 0))
+  Object.assign(parish.hero, { x: 25, z: -11 })
+  update(parish.duel, 2, tick, 0)
+  assert.ok(!keeper.visible)
+  assert.deepEqual(new Set(lights()), new Set(dim))
+  assert.ok(dim.some(light => light.intensity > 0))
+})
+
 test('practice still renders just the Ash Fiend with no world offset', () => {
   const update = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 })
   const duel = new Duel()
