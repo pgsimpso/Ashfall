@@ -4,7 +4,8 @@ import type { XYZ } from '../art/model.ts'
 import type { Rig } from '../art/rig.ts'
 import { watch } from '../art/watch.ts'
 import type { Duel, Foe } from '../game/duel.ts'
-import { clamp, lerp, ramp } from '../game/math.ts'
+import { watchRounds } from '../game/layout.ts'
+import { angleDelta, clamp, distance, lerp, ramp } from '../game/math.ts'
 import { actions, attacks, staggerDuration, type Attack } from '../game/moves.ts'
 import { watchBlocks } from '../game/watch.ts'
 import { take } from './capture.ts'
@@ -26,6 +27,107 @@ function stance(t: number, choir: boolean): Pose {
   }
 }
 
+// Carry the diver's shaft low across both hips. The cantor leaves his free
+// hand loose and trails the bill outside his thigh until he hears a threat.
+function carry(t: number, choir: boolean, turn: number): Pose {
+  const breath = Math.sin(t * (choir ? 1.56 : 1.25))
+  const glance = .15 * Math.sin(.9 * t) - .29 * turn
+  return choir ? {
+    height: .973 + .004 * breath, torso: [-.031, -.06 - .135 * turn, .015],
+    head: [-.05 + .035 * breath, .06 + glance, -.03],
+    right: [.457, -.067 + .012 * breath, -.127], grip: grip(.135, .54 + .022 * breath),
+    left: [-.32, -.135, -.062],
+  } : {
+    height: .971 + .006 * breath, torso: [-.085, -.174 - .113 * turn, -.018],
+    head: [.046 + .023 * breath, .168 + glance, .016],
+    right: [.402, -.013 + .016 * breath, -.34], grip: grip(-1.289, .078 + .032 * breath),
+    left: [-.226, .054, -.515],
+  }
+}
+
+class WatchGait extends Gait {
+  turn = 0
+  private weight = 0
+  private feet: { x: number; z: number; yaw: number }[] = []
+  private raised = -1
+  private elapsed = 0
+  private duration = 0
+  private strideX = 0
+  private strideZ = 0
+
+  // Brake into a watch stop or pivot on one foot. Keep each planted sole
+  // anchored in the world until the other boot arrives.
+  patrol(model: Rig, f: Foe, dt: number, rest: number, offset: Vector3) {
+    const route = f.kind === 'watch' || f.kind === 'choir' ? watchRounds[f.kind] : undefined
+    const speed = Math.hypot(f.vx, f.vz)
+    const onRoute = route?.floor(f) && speed <= route.pace + .01
+    const turning = f.alerted && this.feet.length && !f.attack && !f.stun && speed < .1 && Math.abs(this.turn) > .11
+    const weight = onRoute ? (turning ? 1 : rest) : 0
+    this.weight += clamp(weight - this.weight, -8 * dt, 4 * dt)
+    if (!this.weight) {
+      this.feet.length = 0
+      this.raised = -1
+      this.strideX = this.strideZ = 0
+      return
+    }
+    // Finish the current footfall at patrol pace. A recoil impulse or the
+    // first tick of pursuit must not retarget an almost-planted boot.
+    const advancing = onRoute && !f.alerted && !f.stun && f.health > 0
+    const change = 3.5 * dt
+    this.strideX += clamp((advancing ? f.vx : 0) - this.strideX, -change, change)
+    this.strideZ += clamp((advancing ? f.vz : 0) - this.strideZ, -change, change)
+    const walking = ramp(.08, .88, Math.hypot(this.strideX, this.strideZ))
+    const yaw = f.yaw + (turning ? .425 : .24) * this.turn * (1 - walking)
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    // Predict the next heel strike, aiming half a step beyond the hips.
+    const target = (i: number, lead: number) => {
+      const side = i * 2 - 1, z = .153 * (1 - walking)
+      return { x: f.x + lead * this.strideX + side * (.185 * c - z * s),
+        z: f.z + lead * this.strideZ + side * (.185 * s + z * c), yaw }
+    }
+    if (!this.feet.length || distance(f, this.feet[0]) > 2) {
+      this.feet = [target(0, .24), target(1, -.24)]
+      this.raised = -1
+    }
+    if (this.weight > .5) this.step = 0
+    if (this.raised < 0) {
+      const left = distance(this.feet[0], target(0, .24))
+      const right = distance(this.feet[1], target(1, .24))
+      if (Math.max(left, right) > .047) {
+        this.raised = left > right ? 0 : 1
+        this.duration = turning ? .2 : lerp(.3, .5, walking)
+        this.elapsed = 0
+      }
+    }
+    if (this.raised >= 0) {
+      this.elapsed = clamp(this.elapsed + dt / this.duration)
+      // Match the walk capture to the stepping boot on the next frame.
+      if (this.weight === 1) this.phase = (this.raised + this.elapsed) * Math.PI
+    }
+    for (let i = 0; i < 2; i++) {
+      const side = i * 2 - 1, from = this.feet[i], leg = model.legs[i]
+      let boot = from, lift = 0
+      if (this.raised === i) {
+        const to = target(i, this.duration * (1 - this.elapsed) + .24)
+        const u = ramp(0, 1, this.elapsed)
+        boot = { x: lerp(from.x, to.x, u), z: lerp(from.z, to.z, u),
+          yaw: from.yaw + angleDelta(from.yaw, to.yaw) * u }
+        lift = Math.sin(Math.PI * this.elapsed)
+        if (this.elapsed > .9999) {
+          this.feet[i] = to
+          this.raised = -1
+          if (this.weight > .5) this.step = side
+        }
+      }
+      const plant = model.pelvis.worldToLocal(offset.set(boot.x, .106 + (.076 + .038 * walking) * lift, boot.z)).toArray()
+      const foot = this.weight === 1 ? plant : mix3(
+        model.pelvis.worldToLocal(leg.end.getWorldPosition(offset)).toArray(), plant, this.weight)
+      leg.pose(foot, [side * .23, 0, -1], [-.195 * lift * this.weight,
+        angleDelta(boot.yaw, f.yaw) * this.weight - side * (.28 - .21 * this.amount), 0])
+    }
+  }
+}
+
 const braceShaft: Pose = {
   height: .846, torso: [-.183, -.106, -.023], head: [-.074, .098, .15],
   right: [.353, .368, -.532], grip: grip(-1.551, .366), left: [-.28, .59, -.548],
@@ -42,6 +144,10 @@ const fallen: Pose = {
   height: .34, torso: [-1.369, .272, .23], head: [-.351, -.244, .12],
   right: [.382, -.202, -.853], grip: grip(1.287, -.032), left: [-.561, -.21, -.642],
 }
+// Fold a low carry forward on the same side through stagger and death.
+// Swinging to the other side would drive the rear spike through the ribs.
+const lowStagger: Pose = { ...stagger, grip: grip(-.56, -.209) }
+const lowFall: Pose = { ...fallen, grip: grip(-1.287, -.032) }
 
 // CMU 02_08 is a continuous forehand and return. Keep the same wrist,
 // shoulders and support hand through the cut between the two attacks.
@@ -133,10 +239,11 @@ function lunge(model: Rig, { u, stride, weight }: Step, jump: number) {
 
 export function createWatch(scene: Object3D, m: Materials, clock: { value: number }, choir: boolean) {
   const { model, target, hem, tabs, adjust } = watch(scene, m, choir)
-  const gait = new Gait()
+  let gait = new WatchGait()
+  let attention = 0, facing = 0, resets = 0
   const offset = new Vector3(), orientation = new Euler()
   let previous: {
-    foe: Foe; dead: boolean; stunned: boolean; pose: Pose; step?: Step
+    foe: Foe; dead: boolean; stunned: boolean; pose: Pose; step?: Step; lowCarry: boolean
     slide: number; shift: number; lean: number; jump: number; brace: number
   } | undefined
   let interrupted: typeof previous
@@ -144,17 +251,41 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
 
   function update(duel: Duel, t: number, dt: number, endTime: number, f = duel.fiend) {
     const dead = f.health <= 0
+    const alert = dead || !duel.inWorld || f.alerted || !!f.attack || f.stun > 0
+    if (previous?.foe !== f || duel.worldResets !== resets) {
+      // Resting at a lamp resets the existing foe in place.
+      if (previous) gait = new WatchGait()
+      previous = interrupted = undefined
+      block = 0
+      resets = duel.worldResets
+      facing = f.yaw
+      attention = Number(alert)
+    }
+    if (duel.hitStop > 0 && !duel.result) dt = 0
     model.root.position.set(f.x, 0, f.z)
     model.root.rotation.y = -f.yaw
     gait.update(f, !dead && !f.attack && !f.stun && !duel.result, dt, false, f.attack ? 24 : 14)
-    const idle = stance(t, choir)
+    attention = clamp(attention + dt * (alert ? 1 / .204 : -1 / .73))
+    const rest = ramp(1, 0, attention)
+    const spin = dt > 0 ? clamp(angleDelta(facing, f.yaw) / (dt * 1.8), -1, 1) : 0
+    gait.turn = lerp(gait.turn, spin, 1 - Math.exp(-12 * dt))
+    facing = f.yaw
+    const guard = stance(t, choir)
+    const idle = rest ? blend(guard, carry(t, choir, gait.turn), rest) : guard
     gait.walk(idle)
     idle.right[2] -= .16 * gait.amount * Math.cos(gait.phase)
     idle.grip[2] = 0
+    if (rest) {
+      // The load damps the measured wrist swing. Let the free arm swing.
+      idle.right[2] = lerp(idle.right[2], (choir ? -.127 : -.34) + .32 * (gait.sample.right[2] + .07), gait.amount * rest)
+      idle.torso[2] -= .041 * gait.turn * rest
+      idle.height -= (.029 * gait.amount + .021 * Math.abs(gait.turn)) * rest
+    }
     let pose = idle, warning = 0, slide = 0, fold = 0, jump = 0
     let shift = 0, lean = 0, step: Step | undefined, committed = 0
     let brace = choir ? 0 : 1
     const stunned = f.stun > 0
+    let lowCarry = rest > 0
     if (dead || stunned) {
       // Keep the last rendered stride even when the simulation has already
       // cleared the attack. Capture once, including a kill during stagger.
@@ -173,8 +304,9 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
         brace += interrupted.brace * weight
         if (interrupted.step) step = { ...interrupted.step, weight: interrupted.step.weight * weight }
       }
-      pose = blend(interrupted?.pose ?? idle, stagger, drop)
-      pose = dead ? blend(pose, fallen, ramp(.26, .91, age)) : blend(pose, idle, recovery)
+      lowCarry = interrupted?.lowCarry ?? lowCarry
+      pose = blend(interrupted?.pose ?? idle, lowCarry ? lowStagger : stagger, drop)
+      pose = dead ? blend(pose, lowCarry ? lowFall : fallen, ramp(.26, .91, age)) : blend(pose, idle, recovery)
       fold = dead ? ramp(.21, .79, age) : 0
     } else if (f.attack) {
       const spec = attacks[f.attack]
@@ -201,10 +333,12 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     }
     // A guard can begin an attack on the same tick a burst lands. Ease
     // the polearm out of the block even in that transition.
+    const braced = block > 0
     block = dead || f.stun ? 0 : Math.max(0, block - dt * 9)
     if (duel.hero.action === 'burst' && !duel.result && duel.targetable(f) && watchBlocks(f, duel.hero)) {
       const at = duel.hero.time - actions.burst.contact
-      block = ramp(-actions.burst.contact, -.044, at) * (1 - ramp(.033, .234, at))
+      // A surprise hit itself raises the alarm, too late to start a parry.
+      if (at < 0 || braced) block = ramp(-actions.burst.contact, -.044, at) * (1 - ramp(.033, .234, at))
     }
     if (block > 0) {
       pose = blend(pose, choir ? parry : braceShaft, block)
@@ -223,7 +357,7 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       pose.grip[1] += lerp(.163 * direction, -.421, block) * free
       pose.right[1] += .082 * free
     }
-    previous = { foe: f, dead, stunned, pose, step, slide, shift, lean, jump, brace }
+    previous = { foe: f, dead, stunned, pose, step, slide, shift, lean, jump, brace, lowCarry }
     upperBody(model, pose, false)
     // The diver cradles the harpoon in both hands, releasing the forward
     // grip to counterbalance the lunge. IK keeps the glove on the shaft.
@@ -235,7 +369,10 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     }
     model.pelvis.position.set(shift, pose.height + .204 * jump, lean)
     if (step) lunge(model, step, jump)
-    else gait.legs(model, pose.height, false, fold)
+    else {
+      gait.legs(model, pose.height, false, fold)
+      gait.patrol(model, f, dt, rest, offset)
+    }
     adjust(slide, warning)
     hem.rotation.x = -.08 - gait.amount * (.19 + .082 * Math.cos(2 * gait.phase)) + lean - .37 * jump
     hem.rotation.z = .057 * gait.amount * Math.sin(gait.phase) + .014 * Math.sin(clock.value * 1.7)
@@ -246,5 +383,5 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     }
     return gait.step
   }
-  return { model, target, update, gait }
+  return { model, target, update, get gait() { return gait } }
 }
