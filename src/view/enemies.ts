@@ -17,6 +17,7 @@ import { createWatch } from './watchMotion.ts'
 export interface Actor {
   model: Rig & { weapon: { tip: Group } }
   target: Group
+  visibilityChanged?(visible: boolean): void
   update(duel: Duel, time: number, dt: number, endTime: number, foe: Foe): number
 }
 
@@ -30,8 +31,18 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
       case 'fiend': {
         const model = fiend(scene, m, clock)
         const motion = new FiendMotion()
+        const lights = [model.furnace, model.weapon.light].map(light => ({ light, joint: light.parent! }))
         return {
           model, target: group(model.chest, 0, .48, -.24),
+          // Three compiles every lit material again when a point light leaves
+          // the scene. Keep both present but dark while the rig is culled.
+          visibilityChanged(visible) {
+            for (const { light, joint } of lights) {
+              if (!visible) light.intensity = 0
+              const parent = visible ? joint : scene
+              parent.add(light)
+            }
+          },
           update(duel, time, dt, endTime, foe) {
             motion.update(model, duel, time, dt, endTime, foe)
             return motion.gait.step
@@ -59,6 +70,7 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
 
   return (duel: Duel, time: number, dt: number, endTime: number) => {
     const floor = duel.height(duel.hero)
+    const nearNave = floor === 0 && Math.abs(duel.hero.x) < 15.5 && duel.hero.z < 1 && duel.hero.z > -38
     actors.length = steps.length = duel.foes.length
     actors.fill(undefined)
     steps.fill(0)
@@ -69,7 +81,10 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
       const foe = state.foes[i]
       const root = actor.model.root
       const age = waiting ? 0 : (foe?.deathTime ?? 0) + endTime
-      root.visible = !!foe && (foe.health > 0 || age < 1.58) && distance(duel.hero, foe) < 44
+      const visible = !!foe && (foe.health > 0 || age < 1.58) && distance(duel.hero, foe) < 44
+        && (!waiting || nearNave)
+      if (visible !== root.visible) actor.visibilityChanged?.(visible)
+      root.visible = visible
       if (root.visible) {
         const foot = actor.update(state, time, dt, age, foe)
         const height = state.height(foe)

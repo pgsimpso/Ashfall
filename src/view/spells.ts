@@ -104,15 +104,25 @@ function shockwave(scene: Object3D, clock: { value: number }, district: boolean)
       const base = gates ? floorAt(at, gates) ?? 0 : 0
       for (let i = 0; i < directions.length; i++) {
         const dir = directions[i]
+        let limit = reach[i]
+        // At a silhouette, the 20 cm path samples can straddle a sharp
+        // corner. Recheck the leading edge at this exact damage radius.
+        if (gates && ((reach[(i + sectors - 1) % sectors] >= radius) !== (limit >= radius)
+          || (reach[(i + 1) % sectors] >= radius) !== (limit >= radius))) {
+          sample.x = x + radius * dir.x
+          sample.z = z + radius * dir.z
+          const t = clearFraction(at, sample, gates)
+          limit = t < 1 ? radius * t : Math.max(limit, radius)
+        }
         for (let j = 0; j < offsets.length; j++) {
           const r = radius + offsets[j]
           // Keep even the faded vertices on this side of the wall. An
           // off-deck sample must never stretch a triangle up to street level.
-          const d = gates ? Math.min(Math.max(0, reach[i] - .001), r) : r
+          const d = gates ? Math.min(Math.max(0, limit - .001), r) : r
           sample.x = x + d * dir.x
           sample.z = z + d * dir.z
           const y = gates ? floorAt(sample, gates) ?? base : 0
-          const margin = gates ? reach[i] - r + .31 : nave
+          const margin = gates ? limit - r + .31 : nave
             ? Math.min(9.91 - Math.abs(sample.x), 12.19 - Math.abs(sample.z + 21))
             : Math.min(arena.x + .65 - Math.abs(sample.x), arena.z + .65 - Math.abs(sample.z))
           terrain.setXY(j * directions.length + i, y, margin)
@@ -130,24 +140,21 @@ function shockwave(scene: Object3D, clock: { value: number }, district: boolean)
 
 /** An eruption can start while a previous wave is still crossing the floor. */
 export function fireRings(scene: Object3D, clock: { value: number }, gates?: GateState) {
-  const warning = shockwave(scene, clock, !!gates)
-  const rings: ReturnType<typeof shockwave>[] = []
+  // Give the shader warmup a ring before the first telegraph.
+  const rings = [shockwave(scene, clock, !!gates)]
+  const ring = (i: number) => rings[i] ??= shockwave(scene, clock, !!gates)
   return ({ foes, waves, result, inWorld }: Duel) => {
     const world = inWorld ? gates : undefined
-    warning.wave.visible = false
+    let count = 0
     for (const foe of foes) {
       if (result || !foe.health || !foe.attack || !isRing(foe.attack)) continue
       const spec = attacks[foe.attack]
       const echo = foe.attack === 'knell' && foe.phase === 2 && foe.time >= spec.contact
       const t = echo ? (foe.time - spec.contact) / knellDelay : foe.time / spec.contact
-      if (t < 1) warning.show(foe, spec.reach, t * .68, .18 + .29 * t, world)
+      if (t < 1) ring(count++).show(foe, spec.reach, t * .68, .18 + .29 * t, world)
     }
-    while (rings.length < waves.length) rings.push(shockwave(scene, clock, !!gates))
-    for (let i = 0; i < rings.length; i++) {
-      const wave = waves[i]
-      if (wave && !result) rings[i].show(wave, wave.radius, 1, 1.13, world)
-      else rings[i].wave.visible = false
-    }
+    if (!result) for (const wave of waves) ring(count++).show(wave, wave.radius, 1, 1.13, world)
+    for (let i = count; i < rings.length; i++) rings[i].wave.visible = false
   }
 }
 

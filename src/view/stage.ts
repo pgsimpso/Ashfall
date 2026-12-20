@@ -71,6 +71,11 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     air.quality(!preferences.low)
     chase.reducedMotion = preferences.reduced
   }
+  // Prepare the hidden regions against the same HDR target as the main pass.
+  // Otherwise entering the pump hall or unsealing the nave can stall combat.
+  renderer.setRenderTarget(film.input)
+  await renderer.compileAsync(scene, camera)
+  renderer.setRenderTarget(null)
   resize()
   window.addEventListener('resize', resize)
   function draw(duel: Duel, time: number, dt: number, endTime: number) {

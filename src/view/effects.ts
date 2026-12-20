@@ -98,10 +98,17 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
 
   function cue(event: Cue, duel: Duel) {
     if (!('at' in event)) return
-    const { x, z } = event.at
     const foe = event.foe ?? duel.fiend
-    const floor = duel.height(event.kind === 'strike' ? foe : event.at)
-    const at = point.set(x, floor + .135, z)
+    const at = point.set(event.at.x, 0, event.at.z)
+    // Impact cues describe the full weapon reach, even against a wall.
+    if (event.kind === 'impact' && duel.inWorld && parish) {
+      const t = clearFraction(foe, at, parish.gates)
+      at.x = lerp(foe.x, at.x, t)
+      at.z = lerp(foe.z, at.z, t)
+    }
+    const { x, z } = at
+    const floor = duel.height(event.kind === 'strike' ? foe : at)
+    at.y = floor + .135
     switch (event.kind) {
       case 'impact': {
         if (isSweep(event.attack) || event.attack === 'maul' || event.attack === 'jab' || event.attack === 'harpoon') return
@@ -256,7 +263,8 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
       }
       trails[i]?.update(now, !!swinging && foe.kind !== 'hound', hand, blade)
       if (active && foe.phase === 2) {
-        for (let k = 0; k < embers; k++) sparks.cinder(point.set(foe.x + (rnd() - .5) * 1.2, duel.height(foe) + 1.89, foe.z))
+        const y = duel.height(foe) + 1.89
+        for (let k = 0; k < embers; k++) sparks.cinder(point.set(foe.x + (rnd() - .5) * 1.2, y, foe.z))
       }
     }
     ashTime += dt
@@ -267,6 +275,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
         point.set(h.x + rnd() * 13 - 6.5, ground + .33 + rnd() * 5.4, h.z + rnd() * 20 - 10)
         const dust = sparks.emit(point, rnd() < 0.57 ? 0xff842a : 0xc0e2ff, 0.106 + rnd() ** 5 * 2.09,
           0.004 + rnd() * 0.012, 3 + rnd() * 3.44, -0.019, 0.016, 0.1)
+        dust.floor = ground
         dust.velocity.set(0.08 + rnd() * 0.35, rnd() * 0.46 - 0.17, rnd() * 0.25)
       }
     }
