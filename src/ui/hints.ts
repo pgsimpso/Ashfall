@@ -1,16 +1,15 @@
 import type{Device}from'../game/devices.ts'
-const k='start roll heal burst heavy light lock sprint pause alt map'.split(' '),m=(s:any)=>Object.fromEntries(s.split(' ').map((v:any,i:number)=>[k[i],v]))
-export const labels={xbox:m('A B X Y RT RB RS LS Menu LB View'),playstation:m('× ○ □ △ R2 R1 R3 L3 Options L1 Create'),nintendo:m('B A Y X ZR R RS LS + L −')}
-const kb=m('Enter Space F Q K J T Shift Esc  G'),nm={xbox:'Xbox',playstation:'PlayStation',nintendo:'Nintendo'}
+const k='start roll heal burst heavy light lock sprint pause alt'.split(' '),m=(s:any)=>Object.fromEntries(s.split(' ').map((v:any,i:number)=>[k[i],v]))
+export const labels={xbox:m('A B X Y RT RB RS LS Menu LB'),playstation:m('× ○ □ △ R2 R1 R3 L3 Options L1'),nintendo:m('B A Y X ZR R RS LS + L')}
+const kb=m('Enter Space F Q K J T Shift Esc'),nm={xbox:'Xbox',playstation:'PlayStation',nintendo:'Nintendo'}
 export function hints(){
-const d=document,ns:any=d.querySelectorAll('[data-b]'),pn=d.getElementById('pn')!,mp:any=d.querySelector('[data-a=map]')
+const d=document,ns:any=d.querySelectorAll('[data-b]'),pn=d.getElementById('pn')!
 let pv=''
 return(v:Device)=>{
 if(v==pv)return;pv=v
 const p=v!='keyboard'&&v!='touch',t=p?labels[v]:kb,b=d.body,c=b.classList
 c.toggle('P',p);c.toggle('m',v=='touch');b.dataset.i=v
 if(p)pn.textContent=nm[v]
-mp.title=`Map (${t.map})`
 for(const n of ns)n.textContent=!p&&'u'in n.dataset?'E':t[n.dataset.b]
 }
 }

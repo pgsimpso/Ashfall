@@ -4,7 +4,6 @@ import { gestureDuration, newCase, Parish } from '../src/game/parish.ts'
 import { still } from '../src/game/duel.ts'
 import { attacks, knellDelay, tick } from '../src/game/moves.ts'
 import { bearing, distance } from '../src/game/math.ts'
-import { waypoint } from '../src/game/wayfinder.ts'
 import { evidence, floorAt, lanterns } from '../src/game/layout.ts'
 
 function wait(game, seconds, move = still) {
@@ -70,8 +69,7 @@ function fight(game) {
   }
 }
 
-function steer(game, target = waypoint(game), sprint = true) {
-  assert.ok(target, game.area)
+function steer(game, target, sprint = true) {
   const angle = bearing(game.hero, target) - game.duel.viewYaw
   game.step({ forward: Math.cos(angle), right: Math.sin(angle), sprint })
 }
@@ -296,8 +294,10 @@ test('sprinting into the rising sluice or swinging shortcut waits for clearance'
   go(shortcut, 1, 4)
   go(shortcut, 3.6, 4)
   go(shortcut, 3.6, 1.75)
-  for (let i = 0; i < 4 / tick && shortcut.hero.z > 0; i++) steer(shortcut)
-  assert.ok(shortcut.hero.z <= 0, 'compass routes around the open leaf')
+  go(shortcut, 3.6, 4)
+  go(shortcut, 0, 4)
+  go(shortcut, 0, -1)
+  assert.equal(shortcut.area, 'porch')
 })
 
 test('fences and the parked engine block walking and rolling', () => {
@@ -313,31 +313,30 @@ test('fences and the parked engine block walking and rolling', () => {
   assert.equal(game.area, 'street')
 })
 
-test('steering by the compass alone leads from the engine through the shortcut to the bell', () => {
+test('the parish can be completed without evidence or a lantern rest', () => {
   const game = new Parish()
-  const path = new Set()
-  for (let i = 0; i < 110 / tick; i++) {
-    path.add(game.area)
-    if (game.enemy === 'bell') break
-    if (threatened(game)) {
-      fight(game)
-      continue
-    }
-    const use = game.prompt()?.use
-    if (use === 'door' || use === 'gate' || use === 'veil' || (use === 'lift' && game.height < 0)) {
-      game.interact()
-      if (use === 'lift') wait(game, 4)
-      continue
-    }
-    steer(game)
-  }
-  assert.equal(game.enemy, 'bell', 'Stopped at ' + game.area + ' ' + game.hero.x + ', ' + game.hero.z)
+  go(game, 0, 19)
+  go(game, 25, 19)
+  go(game, 25, -8)
+  go(game, 25, -20)
+  assert.equal(game.area, 'bridge')
+  go(game, 25, -42)
+  go(game, 18.6, -42)
+  use(game, 'gate')
+  go(game, 0, -42)
+  use(game, 'lift', 4)
+  go(game, -19.8, -42)
+  go(game, -19.8, -4.5)
+  go(game, 0, -4.5)
+  go(game, 0, -1.2)
+  use(game, 'door')
   assert.ok(game.gates.doors)
-  for (const area of ['street', 'quay', 'intake', 'bridge', 'cistern', 'lift', 'gallery', 'porch', 'nave']) {
-    assert.ok(path.has(area), area)
-  }
-  assert.equal(waypoint(game), null)
+  go(game, 0, -6.9)
+  use(game, 'veil')
+  go(game, 0, -17, false)
+  assert.equal(game.enemy, 'bell')
   assert.equal(game.clueCount, 0)
+  assert.equal(game.file.rest, 0)
   fight(game)
-  assert.ok(game.file.bell, 'can finish without optional evidence')
+  assert.ok(game.file.bell)
 })

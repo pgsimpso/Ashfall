@@ -13,6 +13,8 @@ const r=newCase(),w=rd('case.1')
 if(w)try{
 const d=JSON.parse(w)
 if(d&&typeof d=='object'){
+// Leave three digits of headroom for scaled enemy health to stay exact.
+if(I(d.level)&&d.level>0&&Number.isSafeInteger(d.level*1000))r.level=d.level
 const q=r.sluice=d.sluice===!0
 r.fiend=d.fiend===!0;r.bell=q&&d.bell===!0;r.doors=q&&d.doors===!0
 if(d.rest===1||q&&d.rest===2)r.rest=d.rest

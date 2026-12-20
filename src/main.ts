@@ -13,8 +13,14 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
  let d=p?.duel??new Duel(progress.selected),on=!1,off=!1,dn=!1,dr=!0,t=0,end=0,acc=0,pr=0
  const ok=()=>!off&&!d.result,won=()=>d.result=='win',sw=()=>on&&ok()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
   io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p),rm=()=>{off=!1;io.clear();ui.close()},
-  rs=(lv:number)=>{d=p?(won()?p.leaveBattle():p.respawn(),p.duel):new Duel(progress.selected=lv);end=acc=0;dn=!1;on=!0;rm();ui.releaseStick()},
-  ps=(v:'pause'|'help'|'map')=>{if(ok()){io.clear();ui.releaseStick();ui.pause(on,v,d.level);off=!0;au.sync(!0)}}
+  play=(next:Duel)=>{d=next;end=acc=0;dn=false;on=true;rm();ui.releaseStick()},
+  rs=(lv:number)=>{
+   if(!p)return play(new Duel(progress.selected=lv))
+   if(won())p.leaveBattle()
+   else p.respawn()
+   play(p.duel)
+  },
+  ps=(v:'pause'|'help')=>{if(ok()){io.clear();ui.releaseStick();ui.pause(on,v,d.level);off=!0;au.sync(!0)}}
  function fn(a:Request){
   const lv=ok()
   if(a=='next'||a=='previous')sw()&&d.cycleTarget(a=='next'?1:-1)
@@ -23,10 +29,21 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
   else if(a=='lock')lv&&(d.locked?st.unlock(d):d.inWorld?p?.acquire():d.locked=!0)
   else if(a=='fullscreen')(D.fullscreenElement?D.exitFullscreen():D.documentElement.requestFullscreen()).catch(()=>ui.message('Fullscreen unavailable',t))
   else if(a=='mute'||a=='quality'||a=='motion'){toggle(P[a]);if(a!='mute')st.resize();ui.settings();dr=!0}
-  else if(a=='map'||a=='pause'||a=='help'){if(p||a!='map')off||dn?(a!='pause'&&a!=ui.screen?ui.page(a):!ui.back()&&off&&rm()):ps(a)}
+  else if(p&&won()&&(!dn||ui.screen==='credits'||a==='retry')){
+   // Don't let a queued retry bypass the ending or start another run.
+   if(dn&&(a==='start'||a==='pause'))ui.back()
+  }
+  else if(ui.screen==='plus'){
+   if(a==='pause')ui.back()
+   else if(a==='beginPlus'&&p?.newGamePlus())play(p.duel)
+  }
+  else if(a==='plus'||a==='beginPlus'){
+   if(a==='plus'&&p?.file.bell&&(dn||off))ui.page('plus')
+  }
+  else if(a=='pause'||a=='help'){off||dn?(a!='pause'&&a!=ui.screen?ui.page(a):!ui.back()&&off&&rm()):ps(a)}
   else if(a=='retry')(off||dn||end>.72)&&rs(d.level)
   else if(a=='move')lv&&(on=!0)
-  else if(a=='start')dn?rs(+won()+d.level):p&&on&&!off?p.interact():off&&ui.choice!=d.level?rs(ui.choice):(off&&rm(),on=!0)
+  else if(a=='start')dn?rs(+won()+d.level):p&&on&&!off?p.interact():!p&&off&&ui.choice!=d.level?rs(ui.choice):(off&&rm(),on=!0)
   else if(lv){on=!0;(p??d).command(a);if(p)d=p.duel}
   if(!off)au.sync(!on)
  }

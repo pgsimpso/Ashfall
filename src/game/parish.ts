@@ -6,7 +6,7 @@ type N=number;type S=string
 export type CaseFile=ReturnType<typeof newCase>
 export type Signal='rest'|'clue'|'lift'|'gate'|'door'|'veil'|'victory'|'denied'|'arrival'
 export type Parish=ReturnType<typeof create>
-export const gestureDuration=1.24,newCase=()=>({rest:0,clues:0,fiend:false,sluice:false,doors:false,bell:false,deaths:0,elapsed:0}),
+export const gestureDuration=1.24,newCase=(level=1)=>({level,rest:0,clues:0,fiend:false,sluice:false,doors:false,bell:false,deaths:0,elapsed:0}),
   Parish=create as unknown as new(f?:CaseFile,s?:(f:CaseFile)=>void)=>Parish
 const Z=Object.assign,H=Math.hypot,T=V.tick,{evidence:I,lanterns:W}=L,{lerp:J,angleDelta:X,bearing:G}=M,
   D=(v:N)=>v>T?v-T:0,P=<U extends S>(use:U,text:S,index=0)=>({use,text,index})
@@ -21,8 +21,16 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
     alive=(id:L.EnemyId)=>id==='bell'?!f.bell:w.foes.some(e=>e.id===id&&e.health>0),
   F=()=>{if(f.fiend)Z(w.foes.find(e=>e.id==='fiend')!,{health:0,deathTime:10});Z(h(),{health:100,stamina:100,focus:V.maxFocus,flasks:V.maxFlasks+(f.clues&1)})},
   respawn=()=>{
-    const [x,z,yaw]=W[f.rest].spawn;r=q=t=u=v=0;k=null;Z(g,{doors:f.doors,sluice:f.sluice,lift:f.rest-2?-9:0,veil:f.bell})
-    d=w=Duel.world(g);Q();Z(h(),{x,z,yaw});d.viewYaw=yaw;d.viewPitch=(a=!f.rest)?-.32:.1;F()
+    const [x,z,yaw]=W[f.rest].spawn;r=q=t=u=v=0;k=null;m='';s.length=0
+    Z(g,{doors:f.doors,sluice:f.sluice,lift:f.rest-2?-9:0,veil:f.bell})
+    d=w=Duel.world(g,f.level);Q();Z(h(),{x,z,yaw});d.viewYaw=yaw;d.viewPitch=(a=!f.rest)?-.32:.1;F()
+  },
+  newGamePlus=()=>{
+    if(!f.bell)return false
+    Z(f,newCase(f.level+1))
+    respawn()
+    b(f)
+    return true
   },
   prompt=()=>{
     if(E()||d.result||B())return null
@@ -36,7 +44,7 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
   interact=()=>{
     const p=prompt();if(!p||h().action||d.queued)return;const i=p.index
     switch(p.use){
-    case 'door':if(h().z>0)return s.push('denied'),S('Barred inside · Follow hose',4);f.doors=true;u=1.08;S('Shortcut opened');break
+    case 'door':if(h().z>0)return s.push('denied'),S('Barred from inside');f.doors=true;u=1.08;S('Shortcut opened');break
     case 'rest':K(W[i],'Saved · Enemies return');f.rest=i;w.resetWorld();F();break
     case 'clue':K(I[i],I[i].reward,3.8);k=i;f.clues|=1<<i;Q();i||h().flasks++;break
     case 'gate':f.sluice=true;v=.69;S('Bridge open');break
@@ -57,14 +65,14 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
     if(u&&!(u=D(u),g.doors)&&u<=.1728){g.doors=true;for(const e of w.foes)if(e.health>0)L.clearDoor(e,g)}
     if(v)v=D(v),g.sluice=v<=.345
     if(q)h().yaw+=M.clamp(X(h().yaw,y),-14*T,14*T),(q=D(q))||(k=null)
-    if(d.inWorld&&!f.bell&&A()==='nave'&&h().z<-10.1)U(),g.veil=false,w.events.length=0,d=new Duel(1,'bell',L.bellBoundary,[L.enemies.bell]),d.enterFrom(w),d.locked=true,t=0,Q()
+    if(d.inWorld&&!f.bell&&A()==='nave'&&h().z<-10.1)U(),g.veil=false,w.events.length=0,d=new Duel(f.level,'bell',L.bellBoundary,[L.enemies.bell]),d.enterFrom(w),d.locked=true,t=0,Q()
     d.step(o,B())
     const c=d.inWorld&&!f.fiend&&!alive('fiend'),z=d.result
     if(c)f.fiend=true;z==='lose'?f.deaths++:z&&E()&&(f.bell=g.veil=true,s.push('victory'));if(c||z)b(f)
   }
   respawn()
   return{
-    file:f,gates:g,signals:s,respawn,alive,prompt,interact,step,
+    file:f,gates:g,signals:s,respawn,newGamePlus,alive,prompt,interact,step,
     get duel(){return d},set duel(x){d=x},get gesture(){return q},get inspecting(){return k},get notice(){return m},get noticeTime(){return t},
     get hero(){return h()},get enemy(){return E()?'bell':null},get area(){return A()},get defeated(){return new Set(L.enemyIds.filter(i=>!alive(i)))},
     get opening(){return O()},get height(){return Y()},get riding(){return R()},get inspect(){return k!=null},

@@ -9,4 +9,55 @@ body{margin:0;overflow:hidden}
 .c{width:5.24em;aspect-ratio:1;z-index:2;background:var(--a) 5.9% 1.6%/222% 222% no-repeat;clip-path:polygon(50% 0,81% 11%,74% 31%,88% 18%,100% 50%,88% 82%,70% 74%,81% 88%,50% 100%,18% 88%,25% 71%,11% 81%,0 50%,11% 18%,28% 25%,18% 11%);filter:saturate(.72) brightness(.96)}
 .S,.R i{background:var(--a) var(--j)/var(--s) no-repeat;mix-blend-mode:screen}
 .M i:last-of-type::before{content:'';position:absolute;inset:0;background:url(./assets/iron.webp) center/9em;mix-blend-mode:soft-light;opacity:.67}
+.crest{display:none}
+#restart{margin:auto;max-width:28em;line-height:1.65;color:#ecdeca;text-wrap:pretty}
+#panel.complete{
+  width:100%;height:100%;max-height:100%;border:0;padding:0;box-shadow:none;
+  background:radial-gradient(ellipse at center,#0d0a08eb,#09080580 57%,#050407ad),linear-gradient(#0303066b,transparent 35% 62%,#050304ab);
+  text-shadow:0 2px 7px #000;
+  &::backdrop{background:#04020444;backdrop-filter:none}
+  /* Keep the crest and title in place as the credits give way to the results. */
+  & .A{padding:max(3dvh,50dvh - 16em) 1em 3dvh;min-height:100%;background:none;border:0;display:flex;flex-direction:column;align-items:center}
+  & .crest{display:flex;align-items:center;gap:1.35em;margin-bottom:1.5em}
+  & .crest svg{width:clamp(4em,11vw,9em);height:1.2em;fill:#d1ad70;filter:drop-shadow(0 1px 3px #000)}
+  & .crest svg:last-child{scale:-1 1}
+  & .c{width:min(5.25em,11dvh)}
+  & h2{font-size:min(8vw,8dvh,4.4em);letter-spacing:.085em;text-shadow:0 0 .7em #eeaf665c,0 .04em .14em #000;color:#ffe6ae;margin:0 0 .5em}
+  & .V{width:min(85vw,40em);margin:0 0 1.6em}
+  & .C{gap:clamp(1.65em,5vw,5em);margin:.5em 0}
+  & .C div{color:#e0bf87;font-size:.96em;letter-spacing:.12em}
+  & .C strong{font-size:2.1em;color:#fff2dc}
+  & .D button{min-width:12em;min-height:max(44px,3.3em);background-color:#0f0c0ae0}
+  & .D button:hover{filter:brightness(1.35)}
+  &[data-p=result] :is(#r,.D,.N){animation:reveal .52s ease-out}
+  &[data-p=credits] .N{display:none}
+  &[data-p=credits] #p{font-size:.84em;letter-spacing:.11em;color:#dcc7aa;min-width:0;border:none;background:transparent;box-shadow:none}
+}
+#credits{
+  height:12em;overflow:hidden;mask-image:linear-gradient(transparent,#000 15% 85%,transparent);
+  & div{animation:roll var(--roll) linear both}
+  & p{margin:0;height:4.3em;line-height:1.6;font-size:1.26em;color:#ffefd9}
+  & span{display:block;color:#dbb67a;font:500 .69em/1.6 var(--f);letter-spacing:.15em}
+}
+@keyframes roll{from{transform:translateY(12em)}to{transform:translateY(-100%)}}
+@keyframes reveal{from{opacity:0}}
+.Z #credits{height:auto;mask-image:none;& div{animation:none}& p{height:3.4em}}
+.Z #panel.complete :is(#r,.D,.N){animation:none}
+@media(width<=500px){
+  #panel.complete .D{flex-direction:column;gap:.85em}
+  #panel.complete .D button{min-width:16em}
+  #panel.complete .C strong{font-size:1.75em}
+}
+@media(height<=520px){
+  #panel.complete{
+    & .A{padding-block:max(2dvh,50dvh - 12.25em) 2dvh}
+    & .crest{margin-bottom:.66em}
+    & h2{font-size:min(7vw,9dvh)}
+    & .V,& .C{margin:0 0 .5em}
+    & .D{margin-top:.68em}
+  }
+  #credits{font-size:.88em;height:9em}
+  .Z #credits p{height:2.55em;line-height:1;& span{line-height:1.35}}
+}
+@media(prefers-reduced-motion:reduce){#credits{height:auto;mask-image:none;& p{height:3.4em}}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

@@ -23,6 +23,38 @@ function setup(canSwitch) {
   return { pad, pads, panel, input, d, requests, canvas }
 }
 
+test('G and View are unbound in play and menus while Menu still pauses and resumes', () => {
+  const { requests, input, pad, panel } = setup()
+  for (const open of [false, true]) {
+    panel.open = open
+    const key = Object.assign(new Event('keydown', { cancelable: true }), { code: 'KeyG' })
+    assert.ok(window.dispatchEvent(key))
+    for (const button of [8, 9]) {
+      pad.buttons[button].pressed = true
+      input.poll(!open)
+      pad.buttons[button].pressed = false
+      input.poll(!open)
+    }
+  }
+  assert.deepEqual(requests, ['pause', 'pause'])
+})
+
+test('holding confirm cannot activate the next menu or overwrite a completed save', () => {
+  const { requests, panel } = setup()
+  globalThis.HTMLButtonElement = class {}
+  panel.open = true
+  for (const code of ['Enter', 'NumpadEnter', 'Space']) {
+    for (const repeat of [false, true]) {
+      const key = Object.assign(new Event('keydown', { cancelable: true }), {
+        key: code === 'Space' ? ' ' : 'Enter', code, repeat,
+      })
+      Object.defineProperty(key, 'target', { value: new HTMLButtonElement() })
+      assert.equal(window.dispatchEvent(key), !repeat)
+    }
+  }
+  assert.deepEqual(requests, [])
+})
+
 test('right stick flicks switch once per tilt and require a fresh input after unlocking', () => {
   let locked = true
   const { requests, input, pad, panel } = setup(() => locked)

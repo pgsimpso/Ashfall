@@ -1,6 +1,6 @@
 # Ashfall · St. Jude Parish
 
-A third-person action game built with Three.js and TypeScript. Play a Houston arson investigator tracking a fire from a flooded street through the pumps under St. Jude Parish. The church doors are barred from the inside. Follow Engine 7’s yellow hose to find another way in.
+A third-person action game built with Three.js and TypeScript. Play a Houston arson investigator tracking a fire from a flooded street through the pumps under St. Jude Parish. The church doors are barred from the inside.
 
 ![The investigator beside Engine 7 at the foot of the cathedral](docs/parish.jpg)
 
@@ -8,13 +8,13 @@ A third-person action game built with Three.js and TypeScript. Play a Houston ar
 
 Open **`dist/Ashfall.html`** in a browser with WebGL 2 and hardware acceleration. The single file works offline and can be copied on its own. If you have a source checkout, follow the build steps below to create it.
 
-Press **Enter** or move to start. **G** opens the parish map. Use **E** at a prompt to collect evidence, rest or operate machinery. Follow the hose, lights and brass fittings to find your way. Place names and directions appear on the map and HUD.
+Press **Enter** or move to start. Explore at your own pace. Use **E** at a nearby prompt to collect evidence, rest or operate machinery.
 
 Enemies can chase you across the parish and join another fight. You can run past them, double back or operate a gate under pressure. Only the Bell Keeper seals the exits. Movement follows the camera and attacks follow the investigator’s facing. Press **T**, middle click or click the right stick to lock onto a nearby enemy. The diamond marks your target. Move sideways to circle it, or toggle lock again to regain free look.
 
 At the spillway, watch the Glassbacks from the end of the street. They patrol the middle, the outer rail and the stairs, stopping to sniff and turning at different times. Wait for one to come close while the others turn away. Walk in, then back away when it raises its muzzle and its glass brightens. Locking on is silent. Sprinting, rolling or swinging an axe nearby can attract the others.
 
-Both watchmen make rounds. From the Forebay bridge, wait for the Sluice Watchman’s blue light to swing toward the outer rail. Walk along the inside edge to slip past, or close in directly behind him. **Tap light attack** within arm’s reach, just before you bump into him, to bury the axe in his back. Lock-on is optional. A backstab deals 200 damage and leaves a survivor staggered. Votive glass raises it to 240, enough to kill either Watchman. Wider rear hits still get a 20% bonus against an unsuspecting guard, and a heavy opener staggers him. Sprinting, rolling or brushing against him gives you away.
+Both watchmen make rounds. Walk up directly behind an unsuspecting watchman and **tap light attack** within arm’s reach, just before you bump into him, to bury the axe in his back. Lock-on is optional. A backstab deals 200 damage and leaves a survivor staggered. Votive glass raises it to 240, enough to kill either watchman on your first run. Wider rear hits still get a 20% bonus against an unsuspecting guard, and a heavy opener staggers him. Sprinting, rolling or brushing against him gives you away.
 
 The campaign opens by default (`?parish`). For an arena fight against the Ash Fiend, choose **Practice duel** in the pause menu or open `?duel`.
 
@@ -22,7 +22,6 @@ The campaign opens by default (`?parish`). For an arena fight against the Ash Fi
 | --- | --- | --- |
 | Start or confirm | Enter | A |
 | Interact | E | A |
-| Parish map | G | View |
 | Move | WASD or arrows while locked | Left stick |
 | Toggle lock | T or middle click | Right stick click |
 | Change target while locked | Tab, Shift+Tab or mouse wheel | Flick right stick left or right |
@@ -38,13 +37,22 @@ The campaign opens by default (`?parish`). For an arena fight against the Ash Fi
 
 Click the left stick before or during movement to run. Click it again, let the stick center or exhaust your stamina to stop. Running is free while exploring unlocked. It costs stamina when locked on, in practice and during the final fight.
 
-**H** opens the guide, **M** toggles sound and **R** retries from a pause or result screen. After **LIFE EXTINGUISHED**, retry to return to the last lantern. The top-right buttons include fullscreen where supported. If a browser requires interaction for gamepad audio, click or press a key once.
+**H** opens the controls and **M** toggles sound. Press **R** while paused or after **LIFE EXTINGUISHED** to retry from the last lantern. The top-right buttons include fullscreen where supported. If a browser requires interaction for gamepad audio, click or press a key once.
 
 Prompts follow the last keyboard, mouse, touchscreen or controller input, including while paused. Standard controllers use [physical button positions](https://www.w3.org/TR/gamepad/#remapping). The game recognizes common PlayStation and Nintendo identifiers and uses Xbox labels by default. On Nintendo pads, the bottom button **B** confirms and the right button **A** dodges.
 
 On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint. Tap the crosshair to toggle lock. Drag the screen to look around or swipe sideways while locked to switch targets. Tap the axe for a light attack, use **Heavy** and **Dodge** on the right, and tap the flask or lantern on the left. Landscape gives the widest view of incoming swings.
 
-## Through the parish
+## Finishing the campaign
+
+Defeating the Bell Keeper saves your victory. **Game Complete** appears over the nave with a few seconds of skippable credits, followed by your time, deaths and evidence count. Choose **Explore** to stay in the parish or **New Game Plus** to start a harder run. You can also start New Game Plus from the pause menu of any completed save, including older saves.
+
+Confirming New Game Plus replaces the campaign save. You return to Engine 7 with fresh supplies. Evidence, upgrades, checkpoints, shortcuts, defeats and the timer reset. Practice records and settings carry over.
+
+Each victory unlocks one more difficulty increase. Hounds and watchmen gain about 20% of their original health per increase. Both bosses gain 145 health. All enemies deal 10% more base damage and attack 3.5% faster per increase. Attack speed tops out at 17.5% above normal, as in practice.
+
+<details>
+<summary>Optional walkthrough and evidence locations (spoilers)</summary>
 
 1. Follow the hose east. Three Glassback Hounds hunt together. Watch for a crouch before each pounce and a glowing tail at close range. Keep moving to avoid being surrounded.
 2. Descend the spillway to the blue Intake lantern. Rest to save your checkpoint and replenish supplies. Resting or respawning brings back the hounds and watchmen. A defeated Ash Fiend or Bell Keeper stays down.
@@ -53,6 +61,8 @@ On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint
 5. Cross the veil. The camera locks onto the Bell Keeper as the way back seals. Give his long chain room to swing. After half health, listen for a second toll and dodge the second wave.
 
 Look for folded yellow markers with one, two or three black studs. They grant an extra flask by Engine 7, 20% more axe damage in the Forebay and 35% more lantern damage in the cloister. After victory, choose **Explore** to return for missing evidence and pray at the altar.
+
+</details>
 
 ## Fighting the Ash Fiend
 

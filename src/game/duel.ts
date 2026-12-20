@@ -59,8 +59,10 @@ function canBackstab(d:Duel,f:Foe,yaw:number,g:G) {
  // Approach along the line between the two actors, including room to brace at point blank.
  return vis(h,f,g)&&visible(f,O(f,facing,-M.backstabDistance),g)
 }
-function foe(kind:keyof typeof K,home:Sp,slot:N,lv=1,alerted=false){
- const health=K[kind][0]+(lv-1)*145
+function foe(kind:keyof typeof K,home:Sp,slot:N,lv:N,alerted=false){
+ const [base,,,regular]=K[kind]
+ // A full boss health increment would more than double a Glassback's health.
+ const health=base+(lv-1)*(regular?round(base*.2):145)
  return{
   kind,id:K[kind][4],slot,home,alerted,memory:0,...bd(home),
   health,maxHealth:health,attack:null as At|null,time:0,cooldown:kind===HD?.24+slot*.58:.55,
@@ -72,7 +74,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
  if(d.hitStop>0)return void(d.hitStop-=T)
  d.elapsed+=T
  const{hero:h,foes:fs,events:ev,waves:wv,stats:st,inWorld:w}=d,g=s.g,h0=xy(h),m=hold?still:inp,fn=fs.length,
-  mag=hypot(m.right,m.forward),ang=atan2(m.right,m.forward),
+  mag=hypot(m.right,m.forward),ang=atan2(m.right,m.forward),attackSpeed=1+.035*min(5,d.level-1),
   E=(kind:Ping,p:P,foe?:Foe)=>ev.push({kind,at:xy(p),foe}),
   ch=(n:N)=>{h.focus=min(M.maxFocus,(round(h.focus*100)+n)/100)},
   bnd=(p:P,b:P,e?:Z)=>{d.boundary(p,b);if(e&&g&&L.areaAt(p,g)==='lift')p.x=b.x,p.z=b.z},
@@ -227,7 +229,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
      if(pt!==h)return turn(f,pt,5.7),mv(f,B(f,pt),min((u?K[k][1]:2.5)*T,D(f,pt)))
     }
     f.cooldown-=T;turn(f,h,4.8)
-    const ni=pick(f,r),nx=AK[ni],ct=d.elapsed+X[nx].contact
+    const ni=pick(f,r),nx=AK[ni],ct=d.elapsed+X[nx].contact/attackSpeed
     if(r<=RG[ni]&&f.cooldown<=0&&ct>=s.p&&off(f,h)<.25){
      f.sequence++;atk(f,nx);if(fn>1)s.p=ct+(k===HD?.72:.54)
     }else if(isG(k)){
@@ -241,7 +243,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
     }
     return
    }
-   const at=f.attack,a=X[at],ct=a.contact,t0=f.time,t=f.time+=T*(1+.035*min(5,d.level-1)),fk=ct-cm(at)
+   const at=f.attack,a=X[at],ct=a.contact,t0=f.time,t=f.time+=T*attackSpeed,fk=ct-cm(at)
    if(t0<fk)turn(f,h,4),f.stride=C(r-1.5,0,a.step)
    if(a.step)mv(f,f.yaw,f.stride*rs(fk,ct,t,t0)),bnd(f,s0[i],true)
    if(hit(t0,t,ct-.28))ev.push({kind:'warning',attack:at,foe:f,at:xy(f)})
@@ -282,17 +284,17 @@ export class Duel{
  readonly foes:readonly Foe[];readonly waves:(P&{foe:Foe;radius:N;hit:Z})[]=[];readonly events:Cue[]=[]
  readonly stats={dodges:0,damageTaken:0,hits:0,bursts:0};readonly level:N;readonly boundary:Bd;private s:St
  axePower=1;burstPower=1;locked=true;viewYaw=0;viewPitch=.19;elapsed=0;worldResets=0;hitStop=0;result:'win'|'lose'|null=null
- static world(g:G){return new Duel(1,RM,(p,b)=>L.constrain(p,b,g),solo,g)}
+ static world(g:G,level=1){return new Duel(level,RM,(p,b)=>L.constrain(p,b,g),solo,g)}
  constructor(lv=1,k:Opponent=FN,b:Bd=p=>{p.x=C(p.x,-M.arena.x,M.arena.x);p.z=C(p.z,-M.arena.z,M.arena.z)},sp:readonly Sp[]=solo,g?:G){
   if(!sp.length)throw Error('An encounter requires a target')
   this.level=lv;this.boundary=b;this.locked=k!==RM;this.s={i:0,t:0,p:0,m:k,g,q:null}
-  this.foes=g?[...L.roadPack.map((h,i)=>foe(HD,h,i)),...Object.values(L.enemies).slice(1,4).map(h=>foe(h.kind,h,0))]:sp.map((p,i)=>foe(k===RM?FN:k,p,i,lv,this.locked))
+  this.foes=g?[...L.roadPack.map((h,i)=>foe(HD,h,i,lv)),...Object.values(L.enemies).slice(1,4).map(h=>foe(h.kind,h,0,lv))]:sp.map((p,i)=>foe(k===RM?FN:k,p,i,lv,this.locked))
  }
  resetWorld(){
   const d=this,s=d.s;if(!s.g)return
   d.worldResets++;d.locked=false;s.i=s.t=s.p=d.hitStop=d.waves.length=d.events.length=0;s.q=d.result=null
   if(d.backstabTarget)d.backstabTarget=d.hero.action=null
-  for(const f of d.foes)assign(f,foe(f.kind,f.home,f.slot))
+  for(const f of d.foes)assign(f,foe(f.kind,f.home,f.slot,d.level))
  }
  get inWorld(){return!!this.s.g}
  get pinnedWatchman(){return this.hero.time<M.backstabRelease?this.backstabTarget:null}

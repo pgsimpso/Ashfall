@@ -1,9 +1,9 @@
 import {still} from './duel.ts'
 import type {Command} from './moves.ts'
 import {Devices} from './devices.ts'
-export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'lock'|'use'|'mode'|'map'|'next'|'previous'
-const A:any='start,roll,heal,burst,burst,light,,heavy,map,pause,,lock,use,mute,help,retry,pause'.split(','),
- C='Enter Space F Q - J - K G Escape - T E M H R P D A W S ARight ALeft AUp ADown SLeft SRight'.split(' '),
+export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'next'|'previous'
+const A:any='start,roll,heal,burst,burst,light,,heavy,,pause,,lock,use,mute,help,retry,pause'.split(','),
+ C='Enter Space F Q - J - K - Escape - T E M H R P D A W S ARight ALeft AUp ADown SLeft SRight'.split(' '),
  {abs,hypot,max}=Math,pd=(e:any)=>e.preventDefault(),
  ci=(c:any)=>C.indexOf(c?.replace(/^Key|rrow|hift/,'')),
  on=(t:any,k:any,f:(e:any)=>any,o?:any)=>k.split(' ').map((n:any)=>t.addEventListener(n,f,o))
@@ -23,6 +23,8 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
   if(e.altKey||e.metaKey||e.ctrlKey)return
   use(); const c=e.code,i=ci(c)
   if(c==='Tab'&&!ui.open&&sw())return pd(e),e.repeat||cy(+!e.shiftKey)
+  // Holding confirm must not activate a second button when a menu changes.
+  if(ui.open&&e.repeat&&(e.key==='Enter'||c==='Space'))return pd(e)
   if(i<0||i<2&&e.target instanceof HTMLButtonElement)return
   pd(e)
   if(!e.repeat)ui.open&&i>20&&i<25?nav(i&2?-1:1)
@@ -74,7 +76,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
    gs=sp&&mv
    if(f&&ui.open){
     (b(12)||b(14))&&nav(-1); (b(13)||b(15))&&nav(1)
-    b(1)||b(9)?d(A[9]):b(8)?d(A[8]):b(0)&&(a=D.activeElement)instanceof HTMLButtonElement&&a.click()
+    b(1)||b(9)?d(A[9]):b(0)&&(a=D.activeElement)instanceof HTMLButtonElement&&a.click()
    }else if(st){
     !act&&hypot(gr,gf)>.35&&d('move')
     for(let i=0;i<12;i++)A[i]&&b(i)&&d(A[i])
