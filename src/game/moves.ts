@@ -2,11 +2,13 @@ type N = number
 const a = (cost: N, contact: N, duration: N, reach = 0, step = 0, damage = 0, poise = 0) => ({ cost, contact, duration, reach, step, damage, poise }),
   k = (contact: N, duration: N, damage: N, reach = 2.25, arc = Math.PI, step = 0) => ({ contact, duration, reach, arc, step, damage })
 const light = a(16, .12, .355, 2.2, .72, 29, 12)
+// The beam has a step of travel beyond lock acquisition for patrol movement during the wind-up.
+export const lockRange = 12, burstSplashReach = 7.5
 export const actions = {
   backstab: a(light.cost, .35, 1.24, light.reach, 0, 200),
   light, return: a(17, .138, .396, 2.28, .54, 34, 16),
   cleave: a(21, .225, .53, 2.42, .7, 45, 28), heavy: a(32, .325, .69, 2.52, 1, 68, 46),
-  burst: a(0, .235, .62, 7.5, 0, 54, 100), heal: a(0, .545, .89), roll: a(21, 0, .4, 0, 2.86), hurt: a(0, 0, .327),
+  burst: a(0, .235, .62, lockRange + 1, 0, 54, 100), heal: a(0, .545, .89), roll: a(21, 0, .4, 0, 2.86), hurt: a(0, 0, .327),
 }, attacks = {
   slam: k(.96, 2.16, 31, 3.45, .52, 1.14), sweep: k(.735, 1.64, 24, 3.22, 1.95, .55), return: k(.635, 1.78, 25, 3.15, 1.7, .65),
   leap: k(1.18, 2.48, 36, 2.78, 1.25, 5.2), nova: k(1.46, 2.85, 32), rage: k(1.92, 3.06, 30),

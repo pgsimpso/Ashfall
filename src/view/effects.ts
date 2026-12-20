@@ -26,6 +26,7 @@ const lt=new T.PointLight(0xff902c,0,6),sh=new T.PointLight(0x198cff,0,9),sm=new
 ly.add(lt,sm,sh)
 for(let i=0;i<9;i++)flame(sm,[R()*1.07-.54,R()*.86,R()*.9-.45],.92,1.43+R()*1.17,tm,349*i)
 let dm=0,bu=5,bs=1,pv:Duel|null=null,eT=0,aT=0,rm=!1
+let burstTarget:Cue['foe']
 const mp=(n:T.Object3D,o:V3)=>{n.getWorldPosition(o);o.y-=ly.position.y;return o}
 const clip=(d:Duel,a:M.Point,b:M.Point,bd=!1)=>{if(d.inWorld&&pg){const t=clearFraction(a,b,pg);b.x=M.lerp(a.x,b.x,t);b.z=M.lerp(a.z,b.z,t)}else if(bd)d.boundary(b,a)}
 const flash=(at:V3,c:N,w:N)=>{if(w<lt.intensity)return;lc.setHex(c);lt.intensity=w;lp.copy(at);fl.position.copy(at);fm.color.copy(lc).multiplyScalar(1.72);fm.opacity=w/(rm?23:11)}
@@ -48,7 +49,8 @@ if(ek==='impact'){
 if(V.isRing(e.attack)||fk==='fiend'&&/slam|leap/.test(e.attack)){const a=as[d.foes.indexOf(fo)];if(!a)return;mp(a.model.weapon.tip,at)}
 clip(d,fo,at)
 }
-const{x,z}=at,f=d.height(ek==='strike'||ek==='extract'?fo:at),B=(n:N,c:N,v:N,g:N,s:N,t:N,y?:N)=>{if(y)at.y=f+y;sb(at,n,c,v,g,s,t,f)}
+if(ek==='burst'&&!e.foe)clip(d,h,at,true)
+const{x,z}=at,f=d.height(ek==='strike'||ek==='extract'||ek==='burst'&&e.foe?fo:at),B=(n:N,c:N,v:N,g:N,s:N,t:N,y?:N)=>{if(y)at.y=f+y;sb(at,n,c,v,g,s,t,f)}
 if(ek==='extract'||ek==='strike'&&e.action==='backstab'){
   // Follow the axe edge as the two bodies fold into the blow.
   const pull=ek==='extract',y=fo.yaw
@@ -80,20 +82,25 @@ break
 }
 case'strike':{
 const a=e.action;at.y=f+(hn?.91:fo.stun?1.135:1.51)
-if(a==='burst'){if(M.distance(at,ds)>.01)B(75,I,5.1,4.5,.049,.74);return}
+if(a==='burst'){if(fo!==burstTarget)B(75,I,5.1,4.5,.049,.74);return}
 sp.impact(at,contact(at,at0,M.bearing(h,fo),!0),f,material,/heavy|cleave/.test(a),rm);flash(at,hn?0x8cdfff:0xffa644,12);ck(a==='heavy'?.091:.048,a);break
 }
 case'damage':at.y=f+1.02;sp.impact(at,contact(at,tr[d.foes.indexOf(fo)],M.bearing(fo,at)),f,'hurt',!1,rm);flash(at,0xff3e15,4.6);dm=1;ck(.151);break
 case'evade':B(38,I,3.7,7,.034,.7);rp.spawn(x,z,.78);break
 case'heal':B(91,G,1.82,-1.3,.036,1.2,.88);flash(at,G,10);break
 case'burst':{
-bu=0;bs=.58;mp(hero.lamp.lamp,so);let best=0
-for(const k of d.events){
-if(k.kind!=='strike'||k.action!=='burst'||k.damage<=best)continue
-const tf=k.foe??d.fiend,tk=tf.kind;best=k.damage;bf.value=d.height(tf);ds.set(k.at.x,bf.value+(tk==='hound'?.91:1.29),k.at.z);bs=tk==='hound'?.76:/watch|choir/.test(tk)?.88:1
-}
-if(!best){const ed=M.offset(h,d.locked?M.bearing(h,d.fiend):h.yaw,V.actions.burst.reach);clip(d,h,ed,!0);bf.value=d.height(ed);ds.set(ed.x,bf.value+1.29,ed.z)}
-sb(ds,138,I,8.8*bs,3.77,.051,1.04,bf.value);sb(ds,102,0x168cff,11.5*bs,1.7,.077,.74,bf.value);sb(so,39,0xa7fbff,3.65,2.7,.047,.74,d.height(h));ck(.095);break
+  // The primary may have died or blocked more damage than a nearby enemy.
+  bu=0;burstTarget=e.foe;bf.value=f;mp(hero.lamp.lamp,so)
+  ds.set(x,f+(burstTarget&&hn?.91:1.29),z)
+  sb(so,39,0xa7fbff,3.65,2.7,.047,.74,d.height(h))
+  if(!burstTarget){
+    bs=.16
+    sb(ds,18,I,1.76,3.4,.028,.31,f)
+    break
+  }
+  bs=hn?.76:/watch|choir/.test(fk)?.88:1
+  sb(ds,138,I,8.8*bs,3.77,.051,1.04,f);sb(ds,102,0x168cff,11.5*bs,1.7,.077,.74,f)
+  ck(.095);break
 }
 case'stagger':B(52,bu<.5||hn?I:0xff5211,4.34,5.1,.038,.9,hn?1:1.75);break
 case'rage':case'win':B(184,0xff4920,5.34,-1.7,.041,1.7,1.25);break
@@ -108,7 +115,7 @@ const f=pg?floorAt(pt,pg)??pa!.height:0;pt.y=f+.043;sb(pt,rig===hero?12:22,0x597
 },
 draw(d:Duel,dt:N,et:N,as:A){
 rm=cam.reducedMotion
-if(d!==pv){pv=d;dm=lt.intensity=fm.opacity=0;bu=5;at0.clear();tr.forEach(t=>t.clear());sp.clear()}
+if(d!==pv){pv=d;dm=lt.intensity=fm.opacity=0;bu=5;burstTarget=undefined;at0.clear();tr.forEach(t=>t.clear());sp.clear()}
 const{hero:h,foes,waves,events,result,inWorld}=d,ha=h.action,gr=d.height(h),gt=inWorld?pg:void 0,dk=(k:N)=>1-damp(dt,k),{head,edge}=hero.axe
 ly.position.y=-gr;dm*=dk(4.2);lt.intensity*=dk(19);fm.opacity*=dk(29);bu+=dt
 const st=h.time+(result==='win'?et:0),ac=ha&&V.actions[ha],sk=ac&&ha!=='roll'&&result!=='lose'&&(
@@ -146,7 +153,7 @@ if((sm.visible=!inWorld&&result==='win'&&et>.28&&et<2.32)){
 const f=d.fiend;sm.position.set(f.x,-M.ramp(1.58,2.3,et)*3.12,f.z);lc.setHex(0xff641b);lp.set(f.x,1.07,f.z);lt.intensity=22*pulse(.32,1.48,1.54,2.32,et)
 if(et<1.75)sb(lp,round(190*dt),O,3.19,-1.4,.045,1.36)
 }
-sp.update(dt,gt);return{hurt:dm*(rm?.35:1),flash:rm?0:.045*exp(-14*bu)}
+sp.update(dt,gt);return{hurt:dm*(rm?.35:1),flash:rm||!burstTarget?0:.045*exp(-14*bu)}
 },
 }
 }

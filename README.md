@@ -14,6 +14,8 @@ Enemies can chase you across the parish and join another fight. You can run past
 
 At the spillway, watch the Glassbacks from the end of the street. They patrol the middle, the outer rail and the stairs, stopping to sniff and turning at different times. Wait for one to come close while the others turn away. Walk in, then back away when it raises its muzzle and its glass brightens. Locking on is silent. Sprinting, rolling or swinging an axe nearby can attract the others.
 
+Use **lantern burst** (**Q**, **Y** or **LB**) to draw a distant enemy into a fight. The beam reaches across lock-on range. Without a lock, face the enemy you want to hit. A surviving target pursues you after it recovers. Nearby enemies in front of you can also take splash damage.
+
 Walk up behind an unaware Glassback Hound, Watchman or Ash Fiend. When the axe icon glows gold, **tap light attack** (left click, **J** or **RB**) to backstab. You can keep walking or stop. Lock-on is optional. Sprinting or rolling nearby gives you away. The Bell Keeper is immune, and practice duels start in open combat.
 
 A backstab deals 200 damage and staggers a survivor. On the first run this kills a hound outright. Votive glass raises the damage to 240, enough to kill either Watchman too. A longer rear hit still gets a 20% bonus against an unsuspecting guard, and a heavy opener staggers him.

@@ -175,18 +175,25 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
    if(w)d.boundary(h,h0)
    if(ac===HL)h.health=min(100,h.health+M.flaskHealth),h.flasks--,E(HL,h)
    else{
-    const bs=ac===BS,hv=ac==='heavy'
-    if(bs)st.bursts++,E(BS,h)
-    const ts=target?[target]:w||s.m!==RM?fs.filter(f=>f.health&&D(h,f)<=a.reach&&vis(h,f,g)&&((bs&&lk&&f===hf)||off(h,f)<=(bs?.76:1.25))):[]
-    if(bs&&!lk)ts.sort((x,y)=>off(h,x)-off(h,y))
+    const bs=ac===BS,hv=ac==='heavy',strikeAt=(f:Foe)=>O(f,B(f,h),.35)
+    let ts=target?[target]:w||s.m!==RM?fs.filter(f=>f.health&&D(h,f)<=a.reach&&vis(h,f,g)&&((bs&&lk&&f===hf)||off(h,f)<=(bs?.76:1.25))):[]
+    let primary:Foe|undefined
+    if(bs){
+     // Only the beam travels the full distance. Keep the close cone for secondary hits.
+     if(!lk)ts.sort((x,y)=>off(h,x)-off(h,y)||D(h,x)-D(h,y))
+     primary=lk&&ts.includes(hf)?hf:ts[0]
+     ts=ts.filter(f=>f===primary||D(h,f)<=M.burstSplashReach)
+     st.bursts++
+     E(BS,primary?strikeAt(primary):O(h,lk?B(h,hf):h.yaw,a.reach),primary)
+    }
     for(const f of ts){
      const k=f.kind,gd=isG(k),rg=K[k][3],fa=f.attack,bk=bs&&gd&&watchBlocks(f,h),am=!target&&!bs&&!f.alerted&&gd&&inRearArc(f,h)
      if(w&&!f.alerted)al(f)
-     const v=round(a.damage*(bs?d.burstPower*(f===(lk?hf:ts[0])?1:.5):d.axePower*(am||f.stun||(fa&&f.time>X[fa].contact)?1.2:1))*(bk?.4:1))
+     const v=round(a.damage*(bs?d.burstPower*(f===primary?1:.5):d.axePower*(am||f.stun||(fa&&f.time>X[fa].contact)?1.2:1))*(bk?.4:1))
      f.health=max(0,f.health-v);f.flinch=target?0:.24
      if(!bs)ch(hv?25:15)
      st.hits++;d.hitStop=target?.1:hv||bs?.053:.03
-     ev.push({kind:'strike',action:ac,damage:v,foe:f,at:O(f,B(f,h),.35)})
+     ev.push({kind:'strike',action:ac,damage:v,foe:f,at:strikeAt(f)})
      if(!f.health){
       if(w||fs.some(o=>o.health))f.alerted=false,f.attack=null,f.pushX=f.pushZ=0,E('down',f,f)
      }else if(target){
@@ -195,7 +202,11 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
      else if(!bk&&fa!=='rage'&&!f.stun){
       if(gd&&fa){const z=X[fa].contact-f.time;if(z>0&&z<=cm(fa))continue}
       f.poise+=a.poise*(gd?(bs?.65:1.15):rg?2.25:1)
-      if(f.poise>=100||(am&&hv))f.stun=M.staggerDuration,f.attack=null,f.followUp=false,f.poise=0,f.cooldown=.16,kb(f,h,2.25),E('stagger',f,f)
+      if(f.poise>=100||(am&&hv)){
+       f.stun=M.staggerDuration;f.attack=null;f.followUp=false;f.poise=0;f.cooldown=.16
+       // A hit at the far edge should not knock its own target out of lock.
+       kb(f,h,2.25*(bs?ramp(a.reach,a.reach-.3,D(h,f)):1));E('stagger',f,f)
+      }
      }
     }
     if(!ts.length)E('miss',h)
@@ -335,7 +346,12 @@ export class Duel{
  get queued(){return!!this.s.q}
  get canSprint(){return this.hero.stamina>3}
  height(p:P){return ht(p,this.s.g)}
- targetable(f:Foe){const g=this.s.g,h=this.hero;return!!f.health&&(!g||(D(h,f)<=12&&vis(h,f,g)))}
+ targetable(f:Foe){
+  const g=this.s.g,h=this.hero
+  // Reserve the extra reach for a cast in progress and its alerted target.
+  const range=f.alerted||(h.action===BS&&this.locked&&f===this.fiend)?A.burst.reach:M.lockRange
+  return!!f.health&&(!g||(D(h,f)<=range&&vis(h,f,g)))
+ }
  acquire(){const d=this;return!d.result&&(near(d,d.s,1)||near(d,d.s))&&(d.locked=true)}
  cycleTarget(n:N){
   const d=this,fs=d.foes;if(!n||d.result)return
