@@ -82,17 +82,18 @@ const fallen: Pose = {
 // Pin the planted boot by subtracting the same travel used by the simulation.
 // On a long harpoon bound both boots leave the floor. Short steps transfer
 // weight across the feet, with the forward boot settling first.
-function lunge(model: Rig, f: Foe, u: number, jump: number) {
+type Step = { u: number; stride: number; weight: number }
+
+function lunge(model: Rig, { u, stride, weight }: Step, jump: number) {
   const travel = ramp(0, 1, u)
-  const stride = Math.min(f.stride, 1.38)
   const swing = .48 + .25 * ramp(.3, 1.38, stride)
   const reach = ramp(.05, .5, stride)
   const hips = model.pelvis.position
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? -1 : 1
     const step = clamp((u - i * (1 - swing)) / swing)
-    const lift = Math.sin(Math.PI * step) * reach
-    const z = side * .153 + stride * (travel - ramp(0, 1, step))
+    const lift = Math.sin(Math.PI * step) * reach * weight
+    const z = side * .153 + stride * (travel - ramp(0, 1, step)) * weight
     model.legs[i].pose([side * .185 - hips.x, .106 - hips.y + .136 * lift + .265 * jump, z - hips.z],
       [side * .23, 0, -1], [-.316 * lift, -side * .28, 0])
   }
@@ -102,7 +103,10 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
   const { model, target, hem, tabs, adjust } = watch(scene, m, choir)
   const gait = new Gait()
   const offset = new Vector3(), orientation = new Euler()
-  let previous: { pose: Pose; slide: number } | undefined
+  let previous: {
+    foe: Foe; dead: boolean; stunned: boolean; pose: Pose; step?: Step
+    slide: number; shift: number; lean: number; jump: number; brace: number
+  } | undefined
   let interrupted: typeof previous
   let block = 0
 
@@ -116,19 +120,29 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     idle.right[2] -= .16 * gait.amount * Math.cos(gait.phase)
     idle.grip[2] = 0
     let pose = idle, warning = 0, slide = 0, fold = 0, jump = 0
-    let shift = 0, lean = 0, step: number | undefined, committed = 0
+    let shift = 0, lean = 0, step: Step | undefined, committed = 0
     let brace = choir ? 0 : 1
-    if (duel.events.some(e => e.foe === f && (e.kind === 'down' || e.kind === 'win' || e.kind === 'stagger'))) {
-      interrupted = previous
-    }
-    if (dead || f.stun > 0) {
+    const stunned = f.stun > 0
+    if (dead || stunned) {
+      // Keep the last rendered stride even when the simulation has already
+      // cleared the attack. Capture once, including a kill during stagger.
+      if (previous?.foe !== f) interrupted = undefined
+      else if (dead !== previous.dead || stunned !== previous.stunned) interrupted = previous
       const age = dead ? endTime : staggerDuration - f.stun
       const drop = ramp(0, .205, age)
       const recovery = dead ? 0 : ramp(1.11, staggerDuration, age)
-      slide = (interrupted?.slide ?? 0) * (1 - drop)
+      brace *= recovery
+      if (interrupted && drop < 1) {
+        const weight = 1 - drop
+        slide = interrupted.slide * weight
+        shift = interrupted.shift * weight
+        lean = interrupted.lean * weight
+        jump = interrupted.jump * weight
+        brace += interrupted.brace * weight
+        if (interrupted.step) step = { ...interrupted.step, weight: interrupted.step.weight * weight }
+      }
       pose = blend(interrupted?.pose ?? idle, stagger, drop)
       pose = dead ? blend(pose, fallen, ramp(.26, .91, age)) : blend(pose, idle, recovery)
-      brace *= recovery
       fold = dead ? ramp(.21, .79, age) : 0
     } else if (f.attack) {
       const spec = attacks[f.attack]
@@ -142,14 +156,14 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       const drive = ramp(0, .069, at) * (1 - ramp(.083, .348, at))
       shift = (reverse ? -1 : 1) * (.061 * load - .053 * drive)
       lean = .084 * load - .075 * drive
-      if (time > .128) step = clamp(1 + at / span)
+      if (time > .128) step = { u: clamp(1 + at / span), stride: Math.min(f.stride, 1.38), weight: 1 }
       committed = 1 - ramp(0, .145, Math.abs(at))
       warning = ramp(f.attack === 'harpoon' ? -.66 : -.45, -.244, at) * (1 - ramp(0, .179, at))
       brace *= 1 - ready * (1 - recover)
       if (f.attack === 'harpoon') {
         // Settle low and sight along the shaft, then launch. Keep a short
         // thrust grounded if the player moved in before the aim locked.
-        jump = Math.sin(Math.PI * (step ?? 0)) * ramp(.81, 3.45, f.stride)
+        jump = Math.sin(Math.PI * (step?.u ?? 0)) * ramp(.81, 3.45, f.stride)
         pose = sequence(at, [-spec.contact, idle], [-.861, { ...crouch, height: .847, right: [.534, .35, -.222] }],
           [-.528, crouch], [-.14, { ...draw, right: [.388, .328, -.292] }], [0, pierce],
           [.079, { ...pierce, height: .669, torso: [-.83, .723, -.195], grip: grip(-.205, -.107) }],
@@ -208,7 +222,7 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       pose.grip[1] += lerp(.163 * direction, -.421, block) * free
       pose.right[1] += .082 * free
     }
-    previous = { pose, slide }
+    previous = { foe: f, dead, stunned, pose, step, slide, shift, lean, jump, brace }
     upperBody(model, pose, false)
     // The diver cradles the harpoon in both hands, releasing the forward
     // grip to counterbalance the lunge. IK keeps the glove on the shaft.
@@ -219,7 +233,7 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       model.left.pose(hand, [-.49, -.65, .91], mix3([0, .43, 0], pose.grip, brace))
     }
     model.pelvis.position.set(shift, pose.height + .204 * jump, lean)
-    if (step !== undefined) lunge(model, f, step, jump)
+    if (step) lunge(model, step, jump)
     else gait.legs(model, pose.height, false, fold)
     adjust(slide, warning)
     hem.rotation.x = -.08 - gait.amount * (.19 + .082 * Math.cos(2 * gait.phase)) + lean - .37 * jump

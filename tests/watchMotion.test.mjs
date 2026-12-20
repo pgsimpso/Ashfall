@@ -4,10 +4,40 @@ import { Scene, Texture, Vector3 } from 'three'
 import { materials } from '../src/art/materials.ts'
 import { Duel } from '../src/game/duel.ts'
 import { ramp } from '../src/game/math.ts'
-import { attacks } from '../src/game/moves.ts'
+import { attacks, staggerDuration } from '../src/game/moves.ts'
 import { createWatch } from '../src/view/watchMotion.ts'
 
 const world = node => node.getWorldPosition(new Vector3())
+
+test('a falling or staggered guard keeps the interrupted hips, grip and boots through hit stop', () => {
+  for (const [attack, remaining, fatal] of [['harpoon', .24, true], ['hook', .15, true], ['hook', .49, false]]) {
+    const choir = attack === 'hook'
+    const { model, update } = createWatch(new Scene(), materials(() => new Texture()), { value: 0 }, choir)
+    const duel = new Duel(1, choir ? 'choir' : 'watch')
+    const foe = duel.fiend
+    Object.assign(foe, { attack, time: attacks[attack].contact - remaining, stride: attacks[attack].step })
+    update(duel, 1, 1 / 60, 0)
+    const joints = [model.pelvis, model.head, model.weapon.tip, model.left.end, ...model.legs.map(leg => leg.end)]
+    const before = joints.map(world)
+    Object.assign(foe, { attack: null, stride: 0, health: fatal ? 0 : 74, stun: fatal ? 0 : staggerDuration })
+    duel.events.push({ kind: fatal ? 'down' : 'stagger', foe })
+    for (let frame = 0; frame < 3; frame++) {
+      update(duel, 1, 1 / 60, 0)
+      for (const [i, node] of joints.entries()) {
+        assert.ok(world(node).distanceTo(before[i]) < .001, attack + ' snapped joint ' + i)
+      }
+      duel.events.length = 0
+    }
+    for (let frame = 1; frame <= 14; frame++) {
+      const age = frame / 60
+      if (!fatal) foe.stun = staggerDuration - age
+      const boots = model.legs.map(leg => world(leg.end))
+      update(duel, 1 + age, 1 / 60, fatal ? age : 0)
+      for (const [i, leg] of model.legs.entries()) assert.ok(world(leg.end).distanceTo(boots[i]) < .09)
+    }
+    for (const leg of model.legs) assert.ok(Math.abs(world(leg.end).y - .106) < .01)
+  }
+})
 
 test('the guards plant a boot through impact, follow through and connect the hooked return', () => {
   for (const choir of [false, true]) {
