@@ -1,111 +1,45 @@
-import { areaAt, elevation, walkable, type GateState } from './layout.ts'
-import { distance, type Point } from './math.ts'
-
-// Sample the same inset floor as constrain(). A 20 cm step rises at most
-// 7.5 cm on the spillway. Crossing a lift edge requires an exact landing.
-export function clearFraction(a: Point, b: Point, gates: GateState) {
-  if (!walkable(a, gates)) return 0
-  const n = Math.max(1, Math.ceil(distance(a, b) / .2))
-  const p = { x: a.x, z: a.z }
-  let area = areaAt(a, gates)!
-  let height = elevation(area, a.z, gates)
-  for (let i = 1; i <= n; i++) {
-    p.x = i === n ? b.x : a.x + (b.x - a.x) * i / n
-    p.z = i === n ? b.z : a.z + (b.z - a.z) * i / n
-    if (!walkable(p, gates, height)) return (i - 1) / n
-    const next = areaAt(p, gates)!
-    const y = elevation(next, p.z, gates)
-    if ((area === 'lift' || next === 'lift') && height !== y) return (i - 1) / n
-    area = next
-    height = y
+import { areaAt as A, elevation as E, walkable as W, type GateState as G } from './layout.ts'
+import { distance as D, type Point as P } from './math.ts'
+export function clearFraction(a:P,b:P,g:G){
+  if(!W(a,g))return 0
+  const n=Math.ceil(D(a,b)/.2)||1,p={x:0,z:0}
+  let r=A(a,g)!,y=E(r,a.z,g)
+  for(let i=1;i<=n;i++){
+    p.x=i<n?a.x+(b.x-a.x)*i/n:b.x;p.z=i<n?a.z+(b.z-a.z)*i/n:b.z
+    const t=W(p,g,y)&&A(p,g),h=t?E(t,p.z,g):0
+    if(!t||(r==='lift'||t==='lift')&&y!==h)return(i-1)/n
+    r=t;y=h
   }
   return 1
 }
-
-export function visible(a: Point, b: Point, gates: GateState) {
-  return clearFraction(a, b, gates) === 1
-}
-
-// A one-metre lattice covers the parish, with a border of empty cells.
-// Validate every edge, even between adjacent cells on different landings.
-const minX = -25, minZ = -53, width = 76, count = width * 96
-const points = Array.from({ length: count }, (_, i) => ({
-  x: minX + i % width + .5, z: minZ + Math.floor(i / width) + .5,
-}))
-
-function build(gates: GateState, state: number) {
-  const edges = points.map((): number[] => [])
-  for (let i = 0; i < count; i++) {
-    if (!walkable(points[i], gates)) continue
-    for (const j of [i - 1, i - width]) {
-      if (!visible(points[i], points[j], gates)) continue
-      edges[i].push(j)
-      edges[j].push(i)
-    }
+const V=(a:P,b:P,g:G)=>clearFraction(a,b,g)===1,C=76,N=7296,
+  pt=[...Array(N)].map((_,i)=>({x:-24.5+i%C,z:-52.5+(i/C|0)})),
+  maps=new WeakMap<G,{s:number;e:number[][];r:WeakMap<P,Int16Array>}>()
+export { V as visible }
+export function nextStep(a:P,b:P,g:G):P|null{
+  if(V(a,b,g))return b
+  if(!W(a,g)||!W(b,g))return null
+  const s=+g.doors|+g.sluice<<1|+g.veil<<2|(!g.lift?8:g.lift+9?0:16)
+  function anc(p:P){
+    let c=(p.x+25|0)+(p.z+53|0)*C,k=-1,l=1/0
+    if(V(p,pt[c],g))return c
+    for(let i=0;i<9;i++){const j=c+i%3-1+((i/3|0)-1)*C,d=D(p,pt[j]);if(d<l&&V(p,pt[j],g))k=j,l=d}
+    return k
   }
-  return { state, edges, routes: new WeakMap<Point, Int16Array>() }
-}
-
-const maps = new WeakMap<GateState, ReturnType<typeof build>>()
-
-function anchor(p: Point, gates: GateState) {
-  const center = Math.floor(p.x) - minX + (Math.floor(p.z) - minZ) * width
-  if (visible(p, points[center], gates)) return center
-  let best = -1, length = Infinity
-  for (let i = -1; i <= 1; i++) {
-    for (let j = -1; j <= 1; j++) {
-      const next = center + i + j * width
-      const d = distance(p, points[next])
-      if (d < length && visible(p, points[next], gates)) {
-        best = next
-        length = d
-      }
-    }
+  let m=maps.get(g)
+  if(m?.s!==s){
+    const e=pt.map(()=>[] as number[])
+    for(let i=0;i<N;i++)if(W(pt[i],g))for(const j of[i-1,i-C])if(V(pt[i],pt[j],g))e[i].push(j),e[j].push(i)
+    maps.set(g,m={s,e,r:new WeakMap()})
   }
-  return best
-}
-
-// Search backward so everyone chasing the same moving target shares a
-// route field. Rebuild only when the target changes cells or a gate moves.
-function routesTo(goal: number, edges: number[][]) {
-  const route = new Int16Array(count).fill(-1)
-  route[goal] = goal
-  const queue = [goal]
-  for (let i = 0; i < queue.length; i++) {
-    const cell = queue[i]
-    for (const next of edges[cell]) {
-      if (route[next] !== -1) continue
-      route[next] = cell
-      queue.push(next)
-    }
+  let t=anc(b),c=anc(a),r=m.r.get(b)
+  if(t<0||c<0)return null
+  if(r?.[t]!==t){
+    r=new Int16Array(N).fill(-1);r[t]=t
+    for(let q=[t],i=0;i<q.length;i++)for(const k of m.e[q[i]])if(r[k]<0)r[k]=q[i],q.push(k)
+    m.r.set(b,r)
   }
-  return route
-}
-
-export function nextStep(foe: Point, target: Point, gates: GateState): Point | null {
-  if (visible(foe, target, gates)) return target
-  if (!walkable(foe, gates) || !walkable(target, gates)) return null
-  const state = (gates.doors ? 1 : 0) + (gates.sluice ? 2 : 0) + (gates.veil ? 4 : 0) +
-    (gates.lift === 0 ? 8 : gates.lift === -9 ? 16 : 0)
-  let map = maps.get(gates)
-  if (map?.state !== state) {
-    map = build(gates, state)
-    maps.set(gates, map)
-  }
-  const goal = anchor(target, gates)
-  let cell = anchor(foe, gates)
-  if (goal < 0 || cell < 0) return null
-  let route = map.routes.get(target)
-  if (route?.[goal] !== goal) {
-    route = routesTo(goal, map.edges)
-    map.routes.set(target, route)
-  }
-  if (route[cell] < 0) return null
-  // Look ahead across the lattice to round corners without cutting them.
-  for (let i = 0; i < 5 && cell !== goal; i++) {
-    const next = route[cell]
-    if (!visible(foe, points[next], gates)) break
-    cell = next
-  }
-  return points[cell]
+  if(r[c]<0)return null
+  for(let i=0;i<5&&c!==t&&V(a,pt[r[c]],g);i++)c=r[c]
+  return pt[c]
 }

@@ -1,95 +1,35 @@
-import {
-  Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, NoColorSpace, RepeatWrapping,
-  SRGBColorSpace, TextureLoader, Vector2, type Texture,
-} from 'three'
+import*as T from'three'
 
-export async function loadMaps() {
-  const files = import.meta.glob<string>(['../assets/*.webp', '!../assets/equipment.webp', '!../assets/print.webp'], {
-    eager: true, query: '?url', import: 'default',
-  })
-  const loader = new TextureLoader()
-  const maps = new Map<string, Texture>()
-  await Promise.all(Object.entries(files).map(async ([file, url]) => {
-    const name = file.split('/').pop()!.slice(0, -5)
-    const image = await loader.loadAsync(url)
-    image.name = name
-    if (!name.endsWith('-n') && !name.endsWith('-height')) image.colorSpace = SRGBColorSpace
-    image.anisotropy = 4
-    if (!['angel', 'sky'].includes(name)) image.wrapS = image.wrapT = RepeatWrapping
-    maps.set(name, image)
-  }))
-  return (name: string) => {
-    const map = maps.get(name)
-    if (!map) throw new Error('Unknown texture ' + name)
-    return map
+type N=number
+type Z=string
+type S=T.MeshStandardMaterial
+export const loadMaps=async()=>{
+ const l=new T.TextureLoader(),m=new Map<Z,T.Texture>()
+ await Promise.all(Object.entries(import.meta.glob<Z>(['../assets/*.webp','!../assets/equipment.webp','!../assets/print.webp'],{eager:true,query:'?url',import:'default'})).map(async([f,u])=>{
+  const n=f.slice(10,-5),t=await l.loadAsync(u);t.name=n;t.anisotropy=4
+  if(!/-(n|height)$/.test(n))t.colorSpace='srgb'
+  if(n!=='angel'&&n!=='sky')t.wrapS=t.wrapT=1e3
+  m.set(n,t)
+ }))
+ return(n:Z)=>{const t=m.get(n);if(!t)throw Error('Unknown texture '+n);return t}
+},
+ glow=(c:N,b:N)=>new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(b),side:2}),
+ solid=(c:N,roughness=.55,metalness=.02)=>new T.MeshStandardMaterial({color:c,roughness,metalness}),
+ materials=(map:Maps)=>{
+  const I='iron',B='basalt',w=map(I).clone(),s=solid,g=glow,
+   M=(c:N,r:N,m:N,nm:Z,q=1,o?:Partial<S>):S=>{const a=Object.assign(s(c,r,m),{normalMap:map(nm+'-n'),...o});return a.normalScale.setScalar(q),a},
+   t=(n:Z,c:N,r:N,m:N,q=1,nm=n)=>M(c,r,m,nm,q,{map:map(n)}),l=(c:N,r:N,q=.4,side:T.Side=0)=>M(c,r,.19,'grain',q,{roughnessMap:w,map:w,side})
+  w.colorSpace='';w.needsUpdate=!0
+  const r={
+   stone:t('ashlar',0xc0bdb7,.85,0,1.15),cut:t(I,0xbbb4aa,.79,.04,1.9,B),rock:t(B,0xe6edf7,.62,.21,.6),wood:t(I,0x905037,.68,.04),
+   iron:t(I,0xa5a9b4,.39,.68),steel:t(I,0xe7efff,.34,.64),bronze:M(0x997047,.41,.72,I),brass:M(0xd9a856,.33,.67,I),
+   black:s(0x151619,.48,.23),rubber:l(0x292729,1.48),coat:l(0x464545,1.12,.94,2),trim:l(0x665c54,1.32,.4,2),
+   hide:l(0x65402b,1.47),canvas:l(0x544e46,1.84,1.04),helm:l(0x393934,.96,.51),stripe:l(0xf5ce48,1.56),
+   tape:l(0xf3ecc7,1.42),glass:s(0x513314,.2,.68),armor:t(B,0xe6e6ef,.35,.52,.43),horn:t(I,0x8d8082,.48,.28,1.7),
+   ash:t(I,0x6e696d,.58,.08,.48,B),hot:g(0xff3806,1.65),heart:g(0xff821b,3.55),eye:g(0xffcc65,13),aqua:g(0x62d8ff,6),candle:g(0xffbb5f,7),map,
   }
-}
-
-export type Maps = Awaited<ReturnType<typeof loadMaps>>
-
-export function glow(color: number, brightness: number) {
-  return new MeshBasicMaterial({ color: new Color(color).multiplyScalar(brightness), side: DoubleSide })
-}
-
-export function solid(color: number, roughness = 0.55, metalness = 0.02) {
-  return new MeshStandardMaterial({ color, roughness, metalness })
-}
-
-export function materials(map: Maps) {
-  const wear = map('iron').clone()
-  wear.colorSpace = NoColorSpace
-  wear.needsUpdate = true
-  function textured(name: string, color: number, roughness: number, metalness: number, relief = 1) {
-    const mat = solid(color, roughness, metalness)
-    mat.map = map(name)
-    mat.normalMap = map(name + '-n')
-    mat.normalScale.setScalar(relief)
-    return mat
-  }
-  function leather(color: number, roughness: number, relief = 0.4) {
-    return new MeshStandardMaterial({
-      color, roughness, metalness: 0.19, normalMap: map('grain-n'),
-      normalScale: new Vector2(relief, relief), roughnessMap: wear, map: wear,
-    })
-  }
-  const stone = textured('ashlar', 0xc0bdb7, 0.85, 0, 1.15)
-  const cut = textured('iron', 0xbbb4aa, 0.79, 0.04, 1.9)
-  cut.normalMap = map('basalt-n')
-  const rock = textured('basalt', 0xe6edf7, 0.62, 0.21, 0.6)
-  const wood = textured('iron', 0x905037, 0.68, 0.04)
-  const iron = textured('iron', 0xa5a9b4, 0.39, 0.68)
-  const steel = textured('iron', 0xe7efff, 0.34, 0.64)
-  const bronze = solid(0x997047, 0.41, 0.72)
-  bronze.normalMap = map('iron-n')
-  const brass = solid(0xd9a856, 0.33, 0.67)
-  brass.normalMap = map('iron-n')
-  const black = solid(0x151619, 0.48, 0.23)
-  const rubber = leather(0x292729, 1.48)
-  const coat = leather(0x464545, 1.12, 0.94)
-  coat.side = DoubleSide
-  const trim = leather(0x665c54, 1.32)
-  trim.side = DoubleSide
-  const hide = leather(0x65402b, 1.47)
-  const canvas = leather(0x544e46, 1.84, 1.04)
-  const helm = leather(0x393934, 0.96, 0.51)
-  const stripe = leather(0xf5ce48, 1.56)
-  const tape = leather(0xf3ecc7, 1.42)
-  const glass = solid(0x513314, 0.2, 0.68)
-  const armor = textured('basalt', 0xe6e6ef, 0.35, 0.52, 0.43)
-  armor.color.multiplyScalar(2)
-  const horn = textured('iron', 0x8d8082, 0.48, 0.28, 1.7)
-  const ash = textured('iron', 0x6e696d, 0.58, 0.08)
-  ash.normalMap = map('basalt-n')
-  ash.normalScale.setScalar(0.48)
-  const hot = glow(0xff3806, 1.65)
-  const heart = glow(0xff821b, 3.55)
-  const eye = glow(0xffcc65, 13)
-  const aqua = glow(0x62d8ff, 6)
-  const candle = glow(0xffbb5f, 7)
-  return {
-    stone, cut, rock, wood, iron, steel, bronze, brass, black, rubber, coat, trim, hide,
-    canvas, helm, stripe, tape, glass, armor, horn, ash, hot, heart, eye, aqua, candle, map,
-  }
-}
-
-export type Materials = ReturnType<typeof materials>
+  return r.armor.color.multiplyScalar(2),r
+ }
+export function tint<K extends S|T.MeshBasicMaterial>(m:K,c?:N,p?:Partial<K>):K{const o=m.clone()as K;if(c!=null)o.color.set(c);return p?Object.assign(o,p):o}
+export type Maps=Awaited<ReturnType<typeof loadMaps>>
+export type Materials=ReturnType<typeof materials>

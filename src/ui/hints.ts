@@ -1,33 +1,16 @@
-import type { Controller, Device } from '../game/devices.ts'
-
-// The Gamepad API's standard layout numbers the face buttons by position.
-// On Nintendo pads the bottom button is B and the right button is A.
-export const labels = {
-  xbox: { start: 'A', roll: 'B', heal: 'X', burst: 'Y', heavy: 'RT', light: 'RB', lock: 'RS', sprint: 'LS', pause: 'Menu', alt: 'LB', map: 'View' },
-  playstation: { start: '×', roll: '○', heal: '□', burst: '△', heavy: 'R2', light: 'R1', lock: 'R3', sprint: 'L3', pause: 'Options', alt: 'L1', map: 'Create' },
-  nintendo: { start: 'B', roll: 'A', heal: 'Y', burst: 'X', heavy: 'ZR', light: 'R', lock: 'RS', sprint: 'LS', pause: '+', alt: 'L', map: '−' },
+import type{Device}from'../game/devices.ts'
+const k='start roll heal burst heavy light lock sprint pause alt map'.split(' '),m=(s:any)=>Object.fromEntries(s.split(' ').map((v:any,i:number)=>[k[i],v]))
+export const labels={xbox:m('A B X Y RT RB RS LS Menu LB View'),playstation:m('× ○ □ △ R2 R1 R3 L3 Options L1 Create'),nintendo:m('B A Y X ZR R RS LS + L −')}
+const kb=m('Enter Space F Q K J T Shift Esc  G'),nm={xbox:'Xbox',playstation:'PlayStation',nintendo:'Nintendo'}
+export function hints(){
+const d=document,ns:any=d.querySelectorAll('[data-b]'),pn=d.getElementById('pn')!,mp:any=d.querySelector('[data-a=map]')
+let pv=''
+return(v:Device)=>{
+if(v==pv)return;pv=v
+const p=v!='keyboard'&&v!='touch',t=p?labels[v]:kb,b=d.body,c=b.classList
+c.toggle('P',p);c.toggle('m',v=='touch');b.dataset.i=v
+if(p)pn.textContent=nm[v]
+mp.title=`Map (${t.map})`
+for(const n of ns)n.textContent=!p&&'u'in n.dataset?'E':t[n.dataset.b]
 }
-type Binding = keyof typeof labels.xbox
-const keyboard: Partial<Record<Binding, string>> = {
-  pause: 'Esc', sprint: 'Shift', start: 'Enter', roll: 'Space', heal: 'F', burst: 'Q', heavy: 'K', light: 'J', lock: 'T', map: 'G',
-}
-
-export function hints() {
-  const nodes = [...document.querySelectorAll<HTMLElement>('kbd[data-bind]')]
-  const names: Record<Controller, string> = { xbox: 'Xbox', playstation: 'PlayStation', nintendo: 'Nintendo' }
-  let previous: Device | undefined
-  return (device: Device) => {
-    if (device === previous) return
-    previous = device
-    const pad = device !== 'keyboard' && device !== 'touch'
-    document.body.classList.toggle('pad', pad)
-    document.body.classList.toggle('mobile', device === 'touch')
-    document.body.dataset.input = device
-    if (pad) document.querySelector('#pad-name')!.textContent = names[device]
-    const map = document.querySelector<HTMLButtonElement>('.menu [data-action=map]')!
-    map.title = pad ? 'Map (' + labels[device].map + ')' : 'Map (G)'
-    const table = pad ? labels[device] : keyboard
-    for (const node of nodes) node.textContent = !pad && node.dataset.use !== undefined
-      ? 'E' : table[node.dataset.bind as Binding] ?? ''
-  }
 }

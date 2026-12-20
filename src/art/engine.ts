@@ -1,296 +1,215 @@
-import {
-  ExtrudeGeometry, LatheGeometry, Shape, Vector2, type Group, type Material,
-} from 'three'
-import { engine } from '../game/layout.ts'
-import type { storm } from '../view/storm.ts'
-import { decal, paint, undercarriageShade, weather, type PumperPaint } from './enginePaint.ts'
-import type { Materials } from './materials.ts'
-import { batch, box, grid, group, hoop, link, mesh, plate, sweep, tau } from './model.ts'
-import { pumpBody } from './pumpBody.ts'
+import*as E from'three'
+import{engine}from'../game/layout.ts'
+import{ramp,randomSource}from'../game/math.ts'
+import{stormGLSL,type storm}from'../view/storm.ts'
+import{solid,type Materials}from'./materials.ts'
+import{batch,box,grid,group,hoop,link,mesh,plate,sweep,tau}from'./model.ts'
 
-const frontAxle = 2.41
-const rearAxle = -2.15
+type N=number;type M=E.Material;type O=E.Group;type C=CanvasRenderingContext2D
+const{PI,sin,cos,abs,min,max,round,hypot,floor}=Math,H=PI/2,FA=2410,RA=-2150,I=[-1,1],k=1e3,ag=Object.assign,
+ DC=[[0,0,500,500],[512,0,500,500],[0,530,1024,102],[0,666,220,94]],
+ mm=(a:N[])=>a.map(v=>v/k),V=(a:N[],i=0,s=1):[N,N,N]=>[a[i]*s/k,a[i+1]/k,a[i+2]/k],
+ F=(n:N,f:(i:N)=>void,a=0)=>{for(let i=a;i<n;i++)f(i)},e=<T>(a:T[],f:(v:T,i:N)=>void)=>a.forEach(f),
+ fr=(c:C,s:string|CanvasGradient,...a:N[])=>{c.fillStyle=s;c.fillRect(a[0],a[1],a[2],a[3])},
+ el=(c:C,...a:N[])=>{c.beginPath();c.ellipse(a[0],a[1],a[2],a[3],a[4]||0,0,tau);c.fill()},
+ sk=(c:C,s:string,w:N)=>{c.strokeStyle=s;c.lineWidth=w},
+ ln=(c:C,a:N[],s=0)=>{c.beginPath();for(let i=0;i<a.length;i+=2)i?c.lineTo(a[i],a[i+1]):c.moveTo(a[i],a[i+1]);s?c.stroke():c.fill()},
+ o=(p:O,x=0,y=0,z=0,r?:N|[N,N,N])=>q=group(p,x/k,y/k,z/k,r),
+ b=(m:M,...a:N[])=>box(q,m,V(a),V(a,3),(a[6]||0)/k,a[7]),
+ l=(m:M,...a:N[])=>link(q,m,V(a),V(a,3),a[6]/k,(a[7]||a[6])/k,a[8]),
+ X=(d:(M|N[])[],sx=1)=>{let m!:M;for(const r of d)if(r instanceof E.Material)m=r;else{const p=sx>1?[0,...r]:r;e(sx?[sx]:I,s=>box(q,m,V(p,0,s),V(p,3),(p[6]||0)/k,p[7]))}},
+ wall=(ax:N,r:N,z0:N,z1:N,y1:N,y0=560)=>{const p=[z0,y0];F(25,i=>{const a=PI*i/24;p.push(ax-r*cos(a),560+r*sin(a))});return p.push(z1,560,z1,y1,z0,y1),mm(p)},
+ tex=(sz:N,draw:(c:C)=>void,srgb=0,rx=0,ry=rx,bg='')=>{
+  if(typeof document==='undefined')return null
+  const cv=document.createElement('canvas');cv.width=cv.height=sz
+  const c=cv.getContext('2d')!,m=new E.CanvasTexture(cv)
+  if(bg)fr(c,bg,0,0,sz,sz);draw(c);m.anisotropy=4;m.wrapS=m.wrapT=E.RepeatWrapping
+  if(srgb)m.colorSpace=E.SRGBColorSpace;if(rx)m.repeat.set(rx,ry);return m
+ },
+ Z=(m:M,...a:N[])=>{
+  const[w,h,j,d,r,z=0]=mm(a),r2=(w:N,h:N,r:N)=>{
+   const x=w/2,y=h/2,s=new E.Shape();s.moveTo(-x+r,y)
+   for(let i=0,u=1,v=0;i<4;i++,[u,v]=[v,-u]){const p=(u-v)*x,g=(u+v)*y;s.lineTo(p-u*r,g-v*r).quadraticCurveTo(p,g,p+v*r,g-u*r)}
+   return s
+  },s=r2(w,h,r)
+  s.holes.push(r2(w-2*j,h-2*j,max(.03,r-j)));mesh(q,new E.ExtrudeGeometry(s,{depth:d,curveSegments:4,bevelEnabled:false}),m,[0,0,z-d])
+ }
+let q!:O
 
-// All wheel sections are drawn from the chassis outwards. Rotate the entire
-// left wheel around Y so the dish and tyre normals stay outward on both sides.
-function wheel(root: Group, p: PumperPaint, side: number, z: number) {
-  const axle = group(root, 0, .56, z)
-  if (side < 0) axle.rotation.y = Math.PI
-  const dual = z === rearAxle
-  const hub = group(axle, 1.067)
-  const revolve = (surface: Material, profile: number[][], n = 36) => {
-    const points = profile.map(([r, x]) => new Vector2(r, x))
-    return mesh(hub, new LatheGeometry(points, n), surface).rotateZ(-Math.PI / 2)
-  }
-  const tread = [[.304, -.14], [.42, -.176], [.51, -.16], [.544, -.138]]
-  for (const x of [-.072, 0, .072]) {
-    tread.push([.56, x - .01], [.54, x], [.56, x + .01])
-  }
-  tread.push([.544, .138], [.51, .16], [.47, .169], [.465, .177], [.45, .173],
-    [.39, .177], [.369, .172], [.356, .164], [.332, .165], [.306, .147])
-  revolve(p.tire, tread)
-  if (dual) revolve(p.rubber, [[.3, -.538], [.506, -.53], [.56, -.483],
-    [.56, -.252], [.506, -.204], [.31, -.191]], 24)
-  // Recessed drive rims, convex steering hubs, valve ports and ten lug nuts.
-  const dish = dual ? -.032 : .129
-  revolve(p.chrome, [[.319, -.156], [.323, .153], [.319, .166], [.302, .169], [.292, .152],
-    [.278, dish], [.253, dish - .012], [.197, dish - .002], [.167, dish + .016],
-    [.114, dish + .016], [.102, dish + .024], [.096, dish + .083], [.074, dish + .097], [0, dish + .097]])
-  link(hub, p.black, [dual ? -.534 : -.15, 0, 0], [dish - .02, 0, 0], .302)
-  for (let i = 0; i < 10; i++) {
-    const angle = tau * i / 10
-    const y = Math.cos(angle), z = Math.sin(angle)
-    link(hub, p.black, [dish - .022, y * .233, z * .233], [dish - .001, y * .233, z * .233], .034, .032, 8)
-    link(hub, p.steel, [dish, y * .143, z * .143], [dish + .048, y * .143, z * .143], .023, .017, 6)
-  }
-  // A rolled chrome edge turns into a black liner behind each wheel.
-  const arch = (surface: Material, profile: number[][]) => {
-    mesh(axle, grid(24, profile.length - 1, (u, v, point) => {
-      const a = (1 - u) * Math.PI
-      const [x, r] = profile[Math.round(v * (profile.length - 1))]
-      point.set(x, r * Math.sin(a), r * Math.cos(a))
-    }), surface)
-  }
-  arch(p.chrome, [[1.224, .713], [1.282, .717], [1.299, .704], [1.309, .658], [1.296, .646]])
-  arch(p.black, [[1.301, .663], [1.288, .628], [.648, .628], [.641, .717]])
-  box(root, p.rubber, [side * 1.048, .373, z - .673], [.461, .492, .029])
-  box(root, p.steel, [side * 1.048, .172, z - .696], [.415, .043, .026])
-}
+export function pumper(root:O,m:Materials,sky?:ReturnType<typeof storm>){
+ const t=q=group(root,engine.x,engine.y,engine.z),B=m.brass,im=m.iron.map?.image,
+ rf=tex(128,c=>{
+  const g=c.createRadialGradient(64,64,8,64,64,85)
+  g.addColorStop(0,'#ffffff');g.addColorStop(.52,'#ad9f95');g.addColorStop(1,'#121212')
+  fr(c,g,0,0,128,128);c.fillStyle='#12121266';F(22,i=>c.fillRect(i*6,0,2,128));F(10,i=>c.fillRect(0,i*13,128,1))
+ }),
+ pr=tex(1024,c=>{
+  const g='#ffd885',d='#271209',fs=(s:string)=>c.fillStyle=s,bp=()=>c.beginPath()
+  c.textAlign='center';c.lineJoin='round';c.save();c.translate(250,250);sk(c,g,12)
+  F(4,()=>{bp();c.moveTo(-77,-82);c.lineTo(-117,-201);c.quadraticCurveTo(0,-265,117,-201);c.lineTo(77,-82);fs('#9e170a');c.fill();c.stroke();fs(g);e([-52,0,52],x=>el(c,x,-181,8,14));c.rotate(H)})
+  fs('#142336');bp();c.arc(0,0,137,0,tau);c.fill();c.stroke()
+  fs(g);bp();F(10,i=>{const r=i%2?47:118;c.lineTo(r*sin(i*tau/10),-r*cos(i*tau/10))});c.fill();c.restore()
+  c.font='bold 515px "Times New Roman", serif';fs(d);sk(c,d,25);c.fillText('7',773,436);c.strokeText('7',762,418);fs(g);c.fillText('7',762,418)
+  fr(c,'#cd160b',0,526,1024,110);sk(c,'#ffdb61',40);F(6,i=>{bp();e(I,s=>{c.moveTo(512+s*(i*114+110),636);c.lineTo(512+s*i*114,526)});c.stroke()})
+  fr(c,'#eee7d9',0,666,220,94);fs(d);c.font='bold 58px Arial';c.fillText('071938',110,734,192)
+ },1),
+ so=tex(512,c=>{
+  const r=randomSource(731);c.globalAlpha=.31;if(im)c.drawImage(im as ImageBitmap,0,0,512,512);c.fillStyle='#271a13'
+  F(11000,i=>{const x=r()*512,y=r()*512,w=.35+1.23*r()**2;c.globalAlpha=.09+.56*r()**4;el(c,x,y,w,1.44*w);if(i<1700){c.globalAlpha*=.32;const h=11+110*r()**3;ln(c,[x-w,y,x+w,y,x+1.8*r(),y-h])}})
+ },0,0,0,'#f4f2ee'),
+ di=tex(64,c=>{c.fillStyle='white';F(4,i=>el(c,16+(i&1)*32,16+(i>>1)*32,16,4,(i&1)===(i>>1)?.785:-.785))},0,26),
+ tr=tex(256,c=>{
+  c.fillStyle='#c5c5c5';e([14,24,64,79],y=>c.fillRect(0,y,256,2));F(32,i=>c.fillRect(i*8,69,3,8));sk(c,'#202020',4)
+  F(8,i=>{const x=i*32;fr(c,'#545454',x,91,5,24);fr(c,'#939393',x+4,35,19,20);ln(c,[x,96,x+11,132,x-3,172,x+13,204],1)})
+ },0,12,1,'#9e9e9e'),
+ [R,W,C,S,P,J,G,U,K,L,T,D]=([
+  [0xb52814,.26,.19],[0xd4c5ac,.28,.16],[0xd9caba,.24,.81],[0x999081,.36,.69],[0xafb3b5,.39,.68,{bumpMap:di,bumpScale:.012}],
+  [0x253237,.16,.55,{map:null,transparent:true,opacity:.82,bumpScale:.034,depthWrite:false}],
+  [0xeab764,.31,.52],[0x202123,.74,.005],[0x101115,.46,.22],[0xb48647,.74,.03],
+  [0x313132,.64,.02,{map:tr,bumpMap:tr,bumpScale:.015}],[0xffffff,.34,.17,{map:pr,alphaTest:.35}],
+ ]as const).map(([c,r,m,x],i)=>ag(solid(c,r,m),i<6?{map:so,bumpMap:so,bumpScale:.008,vertexColors:true}:null,x)),
+ [Y,A,Q]=[[0xec1002,.58],[0xff7508,1.15],[0xffe5b9,2.5]].map(([c,i])=>{const m=ag(solid(c,.2,.22),{map:rf,emissiveMap:rf});m.emissive.set(c).multiplyScalar(i);return m}),
+ dm=tex(256,c=>{
+  c.translate(128,128);c.textAlign='center';c.font='bold 20px Arial'
+  F(31,i=>{const a=(i/30-.5)*tau*.74,x=sin(a),y=-cos(a),j=i%5===0,r=j?91:103,u=i>=25?'#b41d10':'#17181a';c.fillStyle=u;sk(c,u,j?5:2);ln(c,[116*x,116*y,r*x,r*y],1);if(j)c.fillText(String(i*10),71*x,71*y+6)})
+ },1,0,0,'#d6cfb5'),
+ dl:M=dm?new E.MeshBasicMaterial({map:dm,color:0xbbb4a5}):W,
+ dc=(j:N,...a:N[])=>{
+  const[dx,dy,w,h]=DC[j],g=new E.PlaneGeometry(a[3]/k,a[3]*h/w/k),u=g.getAttribute('uv')
+  F(u.count,i=>u.setXY(i,(dx+u.getX(i)*w)/1024,1-(dy+(1-u.getY(i))*h)/1024));mesh(q,g,D,V(a)).rotation.y=(a[4]||0)*H
+ },
+ st=(...a:N[])=>e([-109,0,109],dy=>b(dy?G:W,a[0],1540+dy,a[1],a[2]+(dy?a[4]||0:0),dy?16:170,a[3]+(dy?a[5]||0:0))),
+ pn=(w:N,h:N,f=0)=>{
+  Z(W,w,h,43,82,27);Z(K,w-64,h-64,42,48,97,7)
+  mesh(q,grid(14,4,(u,v,pt)=>{const x=u-.5,y=v-.5;pt.set(x*(w-91)/k,y*(h-91)/k,-.009-((f?.114:.043)*x*x+.025*y*y))}),J)
+  if(f){l(K,-390,-487,24,-62,-317,39,17);l(K,-441,-354,30,380,-266,30,14);l(S,-243,-322,44,127,-284,44,8)}
+ },
+ wh=(s:N,z:N)=>{
+  const ax=o(t,0,560,z,s<0?PI:0),u=z===RA,d=u?-32:129,
+   rv=(m:M,a:N[],n=36)=>mesh(q,new E.LatheGeometry(Array.from({length:a.length/2},(_,i)=>new E.Vector2(a[i*2]/k,a[i*2+1]/k)),n),m).rotateZ(-H),
+   ar=(m:M,a:N[])=>{const p=mm(a),n=p.length/2-1;mesh(ax,grid(24,n,(u,v,pt)=>{const g=(1-u)*PI,j=round(v*n)*2;pt.set(p[j],p[j+1]*sin(g),p[j+1]*cos(g))}),m)},
+   p=[304,-140,420,-176,510,-160,544,-138]
+  o(ax,1067);e([-72,0,72],x=>p.push(560,x-10,540,x,560,x+10))
+  p.push(544,138,510,160,470,169,465,177,450,173,390,177,369,172,356,164,332,165,306,147);rv(T,p)
+  if(u)rv(U,[300,-538,506,-530,560,-483,560,-252,506,-204,310,-191],24)
+  rv(C,[319,-156,323,153,319,166,302,169,292,152,278,d,253,d-12,197,d-2,167,d+16,114,d+16,102,d+24,96,d+83,74,d+97,0,d+97])
+  l(K,u?-534:-150,0,0,d-20,0,0,302)
+  F(10,i=>{const a=tau*i/10,y=cos(a),w=sin(a),p=y*233,g=w*233,j=y*143,c=w*143;l(K,d-22,p,g,d-1,p,g,34,32,8);l(S,d,j,c,d+48,j,c,23,17,6)})
+  ar(C,[1224,713,1282,717,1299,704,1309,658,1296,646]);ar(K,[1301,663,1288,628,648,628,641,717])
+  q=t;b(U,s*1048,373,z-673,461,492,29);b(S,s*1048,172,z-696,415,43,26)
+ },
+ sh=mm([-157,548,157,548,144,332,0,236,-144,332]),cs=wall(FA,673,831,3657,1754,568)
+ if(sky){
+  const h='#include <opaque_fragment>'
+  e([J,C],m=>m.onBeforeCompile=s=>{
+   ag(s.uniforms,sky,{reflectionGain:{value:m===J?.49:.8}})
+   s.fragmentShader=`${stormGLSL}\nuniform float reflectionGain;\n`+s.fragmentShader.replace(h,`vec3 eye=normalize(vViewPosition),ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+outgoingLight=outgoingLight*vec3(.79,.69,.59)+skyRadiance(ray,cameraPosition.y,1.45)*reflectionGain*smoothstep(-.29,.16,ray.y)*(1.-.53*saturate(dot(eye,normal)));
+${h}`)
+  })
+ }
 
-function chassis(root: Group, p: PumperPaint) {
-  for (const s of [-1, 1]) {
-    box(root, p.black, [s * .47, .555, -.07], [.213, .23, 7.97])
-    for (const z of [frontAxle, rearAxle]) wheel(root, p, s, z)
-  }
-  for (const z of [frontAxle, rearAxle]) {
-    link(root, p.black, [-1.02, .559, z], [1.02, .559, z], .127)
-    box(root, p.black, [0, .915, z], [1.284, .71, 1.61])
-  }
-  link(root, p.black, [0, .51, frontAxle], [0, .51, rearAxle], .076)
-}
+ X([R,[1154,3550,2483,1218,562,113],[1132,868,2462,1156,92,27],U,[1623,798,2367,2060,122],
+  K,[925,RA,1380,740,1384],[1434,2275,2326,380,2910],[1712,3477,2366,167,517,49],[2241,961,2332,1042,52],
+   [2693,2303,2337,57,2728],[511,4196,405,205,43,12],[3025,3376,2192,126,314,40],
+  W,[2254,884,2441,1122,154,47],[2779,2256,2511,190,2918,86],[2921,1620,2433,235,1570,107],
+  C,[2750,2258,2539,22,2942,10],[508,3959,2584,319,443,65],[2941,3376,2267,60,351,28],[3090,3376,2251,21,349,10],
+  P,[676,3947,2544,26,379,12],[2510,-1700,2490,99,4880]],2)
+ b(U,67,1893,3399,497,238,227,34);b(K,67,1995,3417,541,47,273,17);b(S,207,1911,3519,96,72,23)
+ X([K,[470,555,-70,213,230,7970],[1249,2235,2181,36,681,379,17],[1222,2220,3208,42,865,38],[749,2896,3362,170,82,225],
+  W,[1173,2224,3629,145,1060,204,38,-.119],[1185,2223,2181,124,998,584],C,[1232,1147,3655,61,211,121,26],Y,[1262,1147,3655,42,182,87,19]],0)
+ e([FA,RA],z=>{l(K,-1020,559,z,1020,559,z,127);b(K,0,915,z,1284,710,1610)})
+ l(K,0,510,FA,0,510,RA,76);l(K,730,1701,3407,730,1944,3216,41);l(K,529,1944,3216,931,1944,3216,19)
+ l(K,788,3090,1443,788,3650,1341,9,3,6);l(S,788,3013,1443,788,3108,1443,51,24);hoop(t,K,[.73,1.944,3.216],.213,.019,24,.91)
+ F(6,i=>b(i<2?Y:A,i*46-128,1926,3514,33,11,11));F(6,i=>b(abs(i)===3?Q:Y,i*203,3029,3376,196,114,330,27),-5)
+ e([-1023,-213,0,213,1023],x=>{b(C,x,2805,3707,133,79,47,21);b(A,x,2805,3734,110,57,48,22)})
+ dc(2,0,505,4182,2357);dc(3,0,510,4220,347)
+ o(t,0,1129,3954);X([K,[0,-98,1195,864,84,40],C,[0,-8,30,813,31],[514,-137,1257,36,75,17]],2)
+ Z(C,1249,890,47,163,112);Z(S,1180,812,18,48,69,-7);F(14,i=>b(S,i*41.4,0,-34,10,758,28),-13);F(10,i=>b(C,0,i*40,-21,1122,i%3?8:15,22,0,.39),-9)
+ plate(q,G,sh,.046,.008).position.z=.011
+ const n=plate(q,R,sh,.006,.002);n.scale.set(.91,.91,1);n.position.set(0,.036,.046);dc(1,0,415,53,304)
+ o(t,-584,841,4090);b(S,0,-129,-33,148,91,118);l(C,0,0,-121,0,0,139,127,139,24);l(K,0,0,139,0,0,145,119,0,24);F(4,i=>b(C,0,i*29,149,250-i*i*9,13,13),-3)
 
-// Punched sheet metal with a radiused opening. The same section forms the
-// window seals and the overhanging lip around the recessed radiator.
-function bezel(root: Group, surface: Material, w: number, h: number, rim: number, depth: number,
-  radius: number, z = 0) {
-  const outline = (w: number, h: number, r: number) => {
-    const a = w / 2, b = h / 2
-    const shape = new Shape()
-    shape.moveTo(-a + r, b)
-    shape.lineTo(a - r, b).quadraticCurveTo(a, b, a, b - r)
-    shape.lineTo(a, -b + r).quadraticCurveTo(a, -b, a - r, -b)
-    shape.lineTo(-a + r, -b).quadraticCurveTo(-a, -b, -a, -b + r)
-    shape.lineTo(-a, b - r).quadraticCurveTo(-a, b, -a + r, b)
-    return shape
-  }
-  const shape = outline(w, h, radius)
-  shape.holes.push(outline(w - 2 * rim, h - 2 * rim, Math.max(.03, radius - rim)))
-  const geo = new ExtrudeGeometry(shape, { depth, curveSegments: 4, bevelEnabled: false })
-  mesh(root, geo, surface, [0, 0, z - depth])
-}
+ plate(t,R,wall(-RA,672,-760,4150,2484),2.476,.011).rotation.y=H
+ e(I,s=>{
+  e([FA,RA],z=>wh(s,z))
+  const w=plate(t,R,cs,.111,.009),x=s*916;w.position.x=s*1.185;w.rotation.y=-H
+  o(t,s*593,2237,3756,[-.119,0,0]);pn(1186,1002,1);e([[1394,996],[3036,1126]],([z,d])=>{o(t,s*1247,2228,z,s*H);pn(d,994)})
+  q=t;F(11,i=>{b(S,s*1275,1950+i*56,2181,46,17,338).rotation.z=-s*.58})
+  e([1121,2670],z=>{b(U,s*756,1947,z,538,797,195,67,-.14);b(K,s*756,2368,z-51,360,210,168,64);b(L,s*766,1983,z+116,53,723,12).rotation.set(-.18,0,-s*.69)})
+  st(s*1252,2270,12,2850,1);st(x,3830,475,21,0,2)
+  e([[913,570],[1885,1056],[2474,1269],[3573,570]],([z,v])=>b(K,s*1259,(2670+v)/2,z,11,2670-v,12))
+  e([1719,2645],z=>{const u=s*1324;b(C,s*1276,1353,z,53,101,214,20);b(K,s*1301,1353,z,13,61,166);l(C,u,1358,z-83,u,1358,z+83,16);e([-80,80],d=>l(C,s*1286,1358,z+d,u,1358,z+d,15))})
+  e([[1275,818],[3427,603]],([z,d])=>X([P,[1202,599,z,182,190,d],[1191,351,z,317,64,d,14],K,[1086,435,z,93,220,d],C,[1351,351,z,18,45,d],A,[1298,605,z,32,62,133,13]],s))
+  sweep(t,C,[[1246,1243],[1319,1293],[1319,1768],[1246,1818]].map(([a,c])=>[s*a/k,c/k,1.976,.022]),8)
+  dc(1,s*1253,1047,1296,622,s);dc(0,s*1254,1078,3326,492,s);e([1893,2404],y=>l(C,s*1207,y,3568,s*1477,y,3742,20))
+  hoop(t,R,[s*.534,.319,4.105],.078,.023,16);hoop(t,C,[x/k,.509,4.23],.067,.006,18)
+  l(C,x,509,4157,x,509,4221,88,114,22);l(K,x,509,4216,x,509,4226,100,0,22)
+  o(t,s*1448,2148,3739,-s*.3);X([C,[0,0,215,526,101,43],K,[0,-43,202,504,44,19],S,[79,-65,177,321,21,10],[-171,-65,177,130,21,10]],2)
+  o(t,x,1138,3847);b(C,0,0,0,479,548,119,49);b(K,0,0,56,432,489,41,20)
+  e([Y,Q,A],(m,i)=>{const y=[170,9,-151][i];X([C,[y,79,423,142,35,16],[y,117,19,128,10],m,[y,91,394,116,53,25]],2);X([W,[108,y+25,118,111,9,4]],0)})
+  e([987,1118],v=>{o(t,v*s,2955,2743);l(C,0,0,-308,0,0,83,22,32);l(C,0,0,83,0,0,216,32,64);l(K,0,0,214,0,0,219,57);b(S,0,-41,-109,41,115,61)})
 
-function pane(root: Group, p: PumperPaint, w: number, h: number, front = false) {
-  bezel(root, p.white, w, h, .043, .082, .027)
-  bezel(root, p.black, w - .064, h - .064, .042, .048, .097, .007)
-  mesh(root, grid(14, 4, (u, v, point) => {
-    const x = u - .5, y = v - .5
-    const curve = (front ? .114 : .043) * x * x + .025 * y * y
-    point.set(x * (w - .091), y * (h - .091), -.009 - curve)
-  }), p.glass)
-  if (!front) return
-  link(root, p.black, [-.39, -.487, .024], [-.062, -.317, .039], .017)
-  link(root, p.black, [-.441, -.354, .03], [.38, -.266, .03], .014)
-  link(root, p.steel, [-.243, -.322, .044], [.127, -.284, .044], .008)
-}
+  const g=o(t,1250*s,0,0,s*H)
+  e([[1048,786,683],[2150,1269,1349],[3450,1180,683]],([f,w,d])=>{
+   const u=f*s,h=2404-d,y=d+h/2,j=d>k?1790:d+136
+   X([K,[u,y,3,w,h,23],[u,j,32,247,118,29,12],[u,j-14,62,148,28,13],R,[u,y,18,w-25,h-24,24,10],C,[u,j,49,200,74,30]])
+   e(I,v=>{b(C,u+v*(w/2-27),y,30,19,h-40,18);b(S,u+v*(w/2-61),2260,43,47,133,22)});st(u,35,w-80,8)
+   if(d<k){b(P,u,588,10,w,130,119);b(A,u,589,79,147,53,28);F(4,i=>{b(K,u,930+i*41,33,w*.55,21,12);b(R,u,942+i*41,40,w*.56,19,25)});if(f>3*k)dc(1,u,1953,43,497)}
+  })
+  b(C,s*2380,2443,20,3410,44,102);o(g,1750*s,2715,88)
+  const sg=(m:M,a:N,c:N,r:N,n=10)=>l(m,a,0,0,c,0,0,r,0,n)
+  sg(U,-2010,2010,84,14);F(27,i=>sg(K,i*72-15,i*72+15,90,8),-26)
+  e(I,d=>{const u=d*2010;sg(S,u,u-d*104,101);sg(G,u,u+d*153,120,8);sg(K,u+d*152,u+d*160,85)})
+  e([-1780,0,1780],v=>{b(S,v,0,-79,120,311,76);b(R,v,0,113,58,66,25);sg(C,v-40,v+40,114)})
 
-function cab(root: Group, p: PumperPaint) {
-  // Wheel cutouts are part of the side sheets. The interior sits above the
-  // arches, leaving a clear line of sight through the split windscreen.
-  const sidePanel = [[.831, .568]]
-  for (let i = 0; i <= 24; i++) {
-    const a = Math.PI * i / 24
-    sidePanel.push([frontAxle - .673 * Math.cos(a), .56 + .673 * Math.sin(a)])
-  }
-  sidePanel.push([3.657, .56], [3.657, 1.754], [.831, 1.754])
-  box(root, p.red, [0, 1.154, 3.55], [2.483, 1.218, .562], .113)
-  box(root, p.rubber, [0, 1.623, .798], [2.367, 2.06, .122])
-  box(root, p.red, [0, 1.132, .868], [2.462, 1.156, .092], .027)
-  box(root, p.black, [0, 1.434, 2.275], [2.326, .38, 2.91])
-  box(root, p.black, [0, 1.712, 3.477], [2.366, .167, .517], .049)
-  box(root, p.white, [0, 2.254, .884], [2.441, 1.122, .154], .047)
-  box(root, p.black, [0, 2.241, .961], [2.332, 1.042, .052])
-  box(root, p.black, [0, 2.693, 2.303], [2.337, .057, 2.728])
-  box(root, p.white, [0, 2.779, 2.256], [2.511, .19, 2.918], .086)
-  box(root, p.chrome, [0, 2.75, 2.258], [2.539, .022, 2.942], .01)
-  box(root, p.white, [0, 2.921, 1.62], [2.433, .235, 1.57], .107)
-  for (const s of [-1, 1]) {
-    const wall = plate(root, p.red, sidePanel, .111, .009)
-    wall.position.x = s * 1.185
-    wall.rotation.y = -Math.PI / 2
-    const glass = group(root, s * .593, 2.237, 3.756)
-    glass.rotation.x = -.119
-    pane(glass, p, 1.186, 1.002, true)
-    box(root, p.white, [s * 1.173, 2.224, 3.629], [.145, 1.06, .204], .038).rotation.x = -.119
-    // Front and rear doors, fixed quarter light and central louvres.
-    for (const [z, w] of [[1.394, .996], [3.036, 1.126]]) {
-      const door = group(root, s * 1.247, 2.228, z)
-      door.rotation.y = s * Math.PI / 2
-      pane(door, p, w, .994)
-    }
-    box(root, p.white, [s * 1.185, 2.223, 2.181], [.124, .998, .584])
-    box(root, p.black, [s * 1.249, 2.235, 2.181], [.036, .681, .379], .017)
-    for (let i = 0; i < 11; i++) {
-      box(root, p.steel, [s * 1.275, 1.95 + i * .056, 2.181], [.046, .017, .338]).rotation.z = -s * .58
-    }
-    box(root, p.black, [s * 1.222, 2.22, 3.208], [.042, .865, .038])
-    // High-backed turnout seats, cushioned headrests and belt webbing.
-    for (const z of [1.121, 2.67]) {
-      box(root, p.rubber, [s * .756, 1.947, z], [.538, .797, .195], .067).rotation.x = -.14
-      box(root, p.black, [s * .756, 2.368, z - .051], [.36, .21, .168], .064)
-      box(root, p.hose, [s * .766, 1.983, z + .116], [.053, .723, .012]).rotation.set(-.18, 0, -s * .69)
-    }
-    doorTrim(root, p, s)
-  }
-  link(root, p.black, [.73, 1.701, 3.407], [.73, 1.944, 3.216], .041)
-  hoop(root, p.black, [.73, 1.944, 3.216], .213, .019).rotation.x = .91
-  link(root, p.black, [.529, 1.944, 3.216], [.931, 1.944, 3.216], .019)
-  // Amber tell-tales sit under the hood of the radio console.
-  box(root, p.rubber, [.067, 1.893, 3.399], [.497, .238, .227], .034)
-  box(root, p.black, [.067, 1.995, 3.417], [.541, .047, .273], .017)
-  for (let i = 0; i < 6; i++) {
-    box(root, i < 2 ? p.lensRed : p.lensAmber, [i * .046 - .128, 1.926, 3.514], [.033, .011, .011])
-  }
-  box(root, p.steel, [.207, 1.911, 3.519], [.096, .072, .023])
-}
+  o(g,-60*s)
+  const ks=(u:N,y:N,d:(M|N[])[])=>{let m!:M;for(const r of d)if(r instanceof E.Material)m=r;else l(m,u,y,r[0],u,y,r[0]+r[2],r[1],0,r[3]??12)},
+   ga=(u:N,y:N,r:N,v:N)=>{ks(u,y,[C,[40,r,38,20],K,[77,r*.91,7,20],[87,r*.106,10]]);mesh(q,new E.CircleGeometry(r*.84/k,24),dl,[u/k,y/k,.085]);l(R,u,y,87,u+r*.67*sin(v),y+r*.67*cos(v),87,6,2,5)}
+  X([C,[1540,9,1280,1890,42,20],[2495,40,1340,49,202],K,[1540,31,1210,1820,20],S,[1080,42,1170,870,20],Q,[2456,110,970,30,39]],2)
+  e(I,d=>{l(C,d*650,740,111,d*650,2210,111,18);e([740,2210],y=>ks(d*650,y,[C,[0,30,130]]));e([686,1366],y=>ks(d*514,y,[C,[52,23,65,6]]))})
+  ga(-340,2164,189,-.57);ga(104,2164,189,.29)
+  F(6,i=>{const u=(i-2.5)*190,m=[R,G,W][i%3];ga(u,1840,78,sin(i*3.8)*1.49);b(m,u,1710,50,136,25,22);b(i<4?A:S,447,2030+i*57,50,117,33,20);ks(u,1613,[C,[41,22,77],m,[115,47,26],K,[140,26,5]])})
+  e([-340,42,390],v=>{
+   const f=v===-340,c=f&&s>0
+   ks(v,1090,[K,[52,177,23],C,[72,156,35,16],B,...(c?[[106,128,41]]:[[106,126,123],[247,48,26,6],S,[218,105,32]])])
+   if(c){sweep(q,B,mm([v,1090,107,91,v,1071,169,91,v,1031,204,91,v,982,217,91,v,924,217,92]),14,10);l(B,v,954,217,v,866,217,111,115,10);l(K,v,867,217,v,852,217,104)}
+   else{F(6,i=>{const a=i*tau/6;b(B,v+130*cos(a),1090+130*sin(a),170,33,42,82).rotation.z=a});sweep(q,K,mm([v+88,1060,260,7,v+40,840,210,7,v-128,950,59,7]),5,8)}
+   ks(v,1371,[K,[46,45,94],C,[150,25,18,6]]);ks(v,774,[B,[52,29,51,6]]);b(R,v,1371,141,197,29,25).rotation.z=f?.4:-.1;l(C,v,774,103,v,686,103,14)
+  })
+  l(B,-510,686,103,510,686,103,16);l(C,-514,1366,103,514,1366,103,18)
+  if(s>0){const p=plate(q,P,mm([-680,-150,680,-150,680,220,-210,220,-210,67,-470,67,-470,220,-680,220]),.08,.009);p.rotation.x=H;p.position.y=.483}
+  else b(P,0,483,39,1370,98,380,20)
+ })
 
-function doorTrim(root: Group, p: PumperPaint, s: number) {
-  box(root, p.white, [s * 1.252, 1.54, 2.27], [.012, .17, 2.85])
-  for (const y of [1.431, 1.649]) box(root, p.gold, [s * 1.252, y, 2.27], [.013, .016, 2.85])
-  for (const [z, base] of [[.913, .57], [1.885, 1.056], [2.474, 1.269], [3.573, .57]]) {
-    box(root, p.black, [s * 1.259, (2.67 + base) / 2, z], [.011, 2.67 - base, .012])
+ q=t
+ e([-1190,-510,530,1190],x=>{b(R,x,2722,-1700,92,370,4880,18);b(C,x,2919,-1700,110,26,4880)})
+ F(2,i=>{const y=2613+i*107,w=(477-i*118)/2;e(I,s=>b(C,860+s*w,y,-1700,42,107,4700));F(16,j=>l(S,860-w,y,-3930+j*294,860+w,y,-3930+j*294,16))})
+ e([-852,-286,6,298],x=>F(5,i=>b(x<-500?W:L,x,2602+i*78,-1720+(i%2)*41,x<-500?466:267,79,4730,38)))
+ e([-3740,-1890,300],z=>X([K,[-333,2970,z,1705,28,98],[860,2794,z,610,47,118],S,[-1160,2934,z,60,113,129],[502,2934,z,60,113,129]]))
+ o(t,0,0,-4150,PI)
+ X([P,[428,45,2570,171,417,33],K,[1520,20,1740,1835,47],[783,78,340,146,46],R,[1520,46,1693,1783,25],C,[783,103,274,63,43]],2)
+ e([1681,2012,2343],y=>b(P,1096,y,57,212,62,294))
+ X([C,[1040,1050,61,264,820,138,40],[1173,2711,17,144,244,107,28],Y,[1173,2711,77,110,203,61,19]],0)
+ e(I,s=>{
+  for(let y=.66;y<3.23;y+=.436){
+   let p=[[0,y],[.833,y-.833],[.833,y-.621],[0,y+.212]]
+   e([[.646,1],[2.405,-1]],([u,d])=>{const o:N[][]=[];e(p,([x,h],i)=>{const[a,c]=p[(i+1)%p.length],j=(h-u)*d>=0;if(j)o.push([x,h]);if(j!==((c-u)*d>=0))o.push([x+(a-x)*(u-h)/(c-h),u])});p=o})
+   plate(q,G,p.map(([x,h])=>[s*x,h]),.005,0).position.z=.061
   }
-  for (const z of [1.719, 2.645]) {
-    box(root, p.chrome, [s * 1.276, 1.353, z], [.053, .101, .214], .02)
-    box(root, p.black, [s * 1.301, 1.353, z], [.013, .061, .166])
-    link(root, p.chrome, [s * 1.324, 1.358, z - .083], [s * 1.324, 1.358, z + .083], .016)
-    for (const end of [-.08, .08]) {
-      link(root, p.chrome, [s * 1.286, 1.358, z + end], [s * 1.324, 1.358, z + end], .015)
-    }
-  }
-  for (const [z, w] of [[1.275, .818], [3.427, .603]]) {
-    box(root, p.plate, [s * 1.202, .599, z], [.182, .19, w])
-    box(root, p.black, [s * 1.086, .435, z], [.093, .22, w])
-    box(root, p.plate, [s * 1.191, .351, z], [.317, .064, w], .014)
-    box(root, p.chrome, [s * 1.351, .351, z], [.018, .045, w])
-    box(root, p.lensAmber, [s * 1.298, .605, z], [.032, .062, .133], .013)
-  }
-  sweep(root, p.chrome, [[s * 1.246, 1.243, 1.976, .022], [s * 1.319, 1.293, 1.976, .022],
-    [s * 1.319, 1.768, 1.976, .022], [s * 1.246, 1.818, 1.976, .022]], 8)
-  decal(root, p, 'number', [s * 1.253, 1.047, 1.296], .622, s)
-  decal(root, p, 'badge', [s * 1.254, 1.078, 3.326], .492, s)
-  // Folding mirrors with a separate lower blind-spot reflector.
-  for (const y of [1.893, 2.404]) {
-    link(root, p.chrome, [s * 1.207, y, 3.568], [s * 1.477, y, 3.742], .02)
-  }
-  const mirror = group(root, s * 1.448, 2.148, 3.739)
-  mirror.rotation.y = -s * .3
-  box(mirror, p.chrome, [0, 0, 0], [.215, .526, .101], .043)
-  box(mirror, p.black, [0, 0, -.043], [.202, .504, .044], .019)
-  box(mirror, p.steel, [0, .079, -.065], [.177, .321, .021], .01)
-  box(mirror, p.steel, [0, -.171, -.065], [.177, .13, .021], .01)
-}
+  const u=s*930;e([Y,A,Q,Y],(m,i)=>b(m,s*1040,761+i*189,137,208,146,47,23));l(C,u,1530,136,u,2384,136,22);e([1530,2384],y=>l(C,u,y,0,u,y,136,24))
+ })
+ dc(3,-516,428,256,274);dc(0,0,1636,67,582)
 
-function nose(root: Group, p: PumperPaint) {
-  const grille = group(root, 0, 1.129, 3.954)
-  box(grille, p.black, [0, 0, -.098], [1.195, .864, .084], .04)
-  bezel(grille, p.chrome, 1.249, .89, .047, .163, .112)
-  bezel(grille, p.steel, 1.18, .812, .018, .048, .069, -.007)
-  for (let i = -13; i <= 13; i++) {
-    box(grille, p.steel, [i * .0414, 0, -.034], [.01, .758, .028])
-  }
-  for (let i = -9; i <= 9; i++) {
-    box(grille, p.chrome, [0, i * .04, -.021], [1.122, i % 3 ? .008 : .015, .022]).rotation.x = .39
-  }
-  box(grille, p.chrome, [0, 0, -.008], [.03, .813, .031])
-  box(grille, p.chrome, [0, .514, -.137], [1.257, .036, .075], .017)
-  const shield = [[-.157, .548], [.157, .548], [.144, .332], [0, .236], [-.144, .332]]
-  plate(grille, p.gold, shield, .046, .008).position.z = .011
-  const enamel = plate(grille, p.red, shield, .006, .002)
-  enamel.scale.set(.91, .91, 1)
-  enamel.position.set(0, .036, .046)
-  decal(grille, p, 'number', [0, .415, .053], .304)
-
-  // The bumper carries the siren, twin tow eyes and a pair of air horns.
-  box(root, p.chrome, [0, .508, 3.959], [2.584, .319, .443], .065)
-  box(root, p.plate, [0, .676, 3.947], [2.544, .026, .379], .012)
-  decal(root, p, 'chevrons', [0, .505, 4.182], 2.357)
-  box(root, p.black, [0, .511, 4.196], [.405, .205, .043], .012)
-  decal(root, p, 'license', [0, .51, 4.22], .347)
-  for (const s of [-1, 1]) {
-    const x = s * .916
-    const pod = group(root, x, 1.138, 3.847)
-    box(pod, p.chrome, [0, 0, 0], [.479, .548, .119], .049)
-    box(pod, p.black, [0, 0, .056], [.432, .489, .041], .02)
-    for (const [y, lens] of [[.17, p.lensRed], [.009, p.lensClear], [-.151, p.lensAmber]] as const) {
-      box(pod, p.chrome, [0, y, .079], [.423, .142, .035], .016)
-      box(pod, lens, [0, y, .091], [.394, .116, .053], .025)
-      box(pod, p.chrome, [0, y, .117], [.019, .128, .01])
-      for (const edge of [-1, 1]) {
-        box(pod, p.white, [edge * .108, y + .025, .118], [.111, .009, .004])
-      }
-    }
-    box(root, p.white, [x, 1.54, 3.83], [.475, .17, .021])
-    for (const y of [1.431, 1.649]) box(root, p.gold, [x, y, 3.83], [.475, .016, .023])
-    box(root, p.chrome, [s * 1.232, 1.147, 3.655], [.061, .211, .121], .026)
-    box(root, p.lensRed, [s * 1.262, 1.147, 3.655], [.042, .182, .087], .019)
-    hoop(root, p.red, [s * .534, .319, 4.105], .078, .023, 16)
-    link(root, p.chrome, [x, .509, 4.157], [x, .509, 4.221], .088, .114, 22)
-    link(root, p.black, [x, .509, 4.216], [x, .509, 4.226], .1, .1, 22)
-    hoop(root, p.chrome, [x, .509, 4.23], .067, .006, 18)
-  }
-  const siren = group(root, -.584, .841, 4.09)
-  box(siren, p.steel, [0, -.129, -.033], [.148, .091, .118])
-  link(siren, p.chrome, [0, 0, -.121], [0, 0, .139], .127, .139, 24)
-  link(siren, p.black, [0, 0, .139], [0, 0, .145], .119, .119, 24)
-  for (let i = -3; i <= 3; i++) {
-    box(siren, p.chrome, [0, i * .029, .149], [.25 - i * i * .009, .013, .013])
-  }
-}
-
-function roof(root: Group, p: PumperPaint) {
-  for (const s of [-1, 1]) {
-    box(root, p.black, [s * .749, 2.896, 3.362], [.17, .082, .225])
-    for (const x of [.987, 1.118]) {
-      const horn = group(root, x * s, 2.955, 2.743)
-      link(horn, p.chrome, [0, 0, -.308], [0, 0, .083], .022, .032)
-      link(horn, p.chrome, [0, 0, .083], [0, 0, .216], .032, .064)
-      link(horn, p.black, [0, 0, .214], [0, 0, .219], .057, .057)
-      box(horn, p.steel, [0, -.041, -.109], [.041, .115, .061])
-    }
-  }
-  box(root, p.chrome, [0, 2.941, 3.376], [2.267, .06, .351], .028)
-  box(root, p.black, [0, 3.025, 3.376], [2.192, .126, .314], .04)
-  for (let i = -5; i <= 5; i++) {
-    box(root, Math.abs(i) === 3 ? p.lensClear : p.lensRed, [i * .203, 3.029, 3.376],
-      [.196, .114, .33], .027)
-  }
-  box(root, p.chrome, [0, 3.09, 3.376], [2.251, .021, .349], .01)
-  for (const x of [-1.023, -.213, 0, .213, 1.023]) {
-    box(root, p.chrome, [x, 2.805, 3.707], [.133, .079, .047], .021)
-    box(root, p.lensAmber, [x, 2.805, 3.734], [.11, .057, .048], .022)
-  }
-  link(root, p.steel, [.788, 3.013, 1.443], [.788, 3.108, 1.443], .051, .024)
-  link(root, p.black, [.788, 3.09, 1.443], [.788, 3.65, 1.341], .009, .003, 6)
-}
-
-export function pumper(root: Group, m: Materials, sky?: ReturnType<typeof storm>) {
-  const truck = group(root, engine.x, engine.y, engine.z)
-  const p = paint(m.iron.map, sky)
-  chassis(truck, p)
-  cab(truck, p)
-  nose(truck, p)
-  roof(truck, p)
-  pumpBody(truck, m, p)
-  weather(batch(truck))
-  undercarriageShade(truck, frontAxle, rearAxle)
+ for(const p of batch(t).children)if(p instanceof E.Mesh&&p.material.vertexColors){
+  const{position:d,normal:n,uv}=p.geometry.attributes,a=d.array,g=n.array,c=new Float32Array(d.count*3)
+  F(d.count,i=>{const j=i*3,y=a[j+1],z=a[j+2],v=g[j+1];uv.setXY(i,(abs(g[j])>.68?z:a[j])/2.4,(abs(v)>.68?z:y)/2.4);c[j]=c[j+1]=c[j+2]=(.42+.58*ramp(.15,1.27,y))*(1+.49*min(0,v))})
+  p.geometry.setAttribute('color',new E.Float32BufferAttribute(c,3))
+ }
+ const shd=tex(128,c=>{
+  const g=c.createImageData(128,128)
+  F(16384,i=>{const x=abs((i%128+.5)/128-.5)*4.6,z=((floor(i/128)+.5)/128-.5)*10;g.data[i*4+3]=168*ramp(1.93,.8,x)*ramp(5,3.49,abs(z))+135*ramp(.55,.12,hypot(x-1.067,min(abs(z-2.41),abs(z+2.15))))})
+  c.putImageData(g,0,0)
+ })
+ if(shd){const p=mesh(t,new E.PlaneGeometry(4.6,10),new E.MeshBasicMaterial({map:shd,transparent:true,depthWrite:false}),[0,.009,0]);p.rotation.x=-H;p.castShadow=p.receiveShadow=false}
 }

@@ -1,299 +1,90 @@
-import {
-  AdditiveBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry,
-  ShaderMaterial, Vector3, type Group,
-} from 'three'
-import type { Rig } from '../art/rig.ts'
-import { group } from '../art/model.ts'
-import { areaAt, elevation } from '../game/layout.ts'
-import { clamp, randomSource } from '../game/math.ts'
-import { hall } from '../game/moves.ts'
-import type { Parish } from '../game/parish.ts'
-import { descent, steps } from '../game/stairs.ts'
-
-const floorVertex = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`
-
-const plane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
-const soft = new ShaderMaterial({
-  transparent: true, depthWrite: false, vertexShader: floorVertex,
-  fragmentShader: `
-    varying vec2 vUv;
-    void main() {
-      float r = length(vUv - 0.5) * 2.;
-      gl_FragColor = vec4(0., 0., 0., 0.8 * pow(max(1. - r*r,0.), 3.0));
-    }
-  `,
-})
-
-function shadow(root: Group, w: number, h: number) {
-  const disc = new Mesh(plane, soft)
-  disc.scale.set(w, 1, h)
-  disc.renderOrder = 1
-  root.add(disc)
-  return disc
+import*as T from'three'
+import type{Rig}from'../art/rig.ts'
+import{group,type Clock}from'../art/model.ts'
+import{areaAt,elevation}from'../game/layout.ts'
+import{clamp,randomSource}from'../game/math.ts'
+import{hall}from'../game/moves.ts'
+import type{Parish}from'../game/parish.ts'
+import{steps}from'../game/stairs.ts'
+import{noiseGLSL}from'./flame.ts'
+import{flightAt}from'./motion.ts'
+type N=number
+type G=T.Group
+const{abs,cos,floor,max,min,round,sin}=Math,pl=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
+const H='\n#define '+'S smoothstep;I(a,b,x) (1.-smoothstep(a,b,x));F float;W vec2;V vec3;Q vec4;Y varying;U uniform;A attribute;M modelViewMatrix;P projectionMatrix;G gl_Position;C gl_FragColor;O modelMatrix;E viewMatrix;Z position;L length;D fwidth;B abs;X max'.replace(/;/g,'\n#define ')+'\n'
+const soft=new T.ShaderMaterial({transparent:!0,depthWrite:!1,vertexShader:H+'Y W v;void main(){v=uv*2.-1.;G=P*M*Q(Z,1.);}',fragmentShader:H+'Y W v;void main(){F a=X(1.-dot(v,v),0.);C=Q(0.,0.,0.,.8*a*a*a);}'})
+const sh=(g:G,w:N,h:N)=>{const m=new T.Mesh(pl,soft);m.scale.set(w,1,h);m.renderOrder=1;g.add(m);return m}
+export const v3=(x?:N,y?:N,z?:N)=>new T.Vector3(x,y,z)
+export const iba=(n:N|Float32Array,s:N,d?:N)=>{const b=new T.InstancedBufferAttribute(typeof n==='number'?new Float32Array(n*s):n,s);return d?b.setUsage(T.DynamicDrawUsage):b}
+export function fx(sc:T.Object3D,g:T.BufferGeometry,ord:N,u:Record<string,{value:unknown}>,v:string,f:string,n?:N,vis?:N){
+const[vd,vb]=v.split('@'),[fd,fb]=f.split('@'),m=new T.Mesh(g,new T.ShaderMaterial({uniforms:u,transparent:!0,side:T.DoubleSide,forceSinglePass:!0,depthWrite:!1,blending:T.AdditiveBlending,vertexShader:H+vd+'void main(){'+vb+'}',fragmentShader:H+fd+(n?noiseGLSL:'')+'void main(){'+fb+'}'}))
+m.frustumCulled=!1;m.visible=!!vis;m.renderOrder=ord;sc.add(m);return m
 }
-
-export function contactShadows(ground: Group, rig: Rig, scale: number, quadruped = false, parish?: Parish) {
-  const container = group(ground, 0, .012)
-  const body = shadow(container, 1.86 * scale, 1.34 * scale)
-  const legs = quadruped ? [...rig.legs, rig.left, rig.right] : rig.legs
-  const feet = legs.map(() => shadow(container, 0.77 * scale, 0.97 * scale))
-  const toe = new Vector3()
-  return () => {
-    container.visible = rig.root.visible
-    if (!container.visible) return
-    const { x, y, z } = rig.root.position
-    const flight = parish && [steps, descent].find(f => Math.abs(x - f.x) < f.width / 2 &&
-      z > f.z1 - .94 && z < f.z2 + .94)
-    const level = flight ? parish.height : 0
-    const clear = flight ? clamp(Math.max(flight.z1 - z, z - flight.z2) / .94) : 1
-    body.visible = clear > 0
-    body.scale.set(1.86 * scale * clear, 1, 1.34 * scale * clear)
-    body.position.set(x, y, z)
-    body.rotation.y = rig.root.rotation.y
-    for (let i = 0; i < legs.length; i++) {
-      const foot = feet[i]
-      const boot = legs[i].end
-      boot.localToWorld(toe.set(0, -0.09 * scale, -0.085 * scale))
-      const surface = flight ? flight.height(toe.z) - level : y
-      const weight = clamp(1 - (toe.y - surface) * 2.3)
-      foot.visible = weight > 0.05
-      if (flight) {
-        // Centre each soft footprint on its own tread. A single horizontal
-        // shadow across both boots would hang over the stair nosing.
-        const index = Math.floor((toe.z - flight.z1) / flight.run)
-        const landing = Math.max(flight.z1 - toe.z, toe.z - flight.z2)
-        const centre = landing >= 0 ? toe.z : flight.z1 + (index + .5) * flight.run
-        foot.position.set(toe.x, surface, centre)
-        foot.rotation.y = 0
-        foot.scale.set(.66 * weight, 1, (landing >= 0 ? Math.min(1, landing * 2) : flight.run) * weight)
-      } else {
-        foot.position.set(toe.x, surface, toe.z)
-        foot.rotation.y = rig.root.rotation.y
-        foot.scale.set(.74 * weight * scale, 1, weight * scale)
-      }
-    }
-  }
+export function instancedQuad(cnt:N,attrs:Record<string,T.InstancedBufferAttribute>){
+const g=new T.InstancedBufferGeometry()
+g.setIndex(pl.index);g.setAttribute('position',pl.getAttribute('position'));g.setAttribute('uv',pl.getAttribute('uv'))
+for(const k in attrs)g.setAttribute(k,attrs[k])
+g.instanceCount=cnt;return g
 }
-
-function instances(count: number) {
-  const geometry = new InstancedBufferGeometry()
-  geometry.setIndex(plane.index)
-  geometry.setAttribute('position', plane.getAttribute('position'))
-  geometry.setAttribute('uv', plane.getAttribute('uv'))
-  geometry.instanceCount = count
-  return geometry
+export function contactShadows(g:G,rig:Rig,s:N,q=!1,p?:Parish){
+const c=group(g,0,.012),b=sh(c,1.86*s,1.34*s),legs=q?[...rig.legs,rig.left,rig.right]:rig.legs,ft=legs.map(()=>sh(c,.77*s,.97*s)),t=v3(),rt=rig.root
+return()=>{
+if(!(c.visible=rt.visible))return
+const{x,y,z}=rt.position,ry=rt.rotation.y,f=p&&flightAt(x,z,0,.94),lv=f?p.height:0,cl=f?clamp(max(f.z1-z,z-f.z2)/.94):1
+b.visible=cl>0;b.scale.set(1.86*s*cl,1,1.34*s*cl);b.position.set(x,y,z);b.rotation.y=ry
+for(let i=0;i<legs.length;i++){
+const o=ft[i];legs[i].end.localToWorld(t.set(0,-.09*s,-.085*s))
+const sf=f?f.height(t.z)-lv:y,w=clamp(1-(t.y-sf)*2.3),l=f?max(f.z1-t.z,t.z-f.z2):0
+o.visible=w>.05;o.position.set(t.x,sf,f&&l<0?f.z1+(floor((t.z-f.z1)/f.run)+.5)*f.run:t.z);o.rotation.y=f?0:ry;o.scale.set((f?.66:.74*s)*w,1,(f?l>=0?min(1,l*2):f.run:s)*w)
 }
-
-// The wind carries a periodic volume of rain through parish coordinates. Only
-// the outer, fully faded shell wraps as the camera moves or the lift rises.
-function rain(ground: Group, clock: { value: number }, parish?: Parish) {
-  const rnd = randomSource(7198)
-  const count = parish ? 11400 : 2400
-  const geometry = instances(count)
-  const drift = new Vector3()
-  const wind = new Vector3(.98, 0, .27)
-  const volume = new Vector3(38, 32, 38)
-  const seeds = new Float32Array(count * 4)
-  for (let i = 0; i < seeds.length; i++) seeds[i] = rnd()
-  geometry.setAttribute('seed', new InstancedBufferAttribute(seeds, 4))
-  const drops = new ShaderMaterial({
-    uniforms: { clock, drift: { value: drift }, wind: { value: wind }, volume: { value: volume } },
-    transparent: true, depthWrite: false, blending: AdditiveBlending,
-    vertexShader: `
-      uniform float clock;
-      uniform vec3 drift, wind, volume;
-      attribute vec4 seed;
-      varying vec2 vUv;
-      varying float vWeight;
-      void main() {
-        vUv = uv;
-        vec3 eye = cameraPosition - modelMatrix[3].xyz;
-        vec3 fall = vec3(0., 10. + 4. * seed.w, 0.);
-        vec3 travel = drift + fall * clock;
-        vec3 delta = (fract(seed.xyz - (travel + eye) / volume) - .5) * volume;
-        vec3 drop = eye + delta;
-        float distanceToEye = length(delta);
-        float fade = smoothstep(1., 2.6, distanceToEye) * (1. - smoothstep(5., 16., distanceToEye));
-        ${parish ? `
-          // The church shelters the nave and narthex. Rain reaches the
-          // uncovered cloister, the quay and the exposed part of the steps.
-          bool openSky = drop.z > .51 || drop.x < -15.4 || (drop.z < -37. && drop.x < 14.);
-          float floorY = drop.z < .51 ? 0. : -3.7;
-          if (abs(drop.x - 25.) < 2.85 && drop.z < 13.) floorY = -9. + .375 * (drop.z + 3.);
-          if (abs(drop.x) < 5.4) floorY = -3. * clamp((drop.z - 4.) / 10., 0., 1.);
-          fade *= openSky ? smoothstep(floorY, floorY + .18, drop.y) : 0.;
-        ` : `
-          fade *= step(drop.z, ${-11.96 * hall.length}) * smoothstep(0., .18, drop.y);
-        `}
-        if (fade <= 0.) {
-          gl_Position = vec4(2., 2., 2., 1.);
-          vWeight = 0.;
-          return;
-        }
-        vec3 p = drop + (wind + fall) * (.012 + .017 * fract(seed.x * 47.)) * uv.y;
-        vec4 mv = modelViewMatrix * vec4(p, 1.);
-        vec3 slope = mat3(modelViewMatrix) * (wind + fall);
-        vec2 axis = normalize(slope.xy - mv.xy * slope.z / min(mv.z, -.01));
-        mv.xy += vec2(axis.y, -axis.x) * (uv.x - .5) * .0038 * -mv.z;
-        gl_Position = projectionMatrix * mv;
-        vWeight = fade * (.066 + .226 * seed.w * seed.w);
-      }
-    `,
-    fragmentShader: `
-      varying float vWeight;
-      varying vec2 vUv;
-      void main() {
-        float width = 1. - abs(vUv.x * 2. - 1.);
-        float tail = (1. - vUv.y) * smoothstep(0., .12, vUv.y);
-        gl_FragColor = vec4(.36, .48, .58, vWeight * width * tail);
-      }
-    `,
-  })
-  const streaks = new Mesh(geometry, drops)
-  streaks.frustumCulled = false
-  ground.add(streaks)
-  // Follow a sparse subset of actual drops as they cross either outdoor
-  // deck. Take the same periodic image as the vertex shader, close to hand.
-  const wrap = (v: number, span: number) => v - span * Math.round(v / span)
-  function update(dt: number, ripples: Ripples) {
-    const t = clock.value
-    wind.x = .98 + .54 * .83 * Math.sin(t * .83)
-    drift.set(.98 * t - .54 * Math.cos(t * .83), 0, wind.z * t)
-    if (!parish || !streaks.visible) return
-    streaks.position.y = -parish.height
-    const { x, z } = parish.hero
-    if (parish.height < -3 && z < -3) return
-    for (let i = 0; i < seeds.length; i += 4 * 13) {
-      const speed = 10 + 4 * seeds[i + 3]
-      const y = wrap((seeds[i + 1] - .5) * volume.y - speed * t, volume.y)
-      const deck = y < -2 ? -3 : 0
-      const since = (deck - y) / speed
-      if (since < 0 || since >= dt) continue
-      const dx = wrap((seeds[i] - .5) * volume.x - drift.x - x, volume.x) + wind.x * since
-      const dz = wrap((seeds[i + 2] - .5) * volume.z - drift.z - z, volume.z) + wind.z * since
-      if (Math.abs(dx) > 9.5 || Math.abs(dz) > 9.5 || deck !== (z + dz > steps.z1 ? -3 : 0)) continue
-      ripples.spawn(x + dx, z + dz, .13 + .18 * seeds[i + 3], true)
-    }
-  }
-  return { streaks, update }
 }
-
-// The grates, lift and stepped surfaces aren't puddles. Query the rendered
-// deck at the contact point, not the floor currently occupied by the hero.
-function puddle(parish: Parish, x: number, z: number, rain: boolean) {
-  const area = areaAt({ x, z }, parish.gates)
-  if (!area || area === 'descent' || area === 'bridge' || area === 'lift') return
-  if ((area === 'steps' && z > steps.z1) || (area === 'foundry' && x < 40) || (area === 'cistern' && x < 16)) return
-  if (rain && area !== 'street' && area !== 'steps' && area !== 'quay' && area !== 'gallery') return
-  return elevation(area, z, parish.gates)
 }
-
-export class Ripples {
-  private readonly parish?: Parish
-  private readonly events = new InstancedBufferAttribute(new Float32Array(60 * 4), 4)
-  private readonly phases = new InstancedBufferAttribute(new Float32Array(this.events.count).fill(1), 1)
-  private readonly mesh: Mesh
-  private next = 0
-
-  constructor(ground: Group, parish?: Parish) {
-    this.parish = parish
-    const geometry = instances(this.events.count)
-    geometry.setAttribute('contact', this.events)
-    geometry.setAttribute('age', this.phases)
-    const surface = new ShaderMaterial({
-      transparent: true, depthWrite: false, blending: AdditiveBlending,
-      vertexShader: `
-        attribute vec4 contact;
-        attribute float age;
-        varying vec2 offset;
-        varying float phase, power;
-        void main() {
-          phase = age;
-          offset = 2. * uv - 1.;
-          power = mix(.12, .34, smoothstep(.16, .55, contact.w));
-          float radius = age < 1. ? sqrt(age) * contact.w : 0.;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(contact.xyz + position * radius * 2., 1.);
-        }
-      `,
-      fragmentShader: `
-        varying vec2 offset;
-        varying float phase, power;
-        void main() {
-          float r = length(offset);
-          float wave = .027 * sin(offset.x * 16. + offset.y * 9. + phase * 5.);
-          float width = max(.032, fwidth(r));
-          float crest = 1. - smoothstep(0., width, abs(r + wave - .86));
-          float echo = 1. - smoothstep(0., width, abs(r - wave - .58));
-          float light = .64 + .36 * sin(offset.x * 8. + offset.y * 4.);
-          float strength = power * light * (1. - phase) * (1. - phase) * min(1., .12 / width);
-          strength *= 1. - smoothstep(.88, 1., r);
-          gl_FragColor = vec4(.46, .66, .86, (crest + echo * .52) * strength);
-        }
-      `,
-    })
-    this.mesh = new Mesh(geometry, surface)
-    this.mesh.frustumCulled = false
-    this.mesh.visible = false
-    ground.add(this.mesh)
-  }
-
-  spawn(x: number, z: number, size: number, rain = false) {
-    let y = 0
-    if (this.parish) {
-      const surface = puddle(this.parish, x, z, rain)
-      if (surface === undefined) return false
-      y = surface
-      // Keep the whole ring on one deck, including by the lift or stair lip.
-      for (const side of [-size, size]) {
-        if (puddle(this.parish, x + side, z, rain) !== y || puddle(this.parish, x, z + side, rain) !== y) return false
-      }
-    }
-    this.events.setXYZW(this.next, x, y + .01, z, size)
-    this.events.needsUpdate = true
-    this.phases.setX(this.next, 0)
-    this.next = (this.next + 1) % this.events.count
-    return true
-  }
-
-  update(dt: number) {
-    this.mesh.position.y = -(this.parish?.height ?? 0)
-    this.mesh.visible = false
-    for (let i = 0; i < this.events.count; i++) {
-      const age = this.phases.getX(i)
-      if (age >= 1) continue
-      const phase = Math.min(1, age + dt * 1.85)
-      this.phases.setX(i, phase)
-      this.mesh.visible = true
-    }
-    this.phases.needsUpdate = this.mesh.visible
-  }
+const wrap=(v:N,s:N)=>v-s*round(v/s)
+const puddle=(p:Parish,x:N,z:N,r:boolean)=>{
+const a=areaAt({x,z},p.gates)
+if(!a||/^(descent|bridge|lift)$/.test(a)||a==='steps'&&z>steps.z1||a==='foundry'&&x<40||a==='cistern'&&x<16||r&&!/^(street|steps|quay|gallery)$/.test(a))return
+return elevation(a,z,p.gates)
 }
-
-export function atmosphere(ground: Group, clock: { value: number }, parish?: Parish) {
-  const drops = rain(ground, clock, parish)
-  const ripples = new Ripples(ground, parish)
-  if (!parish) {
-    const fixtures = group(ground)
-    fixtures.scale.set(hall.width, 1, hall.length)
-    for (const side of [-1, 1]) {
-      for (const [x, z] of [[3.48, -9.8], [4.14, 8.57]]) shadow(fixtures, 2, 1.8).position.set(side * x, 0.017, z)
-      for (const z of [-10, -5, 0, 5, 10]) shadow(fixtures, 4.4, 4.4).position.set(side * 6, 0.018, z)
-    }
-  }
-  return {
-    ripples,
-    update(dt: number) {
-      drops.update(dt, ripples)
-      ripples.update(dt)
-    },
-    quality(enabled: boolean) {
-      drops.streaks.visible = enabled
-    },
-  }
+export class Ripples{
+p?:Parish;ev=iba(60,4);ph=iba(new Float32Array(60).fill(1),1);m:T.Mesh;i=0
+constructor(g:G,p?:Parish){
+this.p=p;this.m=fx(g,instancedQuad(60,{c:this.ev,a:this.ph}),0,{},
+'A Q c;A F a;Y W o;Y F h,w;@h=a;o=2.*uv-1.;w=mix(.12,.34,S(.16,.55,c.w));G=P*M*Q(c.xyz+Z*(a<1.?sqrt(a)*c.w:0.)*2.,1.);',
+'Y W o;Y F h,w;@F r=L(o),e=.027*sin(o.x*16.+o.y*9.+h*5.),b=X(.032,D(r)),s=w*(.64+.36*sin(o.x*8.+o.y*4.))*(1.-h)*(1.-h)*min(1.,.12/b)*I(.88,1.,r);C=Q(.46,.66,.86,(I(0.,b,B(r+e-.86))+I(0.,b,B(r-e-.58))*.52)*s);')
+}
+spawn(x:N,z:N,sz:N,r=!1){
+const{p,ev,ph}=this;let y=0
+if(p){const s=puddle(p,x,z,r);if(s==null)return!1;y=s;for(const d of[-sz,sz])if(puddle(p,x+d,z,r)!==y||puddle(p,x,z+d,r)!==y)return!1}
+ev.setXYZW(this.i,x,y+.01,z,sz);ev.needsUpdate=!0;ph.setX(this.i,0);this.i=(this.i+1)%60;return!0
+}
+update(dt:N){
+const{m,ph,p}=this;m.position.y=-(p?.height??0);m.visible=!1
+for(let i=0;i<60;i++){const a=ph.getX(i);if(a<1){ph.setX(i,min(1,a+dt*1.85));m.visible=!0}}
+ph.needsUpdate=m.visible
+}
+}
+export function atmosphere(g:G,clk:Clock,p?:Parish){
+const rnd=randomSource(7198),cnt=p?11400:2400,dr=v3(),wd=v3(.98,0,.27),sd=Float32Array.from({length:cnt*4},rnd)
+const st=fx(g,instancedQuad(cnt,{s:iba(sd,4)}),0,{t:clk,d:{value:dr},w:{value:wd}},
+`U F t;U V d,w;A Q s;Y W v;Y F g;@v=uv;V z=V(38.,32.,38.),e=cameraPosition-O[3].xyz,f=V(0.,10.+4.*s.w,0.),k=(fract(s.xyz-(d+f*t+e)/z)-.5)*z,q=e+k;F l=L(k),a=S(1.,2.6,l)*I(5.,16.,l);${p
+?'F y=q.z<.51?0.:-3.7;if(B(q.x-25.)<2.85&&q.z<13.)y=-9.+.375*(q.z+3.);if(B(q.x)<5.4)y=-3.*clamp((q.z-4.)/10.,0.,1.);a*=q.z>.51||q.x<-15.4||(q.z<-37.&&q.x<14.)?S(y,y+.18,q.y):0.;'
+:`a*=step(q.z,${-11.96*hall.length})*S(0.,.18,q.y);`}if(a<=0.){G=Q(2.,2.,2.,1.);g=0.;return;}Q m=M*Q(q+(w+f)*(.012+.017*fract(s.x*47.))*uv.y,1.);V b=mat3(M)*(w+f);W u=normalize(b.xy-m.xy*b.z/min(m.z,-.01));m.xy+=W(u.y,-u.x)*(uv.x-.5)*.0038*-m.z;G=P*m;g=a*(.066+.226*s.w*s.w);`,
+'Y F g;Y W v;@C=Q(.36,.48,.58,g*(1.-B(v.x*2.-1.))*(1.-v.y)*S(0.,.12,v.y));',0,1),ripples=new Ripples(g,p)
+if(!p){
+const f=group(g);f.scale.set(hall.width,1,hall.length)
+for(const s of[-1,1]){for(const[x,z]of[[3.48,-9.8],[4.14,8.57]])sh(f,2,1.8).position.set(s*x,.017,z);for(const z of[-10,-5,0,5,10])sh(f,4.4,4.4).position.set(s*6,.018,z)}
+}
+return{ripples,quality(on:boolean){st.visible=on},update(dt:N){
+const t=clk.value;wd.x=.98+.54*.83*sin(t*.83);dr.set(.98*t-.54*cos(t*.83),0,wd.z*t)
+if(p&&st.visible){
+const h=p.height,{x,z}=p.hero;st.position.y=-h
+if(!(h<-3&&z<-3))for(let i=0;i<sd.length;i+=52){
+const r=sd[i+3],sp=10+4*r,y=wrap((sd[i+1]-.5)*32-sp*t,32),dk=y<-2?-3:0,dt0=(dk-y)/sp
+if(dt0<0||dt0>=dt)continue
+const dx=wrap((sd[i]-.5)*38-dr.x-x,38)+wd.x*dt0,dz=wrap((sd[i+2]-.5)*38-dr.z-z,38)+wd.z*dt0
+if(abs(dx)<=9.5&&abs(dz)<=9.5&&dk===(z+dz>steps.z1?-3:0))ripples.spawn(x+dx,z+dz,.13+.18*r,!0)
+}
+}
+ripples.update(dt)
+}}
 }

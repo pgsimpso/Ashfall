@@ -1,290 +1,75 @@
-import { Duel, type Move } from './duel.ts'
-import {
-  areaAt, bellBoundary, clearDoor, elevation, enemies, enemyIds, evidence, hoist,
-  lanterns, type Area, type EnemyId, type GateState,
-} from './layout.ts'
-import { angleDelta, bearing, clamp, distance, lerp, ramp } from './math.ts'
-import { maxFlasks, maxFocus, tick, type Command } from './moves.ts'
-
-export interface CaseFile {
-  rest: number
-  clues: number
-  fiend: boolean
-  sluice: boolean
-  doors: boolean
-  bell: boolean
-  deaths: number
-  elapsed: number
-}
-
-export function newCase(): CaseFile {
-  return { rest: 0, clues: 0, fiend: false, sluice: false, doors: false, bell: false, deaths: 0, elapsed: 0 }
-}
-
-type Use = 'rest' | 'clue' | 'lift' | 'door' | 'gate' | 'veil' | 'altar'
-interface Prompt { use: Use; text: string; index?: number }
-export type Signal = 'rest' | 'clue' | 'lift' | 'gate' | 'door' | 'veil' | 'victory' | 'denied' | 'arrival'
-export const gestureDuration = 1.24
-const doorDuration = 1.08, sluiceDuration = 0.69
-
-export class Parish {
-  readonly file: CaseFile
-  readonly gates: GateState
-  duel!: Duel
-  private world!: Duel
-  gesture = 0
-  inspecting: number | null = null
-  notice = ''
-  noticeTime = 0
-  signals: Signal[] = []
-  private readonly persist: (file: CaseFile) => void
-  private ride = 0
-  private destination = 0
-  private liftYaw = 0
-  private gestureYaw = 0
-  private doorTime = 0
-  private sluiceTime = 0
-  private arriving = false
-
-  constructor(file: CaseFile = newCase(), save: (file: CaseFile) => void = () => {}) {
-    this.file = file
-    this.persist = save
-    this.gates = { doors: file.doors, sluice: file.sluice, veil: file.bell, lift: -9 }
-    this.respawn()
-  }
-
-  get hero() { return this.duel.hero }
-  get enemy() { return this.duel.kind === 'bell' ? 'bell' : null }
-  get defeated() { return new Set(enemyIds.filter(id => !this.alive(id))) }
-  get area(): Area { return areaAt(this.hero, this.gates)! }
-  get opening() { return this.duel.inWorld && this.file.rest === 0 ? 1 - ramp(0, 1.09, this.duel.elapsed) : 0 }
-  get height() { return elevation(this.area, this.hero.z, this.gates) }
-  get flasks() { return maxFlasks + (this.file.clues & 1) }
-  get riding() { return this.ride > 0 && this.area === 'lift' }
-  get inspect() { return this.inspecting !== null }
-  get doorProgress() { return this.file.doors ? 1 - this.doorTime / doorDuration : 0 }
-  get sluiceProgress() { return this.file.sluice ? 1 - this.sluiceTime / sluiceDuration : 0 }
-  get rested() { return lanterns[this.file.rest].name }
-
-  get clueCount() { return evidence.filter((_, i) => this.file.clues & (1 << i)).length }
-
-  private empower() {
-    this.duel.axePower = this.file.clues & 2 ? 1.2 : 1
-    this.duel.burstPower = this.file.clues & 4 ? 1.35 : 1
-  }
-
-  private releaseTarget() {
-    if (!this.duel.locked) return
-    this.duel.viewYaw = bearing(this.hero, this.duel.fiend)
-    this.duel.viewPitch = .19
-    this.duel.locked = false
-  }
-
-  private replenish() {
-    if (this.file.fiend) {
-      const fiend = this.world.foes.find(f => f.id === 'fiend')!
-      fiend.health = 0
-      fiend.deathTime = 10
+import {Duel,type Move} from './duel.ts'
+import * as L from './layout.ts'
+import * as M from './math.ts'
+import * as V from './moves.ts'
+type N=number;type S=string
+export type CaseFile=ReturnType<typeof newCase>
+export type Signal='rest'|'clue'|'lift'|'gate'|'door'|'veil'|'victory'|'denied'|'arrival'
+export type Parish=ReturnType<typeof create>
+export const gestureDuration=1.24,newCase=()=>({rest:0,clues:0,fiend:false,sluice:false,doors:false,bell:false,deaths:0,elapsed:0}),
+  Parish=create as unknown as new(f?:CaseFile,s?:(f:CaseFile)=>void)=>Parish
+const Z=Object.assign,H=Math.hypot,T=V.tick,{evidence:I,lanterns:W}=L,{lerp:J,angleDelta:X,bearing:G}=M,
+  D=(v:N)=>v>T?v-T:0,P=<U extends S>(use:U,text:S,index=0)=>({use,text,index})
+function create(f=newCase(),b=(_:CaseFile)=>{}){
+  const g={} as L.GateState,s:Signal[]=[]
+  let d!:Duel,w!:Duel,r=0,j=0,l=0,y=0,u=0,v=0,a=false,q=0,k!:N|null,m='',t=0
+  const h=()=>d.hero,A=()=>L.areaAt(h(),g)!,_=()=>A()==='lift',Y=()=>L.elevation(A(),h().z,g),R=()=>r>0&&_(),B=()=>R()||q>0,
+    E=()=>d.kind==='bell',O=()=>d.inWorld&&!f.rest?1-M.ramp(0,1.09,d.elapsed):0,C=()=>+'01121223'[f.clues&7],
+    Q=()=>{d.axePower=f.clues&2?1.2:1;d.burstPower=f.clues&4?1.35:1},
+    U=()=>d.locked&&Z(d,{viewYaw:G(h(),d.fiend),viewPitch:.19,locked:false}),
+    S=(x:S,n=2.8)=>{m=x;t=n},K=(p:M.Point,x:S,n?:N)=>{U();y=G(h(),p);q=1.24;S(x,n)},
+    alive=(id:L.EnemyId)=>id==='bell'?!f.bell:w.foes.some(e=>e.id===id&&e.health>0),
+  F=()=>{if(f.fiend)Z(w.foes.find(e=>e.id==='fiend')!,{health:0,deathTime:10});Z(h(),{health:100,stamina:100,focus:V.maxFocus,flasks:V.maxFlasks+(f.clues&1)})},
+  respawn=()=>{
+    const [x,z,yaw]=W[f.rest].spawn;r=q=t=u=v=0;k=null;Z(g,{doors:f.doors,sluice:f.sluice,lift:f.rest-2?-9:0,veil:f.bell})
+    d=w=Duel.world(g);Q();Z(h(),{x,z,yaw});d.viewYaw=yaw;d.viewPitch=(a=!f.rest)?-.32:.1;F()
+  },
+  prompt=()=>{
+    if(E()||d.result||B())return null
+    const {x,z}=h(),c=I.findIndex((e,i)=>!(f.clues&1<<i)&&H(x-e.x,z-e.z)<2.65),i=W.findIndex(e=>H(x-e.x,z-e.z)<2.82)
+    return ~c?P('clue',`Examine #${c+1}`,c):~i?P('rest','Rest & save',i)
+    :!f.doors&&H(x,z)<3.05?P('door',z>0?'Try doors':'Open shortcut')
+    :!f.sluice&&H(x-15.8,z+39.1)<4.25?P('gate','Raise gate')
+    :_()?P('lift',g.lift?'Ascend':'Descend'):!r&&H(x,z+42)<4.8&&Y()!==g.lift?P('lift','Call lift')
+    :!g.veil&&H(x,z+8)<3.12?P('veil','Cross veil'):f.bell&&H(x,z+33)<3.25?P('altar','Pray'):null
+  },
+  interact=()=>{
+    const p=prompt();if(!p||h().action||d.queued)return;const i=p.index
+    switch(p.use){
+    case 'door':if(h().z>0)return s.push('denied'),S('Barred inside · Follow hose',4);f.doors=true;u=1.08;S('Shortcut opened');break
+    case 'rest':K(W[i],'Saved · Enemies return');f.rest=i;w.resetWorld();F();break
+    case 'clue':K(I[i],I[i].reward,3.8);k=i;f.clues|=1<<i;Q();i||h().flasks++;break
+    case 'gate':f.sluice=true;v=.69;S('Bridge open');break
+    case 'lift':_()&&U();r=3.85;j=g.lift?0:-9;l=d.viewYaw;break
+    case 'veil':g.veil=true;break
+    case 'altar':K({x:0,z:-34.21},f.clues-7?`Evidence ${C()}/3`:'Case closed');s.push('rest');return
     }
-    Object.assign(this.hero, { health: 100, stamina: 100, focus: maxFocus, flasks: this.flasks })
-  }
-
-  respawn() {
-    const [x, z, yaw] = lanterns[this.file.rest].spawn
-    this.ride = this.gesture = this.noticeTime = 0
-    this.inspecting = null
-    this.doorTime = this.sluiceTime = 0
-    this.gates.doors = this.file.doors
-    this.gates.sluice = this.file.sluice
-    this.gates.lift = this.file.rest === 2 ? 0 : -9
-    this.gates.veil = this.file.bell
-    this.duel = this.world = Duel.world(this.gates)
-    this.empower()
-    Object.assign(this.hero, { x, z, yaw })
-    this.duel.viewYaw = yaw
-    this.arriving = this.file.rest === 0
-    this.duel.viewPitch = this.arriving ? -.32 : .1
-    this.replenish()
-  }
-
-  alive(id: EnemyId) {
-    if (id === 'bell') return !this.file.bell
-    return this.world.foes.some(f => f.id === id && f.health > 0)
-  }
-
-  private enterNave() {
-    this.releaseTarget()
-    this.gates.veil = false
-    this.world.events.length = 0
-    this.duel = new Duel(1, 'bell', bellBoundary, [enemies.bell])
-    this.duel.enterFrom(this.world)
-    this.duel.locked = true
-    this.noticeTime = 0
-    this.empower()
-  }
-
-  acquire() {
-    if (this.riding || this.gesture > 0 || this.duel.result) return
-    if (!this.duel.acquire()) this.say('No target', 1)
-  }
-
-  command(command: Command) {
-    if (this.riding || this.gesture > 0) return
-    this.duel.command(command)
-  }
-
-  look(yaw: number, pitch: number) {
-    if (pitch || yaw) this.arriving = false
-    this.duel.look(yaw, pitch)
-  }
-
-  prompt(): Prompt | null {
-    if (this.enemy || this.duel.result || this.riding || this.gesture > 0) return null
-    const h = this.hero
-    for (let i = 0; i < evidence.length; i++) {
-      if (!(this.file.clues & (1 << i)) && distance(h, evidence[i]) < 2.65) {
-        return { use: 'clue', index: i, text: 'Examine #' + (i + 1) }
-      }
+    s.push(p.use);b(f)
+  },
+  step=(o:Move)=>{
+    t=D(t);if(d.result)return
+    if(a)d.viewPitch=J(.21,-.32,O()),a=O()>0
+    f.bell||(f.elapsed+=T)
+    if(r){
+      const p=M.ramp(3.85,0,r=D(r));g.lift=J(-9-j,j,p);r||s.push('arrival')
+      if(_())h().x*=.963,h().z=J(h().z,-42,.037),d.viewYaw=l+X(l,(j?1:-1)*Math.PI/2)*p,d.viewPitch=J(d.viewPitch,.12,.015)
     }
-    for (let i = 0; i < lanterns.length; i++) {
-      if (distance(h, lanterns[i]) < 2.82) return { use: 'rest', index: i, text: 'Rest & save' }
-    }
-    if (!this.file.doors && Math.hypot(h.x, h.z) < 3.05) {
-      return { use: 'door', text: h.z > 0 ? 'Try doors' : 'Open shortcut' }
-    }
-    if (!this.file.sluice && distance(h, { x: 15.8, z: -39.1 }) < 4.25) {
-      return { use: 'gate', text: 'Raise gate' }
-    }
-    if (this.area === 'lift') return { use: 'lift', text: this.gates.lift === 0 ? 'Descend' : 'Ascend' }
-    if (!this.ride && distance(h, hoist) < 4.8 && this.height !== this.gates.lift) return { use: 'lift', text: 'Call lift' }
-    if (!this.gates.veil && Math.hypot(h.x, h.z + 8) < 3.12) return { use: 'veil', text: 'Cross veil' }
-    if (this.file.bell && Math.hypot(h.x, h.z + 33) < 3.25) return { use: 'altar', text: 'Pray' }
-    return null
+    if(u&&!(u=D(u),g.doors)&&u<=.1728){g.doors=true;for(const e of w.foes)if(e.health>0)L.clearDoor(e,g)}
+    if(v)v=D(v),g.sluice=v<=.345
+    if(q)h().yaw+=M.clamp(X(h().yaw,y),-14*T,14*T),(q=D(q))||(k=null)
+    if(d.inWorld&&!f.bell&&A()==='nave'&&h().z<-10.1)U(),g.veil=false,w.events.length=0,d=new Duel(1,'bell',L.bellBoundary,[L.enemies.bell]),d.enterFrom(w),d.locked=true,t=0,Q()
+    d.step(o,B())
+    const c=d.inWorld&&!f.fiend&&!alive('fiend'),z=d.result
+    if(c)f.fiend=true;z==='lose'?f.deaths++:z&&E()&&(f.bell=g.veil=true,s.push('victory'));if(c||z)b(f)
   }
-
-  private say(text: string, duration = 2.8) {
-    this.notice = text
-    this.noticeTime = duration
-  }
-
-  interact() {
-    const prompt = this.prompt()
-    if (!prompt || this.hero.action || this.duel.queued) return
-    const i = prompt.index ?? 0
-    switch (prompt.use) {
-      case 'door':
-        if (this.hero.z > 0) {
-          this.say('Barred inside · Follow hose', 4)
-          this.signals.push('denied')
-          return
-        }
-        this.file.doors = true
-        this.doorTime = doorDuration
-        this.say('Shortcut opened')
-        break
-      case 'rest':
-        this.releaseTarget()
-        this.file.rest = i
-        this.world.resetWorld()
-        this.replenish()
-        this.gestureYaw = bearing(this.hero, lanterns[i])
-        this.gesture = gestureDuration
-        this.say('Saved · Enemies return')
-        break
-      case 'clue':
-        this.releaseTarget()
-        this.inspecting = i
-        this.file.clues |= 1 << i
-        this.empower()
-        if (i === 0) this.hero.flasks++
-        this.gestureYaw = bearing(this.hero, evidence[i])
-        this.gesture = gestureDuration
-        this.say(evidence[i].reward, 3.8)
-        break
-      case 'gate':
-        this.file.sluice = true
-        this.sluiceTime = sluiceDuration
-        this.say('Bridge open')
-        break
-      case 'lift':
-        if (this.area === 'lift') this.releaseTarget()
-        this.ride = 3.85
-        this.destination = this.gates.lift === 0 ? -9 : 0
-        this.liftYaw = this.duel.viewYaw
-        break
-      case 'veil':
-        this.gates.veil = true
-        break
-      case 'altar':
-        this.releaseTarget()
-        this.say(this.file.clues === 7 ? 'Case closed' : 'Evidence ' + this.clueCount + '/3')
-        this.gestureYaw = bearing(this.hero, { x: 0, z: -34.21 })
-        this.gesture = gestureDuration
-        this.signals.push('rest')
-        return
-    }
-    this.signals.push(prompt.use)
-    this.persist(this.file)
-  }
-
-  step(move: Move) {
-    this.noticeTime = Math.max(0, this.noticeTime - tick)
-    if (this.duel.result) return
-    if (this.arriving) {
-      // Start low on the cathedral, then reveal the hose at the player's feet.
-      this.duel.viewPitch = lerp(.21, -.32, this.opening)
-      if (!this.opening) this.arriving = false
-    }
-    if (!this.file.bell) this.file.elapsed += tick
-    if (this.ride > 0) {
-      this.ride = Math.max(0, this.ride - tick)
-      const u = ramp(3.85, 0, this.ride)
-      this.gates.lift = lerp(this.destination === 0 ? -9 : 0, this.destination, u)
-      if (this.area === 'lift') {
-        this.hero.x *= 0.963
-        this.hero.z = lerp(this.hero.z, hoist.z, 0.037)
-        this.duel.viewYaw = this.liftYaw + angleDelta(this.liftYaw, this.destination === 0 ? -Math.PI / 2 : Math.PI / 2) * u
-        this.duel.viewPitch = lerp(this.duel.viewPitch, 0.12, 0.015)
-      }
-      if (!this.ride) this.signals.push('arrival')
-    }
-    // Save the unlock immediately, but wait for the moving panels to clear
-    // the investigator. The grate is 2.3 m up halfway through its travel.
-    if (this.doorTime > 0) {
-      this.doorTime = Math.max(0, this.doorTime - tick)
-      if (!this.gates.doors && this.doorProgress >= 0.84) {
-        this.gates.doors = true
-        for (const foe of this.world.foes) if (foe.health > 0) clearDoor(foe, this.gates)
-      }
-    }
-    if (this.sluiceTime > 0) {
-      this.sluiceTime = Math.max(0, this.sluiceTime - tick)
-      this.gates.sluice = this.sluiceProgress >= 0.5
-    }
-    if (this.gesture > 0) {
-      this.hero.yaw += clamp(angleDelta(this.hero.yaw, this.gestureYaw), -14 * tick, 14 * tick)
-      this.gesture = Math.max(0, this.gesture - tick)
-      if (!this.gesture) this.inspecting = null
-    }
-    if (this.duel.inWorld && !this.file.bell && this.area === 'nave' && this.hero.z < -10.1) this.enterNave()
-    const d = this.duel
-    d.step(move, this.riding || this.gesture > 0)
-    const slain = d.inWorld && !this.file.fiend && !this.alive('fiend')
-    if (slain) this.file.fiend = true
-    if (d.result === 'lose') this.file.deaths++
-    if (d.result === 'win' && this.enemy === 'bell') {
-      this.file.bell = true
-      this.gates.veil = true
-      this.signals.push('victory')
-    }
-    if (slain || d.result) this.persist(this.file)
-  }
-
-  leaveBattle() {
-    if (this.enemy !== 'bell' || this.duel.result !== 'win') return
-    this.releaseTarget()
-    this.world.enterFrom(this.duel)
-    this.duel = this.world
-    Object.assign(this.hero, { action: null, time: 0, combo: 0, comboTime: 0, pushX: 0, pushZ: 0 })
+  respawn()
+  return{
+    file:f,gates:g,signals:s,respawn,alive,prompt,interact,step,
+    get duel(){return d},set duel(x){d=x},get gesture(){return q},get inspecting(){return k},get notice(){return m},get noticeTime(){return t},
+    get hero(){return h()},get enemy(){return E()?'bell':null},get area(){return A()},get defeated(){return new Set(L.enemyIds.filter(i=>!alive(i)))},
+    get opening(){return O()},get height(){return Y()},get riding(){return R()},get inspect(){return k!=null},
+    get rested(){return W[f.rest].name},get clueCount(){return C()},get doorProgress(){return f.doors?1-u/1.08:0},get sluiceProgress(){return f.sluice?1-v/.69:0},
+    acquire(){B()||d.result||d.acquire()||S('No target',1)},command(c:V.Command){B()||d.command(c)},look(x:N,p:N){if(p||x)a=false;d.look(x,p)},
+    leaveBattle(){if(E()&&d.result==='win')U(),w.enterFrom(d),d=w,Z(h(),{action:null,time:0,combo:0,comboTime:0,pushX:0,pushZ:0})},
   }
 }

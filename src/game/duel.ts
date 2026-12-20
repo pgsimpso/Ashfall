@@ -1,763 +1,279 @@
-import { angleDelta, bearing, clamp, distance, offset, ramp, type Point } from './math.ts'
-import { watchAttack, watchBlocks, watchSpacing, watchStats } from './watch.ts'
-import {
-  areaAt, constrain, enemies, floorAt, houndRounds, patrolPeriod, roadPack, watchPeriod, watchRounds,
-  type EnemyId, type GateState,
-} from './layout.ts'
-import { nextStep, visible } from './navigation.ts'
-import {
-  actions, arena, attacks, knellDelay, comboWindow, flaskHealth, isRing, maxFlasks, maxFocus, rollEnd, rollStart, staggerDuration, tick,
-  type Action, type Command, type Attack,
-} from './moves.ts'
-
-export type Move = { right: number; forward: number; sprint: boolean }
-export type Opponent = keyof typeof profiles | 'roam'
-type Boundary = (body: Point, before: Point) => void
-export const still: Move = { right: 0, forward: 0, sprint: false }
-
-export type Cue = { foe?: Foe } & (
-  | { kind: 'action'; action: Action }
-  | { kind: 'warning' | 'impact'; attack: Attack; at: Point }
-  | { kind: 'strike'; action: Action; damage: number; at: Point }
-  | { kind: 'miss' | 'burst' | 'heal' | 'evade' | 'damage' | 'stagger' | 'rage' | 'down' | 'win' | 'lose'; at: Point }
-  | { kind: 'blocked'; reason: 'stamina' | 'flasks' | 'focus' | 'healthy' }
+import{angleDelta as ad,bearing as B,clamp as C,distance as D,offset as O,ramp,type Point as P}from'./math.ts'
+import*as L from'./layout.ts'
+import{nextStep,visible}from'./navigation.ts'
+import*as M from'./moves.ts'
+const{abs,atan2,cos,hypot,max,min,PI,round,sin}=Math,{assign}=Object,{actions:A,attacks:X,tick:T}=M
+type N=number;type Z=boolean;type G=L.GateState;type At=M.Attack;type Bd=(p:P,b:P)=>void;type Sp=P&{yaw:N};type Y=ReturnType<typeof bd>
+type St={i:N;t:N;p:N;m:Opponent;g?:G;q:{c:M.Command;u:N}|null}
+type Ping='miss'|'burst'|'heal'|'evade'|'damage'|'stagger'|'rage'|'down'|'win'|'lose'
+export type Move={right:N;forward:N;sprint:Z}
+export type Opponent=keyof typeof K|'roam'
+export type Foe=ReturnType<typeof foe>
+export const still:Move={right:0,forward:0,sprint:false}
+export type Cue={foe?:Foe}&(
+ |{kind:'action';action:M.Action}|{kind:'warning'|'impact';attack:At;at:P}
+ |{kind:'strike';action:M.Action;damage:N;at:P}|{kind:'blocked';reason:'stamina'|'flasks'|'focus'|'healthy'}|{kind:Ping;at:P}
 )
-
-export interface Wave extends Point {
-  foe: Foe
-  radius: number
-  hit: boolean
+const RL='roll',HD='hound',RM='roam',BS='burst',FN='fiend',HL='heal',RT='return',solo=[{x:.22,z:-2.25,yaw:PI+.14}],
+ K={watch:[235,2.65,.91,1,'east'],choir:[220,2.65,.91,1,'west'],hound:[108,3.35,1.87,1,'road'],fiend:[680,1.78,1.17,0,'fiend'],bell:[860,1.78,1.39,0,'bell']}as const,
+ AK='slam sweep leap nova jab harpoon hook pounce maul tail lash reap knell'.split(' ')as Exclude<At,'return'|'rage'>[],
+ RG=[3.7,3.13,7.3,7.2,2.78,6.75,4.35,5.9,2.68,2.9,6,4.05,7.2],
+ SQ={fiend:['010312','1230132'],bell:['abca1','bcac12']},
+ isG=(k:Opponent)=>k==='watch'||k==='choir',
+ cm=(a:At)=>a==='leap'?.72:/ce|on$/.test(a)?.48:.33,
+ bd=({x,z,yaw}:Sp)=>({x,z,yaw,vx:0,vz:0,pushX:0,pushZ:0}),
+ xy=(p:P)=>({x:p.x,z:p.z}),
+ mv=(b:Y,y:N,l:N)=>{b.x+=sin(y)*l;b.z-=cos(y)*l},
+ kb=(b:Y,p:P,f:N)=>{const y=B(p,b);b.pushX=sin(y)*f;b.pushZ=-cos(y)*f},
+ vl=(a:Y,p:P)=>{a.vx=(a.x-p.x)/T;a.vz=(a.z-p.z)/T},
+ off=(a:Sp,b:P)=>abs(ad(a.yaw,B(a,b))),
+ turn=(b:Y,t:N|P,r:N)=>{const d=ad(b.yaw,typeof t==='number'?t:B(b,t));b.yaw+=C(d,-r*T,r*T);return d},
+ hit=(t0:N,t:N,at:N)=>t0<at&&t>=at,
+ rs=(a:N,b:N,t:N,t0:N)=>ramp(a,b,t)-ramp(a,b,t0),
+ dec=(v:N,r=1)=>max(0,v-r*T),
+ al=(f:Foe)=>{f.alerted=true;f.memory=5.25},
+ ht=(p:P,g?:G)=>g?L.floorAt(p,g)??0:0,
+ vis=(a:P,b:P,g?:G)=>!g||(abs(ht(a,g)-ht(b,g))<=.4*D(a,b)+.12&&visible(a,b,g)),
+ near=(d:Duel,s:St,m=0)=>{
+  let b=1/0
+  d.foes.forEach((f,i)=>{const r=D(d.hero,f);if(r<b&&(m>1?f.alerted&&f.health:(!m||f.alerted)&&d.targetable(f)))b=r,s.i=i})
+  return b<1/0
+ },
+ aim=(d:Duel,s:St)=>{
+  if(d.locked&&!d.targetable(d.fiend)&&!near(d,s,1))d.viewYaw=B(d.hero,d.fiend),d.locked=false
+  if(!d.locked)near(d,s,2)
+ },
+ pick=(f:Foe,r:N)=>{
+  const k=f.kind,q=f.sequence
+  if(k===HD)return r>3.25?7:q%2||!q?8:9
+  if(k==='watch')return r>3.28?5:q%2?4:1
+  if(k==='choir')return r>3.48||!(q%3)?6:q%3===1?4:1
+  const ls=SQ[k][f.phase-1],i=+('0x'+ls[q%ls.length])
+  return k==='bell'?(r>5.3&&i!==12&&i!==2?10:i):(r>5.1&&q&&i!==3?2:i)
+ }
+export const watchBlocks=(f:Foe,h:P)=>f.alerted&&!f.attack&&!f.stun&&off(f,h)<1.18
+function foe(kind:keyof typeof K,home:Sp,slot:N,lv=1,alerted=false){
+ const health=K[kind][0]+(lv-1)*145
+ return{
+  kind,id:K[kind][4],slot,home,alerted,memory:0,...bd(home),
+  health,maxHealth:health,attack:null as At|null,time:0,cooldown:kind===HD?.24+slot*.58:.55,
+  stride:0,stun:0,poise:0,flinch:0,phase:1,sequence:0,followUp:false,deathTime:0,
+ }
 }
-
-function body(x: number, z: number, yaw: number) {
-  return { x, z, yaw, vx: 0, vz: 0, pushX: 0, pushZ: 0 }
+function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
+ if(d.result)return
+ if(d.hitStop>0)return void(d.hitStop-=T)
+ d.elapsed+=T
+ const{hero:h,foes:fs,events:ev,waves:wv,stats:st,inWorld:w}=d,g=s.g,h0=xy(h),m=hold?still:inp,fn=fs.length,
+  mag=hypot(m.right,m.forward),ang=atan2(m.right,m.forward),
+  E=(kind:Ping,p:P,foe?:Foe)=>ev.push({kind,at:xy(p),foe}),
+  ch=(n:N)=>{h.focus=min(M.maxFocus,(round(h.focus*100)+n)/100)},
+  bnd=(p:P,b:P,e?:Z)=>{d.boundary(p,b);if(e&&g&&L.areaAt(p,g)==='lift')p.x=b.x,p.z=b.z},
+  rec=(a:Y,b:P,e?:Z)=>{a.x+=a.pushX*T;a.z+=a.pushZ*T;a.pushX*=.92;a.pushZ*=.92;bnd(a,b,e)},
+  sep=(a:Y,b:Y,r0:N,sh:N,p?:P)=>{
+   const r=D(a,b);if(r>=r0||!vis(a,b,g))return
+   const y=r>1e-3?B(b,a):(a===h?b:a).yaw,a0=p??xy(a),b0=xy(b),g0=w?min(r0,r+.027):r0
+   mv(a,y,(g0-r)*sh);bnd(a,a0,a!==h);mv(b,y,-max(0,g0-D(a,b)));if(!p)bnd(b,b0,b!==h)
+  },
+  atk=(f:Foe,at:At)=>{
+   f.attack=at;f.time=f.stride=0
+   f.followUp=at==='hook'||(!K[f.kind][3]&&/sweep|reap/.test(at)&&(f.phase>1||f.sequence>3))
+  },
+  pat=(f:Foe,rt:(Sp&{leave:N})[],pr:N,pc:N,ra:N)=>{
+   const t=(s.t%(pr/T))*T,tg=rt.find(z=>t<z.leave)??rt[0],r=D(f,tg),hd=r>1e-4?B(f,tg):tg.yaw,dy=turn(f,hd,ra)
+   if(r>1e-4)mv(f,hd,min(r,min(pc,hypot(f.vx,f.vz)+3*T,(6*r)**.5)*T*ramp(.52,.06,abs(dy))))
+  },
+  hurt=(n:N,p:P,f:Foe)=>{
+   if(h.immune)return
+   if(h.action===RL&&h.time>=M.rollStart&&h.time<=M.rollEnd){ch(40);h.stamina=min(100,h.stamina+10);st.dodges++;return void E('evade',h,f)}
+   const v=min(h.health,round(n*(1+.1*(d.level-1))))
+   h.health-=v;st.damageTaken+=v;h.immune=.76;h.action='hurt';h.comboTime=h.time=0
+   kb(h,p,7.5);d.hitStop=.05;s.q=null;E('damage',h,f)
+   if(!h.health)E(d.result='lose',h,f)
+  }
+ for(const f of fs)if(!f.health)f.deathTime+=T
+ if(w){
+  const ha=h.action,a=ha&&A[ha],run=!ha&&m.sprint&&d.canSprint&&mag>.6
+  for(const f of fs){
+   if(!f.health)continue
+   const k=f.kind,u=f.alerted,hd=k===HD,r=u?16:k===FN?10.9:k==='bell'?7.4
+    :off(f,h)<=(hd?.71:.94)?(hd?6.23:7.4):ha===RL||(a&&a.damage>0&&(hd||h.time>=a.contact))?5.5:run?6.15:hd?3.15:1.12
+   if(D(f,h)<=r&&vis(f,h,g))al(f)
+   else if(u&&(f.memory-=T)<=0&&!f.attack)f.alerted=false
+  }
+  aim(d,s)
+ }
+ if(hold)s.q=null,h.immune=max(h.immune,2*T),h.pushX=h.pushZ=0
+ const hf=d.fiend,lk=d.locked
+ h.immune=dec(h.immune);h.comboTime-=T;h.regenDelay-=T
+ if(h.regenDelay<=0)h.stamina=min(100,h.stamina+31*T)
+ ;(()=>{
+  const q=s.q;if(!q||d.elapsed>q.u)return void(s.q=null)
+  const c=q.c,ha=h.action
+  if(ha&&(/hurt|roll/.test(ha)||A[ha].duration-h.time>(c===RL?.14:.07)))return
+  s.q=null
+  const ac=c==='light'&&h.comboTime>0?(['light',RT,'cleave']as const)[h.combo]:c,a=A[ac],
+   bk=h.stamina<a.cost?'stamina':c===HL?(h.health>=100?'healthy':!h.flasks?'flasks':0):c===BS&&h.focus<1?'focus':0
+  if(bk)return void ev.push({kind:'blocked',reason:bk})
+  if(c===BS)h.focus--
+  if(c===RL)h.rollYaw=(lk?B(h,hf):d.viewYaw)+(mag>.1?ang:PI)
+  else if(!lk&&c!==HL&&mag>.1)h.yaw=d.viewYaw+ang
+  h.action=ac;h.time=0
+  if(a.cost)h.stamina-=a.cost,h.regenDelay=a.duration+.12
+  h.combo=ac==='light'?1:ac===RT?2:0;h.comboTime=a.duration+M.comboWindow
+  ev.push({kind:'action',action:ac})
+ })()
+ if(lk&&(h.action!==RL||h.time>.29))turn(h,hf,15)
+ if(h.action){
+  const ac=h.action,a=A[ac],t0=h.time,t=h.time+=T
+  if(ac===RL)mv(h,h.rollYaw,((1-C(t0/.342))**2-(1-C(t/.342))**2)*a.step)
+  else if(a.step&&(lk?D(h,hf)>1.42:!fs.some(o=>o.health&&D(h,o)<=1.42&&off(h,o)<=1.25&&vis(h,o,g))))mv(h,h.yaw,rs(0,a.contact+.05,t,t0)*a.step)
+  if(hit(t0,t,a.contact)){
+   if(w)d.boundary(h,h0)
+   if(ac===HL)h.health=min(100,h.health+M.flaskHealth),h.flasks--,E(HL,h)
+   else{
+    const bs=ac===BS,hv=ac==='heavy'
+    if(bs)st.bursts++,E(BS,h)
+    const ts=w||s.m!==RM?fs.filter(f=>f.health&&D(h,f)<=a.reach&&vis(h,f,g)&&((bs&&lk&&f===hf)||off(h,f)<=(bs?.76:1.25))):[]
+    if(bs&&!lk)ts.sort((x,y)=>off(h,x)-off(h,y))
+    for(const f of ts){
+     const k=f.kind,gd=isG(k),rg=K[k][3],fa=f.attack,bk=bs&&gd&&watchBlocks(f,h),am=!bs&&!f.alerted&&gd&&off(f,h)>2*PI/3
+     if(w&&!f.alerted)al(f)
+     const v=round(a.damage*(bs?d.burstPower*(f===(lk?hf:ts[0])?1:.5):d.axePower*(am||f.stun||(fa&&f.time>X[fa].contact)?1.2:1))*(bk?.4:1))
+     f.health=max(0,f.health-v);f.flinch=.24
+     if(!bs)ch(hv?25:15)
+     st.hits++;d.hitStop=hv||bs?.053:.03
+     ev.push({kind:'strike',action:ac,damage:v,foe:f,at:O(f,B(f,h),.35)})
+     if(!f.health){
+      if(w||fs.some(o=>o.health))f.alerted=false,f.attack=null,f.pushX=f.pushZ=0,E('down',f,f)
+     }else if(!rg&&f.phase<2&&f.health*2<=f.maxHealth){
+      f.phase=2;f.stun=f.poise=f.sequence=0;f.followUp=false;atk(f,'rage');E('rage',f,f)
+     }else if(!bk&&fa!=='rage'&&!f.stun){
+      if(gd&&fa){const z=X[fa].contact-f.time;if(z>0&&z<=cm(fa))continue}
+      f.poise+=a.poise*(gd?(bs?.65:1.15):rg?2.25:1)
+      if(f.poise>=100||(am&&hv))f.stun=M.staggerDuration,f.attack=null,f.followUp=false,f.poise=0,f.cooldown=.16,kb(f,h,2.25),E('stagger',f,f)
+     }
+    }
+    if(!ts.length)E('miss',h)
+    else if(w)aim(d,s)
+    else if(!d.fiend.health&&(near(d,s),!d.fiend.health))E(d.result='win',d.fiend,d.fiend)
+   }
+  }
+  if(t>=a.duration)h.action=null
+ }else if(mag>=.1){
+  const run=m.sprint&&d.canSprint,y=(lk?B(h,hf):d.viewYaw)+ang
+  if(run&&(w?lk:s.m!==RM))h.stamina=dec(h.stamina,11),h.regenDelay=.36
+  if(!lk)turn(h,y,14)
+  mv(h,y,(run?5.35:lk&&m.forward<0?2.5:3.18)*min(1,mag)*T)
+ }
+ if(w)d.boundary(h,h0)
+ const s0=fs.map(xy)
+ if(w||s.m!==RM){
+  fs.forEach((f,i)=>{
+   if(!f.health||d.result)return
+   const k=f.kind;f.flinch=dec(f.flinch)
+   if(f.stun)return void(f.stun=dec(f.stun))
+   f.poise=dec(f.poise,3)
+   const r=D(f,h)
+   if(!f.attack){
+    if(g){
+     const u=f.alerted
+     if(!u){
+      const wr=isG(k)&&L.watchRounds[k]
+      if(k===HD&&L.areaAt(f,g)==='quay')return pat(f,L.houndRounds[f.slot],L.patrolPeriod,1.16,2)
+      if(wr&&wr.floor(f))return pat(f,wr.stops,L.watchPeriod,wr.pace,1.8)
+      if(D(f,f.home)<.08)return void turn(f,f.home.yaw,4)
+     }
+     const pt=nextStep(f,u?h:f.home,g)
+     if(!pt)return
+     if(pt!==h)return turn(f,pt,5.7),mv(f,B(f,pt),min((u?K[k][1]:2.5)*T,D(f,pt)))
+    }
+    f.cooldown-=T;turn(f,h,4.8)
+    const ni=pick(f,r),nx=AK[ni],ct=d.elapsed+X[nx].contact
+    if(r<=RG[ni]&&f.cooldown<=0&&ct>=s.p&&off(f,h)<.25){
+     f.sequence++;atk(f,nx);if(fn>1)s.p=ct+(k===HD?.72:.54)
+    }else if(isG(k)){
+     if(off(f,h)>1.2)return
+     const q=f.sequence,c=k==='choir',
+      [dr,sp]=!q||f.cooldown<=0?[0,r>2.25?2.65:0]:!c&&!(q%3)&&r<3.66?[-2.77,3.47]:r>=3.48?[0,c?2.65:0]:[(q%2?1:-1)*(r<2.19?2.26:r>2.67?1.08:1.57),c?1.96:1.47]
+     mv(f,f.yaw+dr,T*sp)
+    }else if(r>2.25&&(k!==HD||off(f,h)<=1.2)){
+     const fl=!f.slot||r>10?0:(f.slot<2?-1:1)*(r>3.3?.46:1.09),y=f.yaw+fl
+     mv(f,fl&&g&&!visible(O(f,y,.5),h,g)?B(f,h):y,T*(f.phase>1?2.55:K[k][1]))
+    }
+    return
+   }
+   const at=f.attack,a=X[at],ct=a.contact,t0=f.time,t=f.time+=T*(1+.035*min(5,d.level-1)),fk=ct-cm(at)
+   if(t0<fk)turn(f,h,4),f.stride=C(r-1.5,0,a.step)
+   if(a.step)mv(f,f.yaw,f.stride*rs(fk,ct,t,t0)),bnd(f,s0[i],true)
+   if(hit(t0,t,ct-.28))ev.push({kind:'warning',attack:at,foe:f,at:xy(f)})
+   if(hit(t0,t,ct)||(at==='knell'&&f.phase>1&&hit(t0,t,ct+M.knellDelay))){
+    const rg=M.isRing(at),p=rg?xy(f):O(f,f.yaw,isG(k)||/lash|reap/.test(at)?a.reach:k===FN&&/slam|leap/.test(at)?2.82:2.02),
+     ok=D(f,h)<=a.reach&&off(f,h)<=a.arc&&vis(f,h,g)
+    ev.push({kind:'impact',attack:at,foe:f,at:p})
+    if(rg)wv.push({...p,radius:a.reach,hit:ok,foe:f})
+    if(ok)hurt(a.damage,f,f)
+   }
+   if(f.followUp&&t>=ct+.36)atk(f,RT)
+   else if(t>=a.duration)f.attack=null,f.cooldown=f.phase<2?.55:.27
+  })
+  if(!d.result)for(let i=wv.length;i--;){
+   const v=wv[i];v.radius+=T*6.6
+   if(!v.hit&&D(h,v)<=v.radius+.12&&(v.hit=true)&&vis(v,h,g))hurt(26,v,v.foe)
+   if(v.radius>19)wv.splice(i,1)
+  }
+  if(fn<2)sep(h,d.fiend,K[d.fiend.kind][2],1,h0)
+  fs.forEach((f,i)=>{const b=s0[i];if(f.health&&(f.x!==b.x||f.z!==b.z||f.pushX||f.pushZ))rec(f,b,true)})
+ }
+ rec(h,h0)
+ if(fn>1){
+  const sk=hold||(w&&h.action===RL&&h.time<=M.rollEnd)
+  for(let p=0;p<5;p++)for(let i=0;i<fn;i++){
+   const f=fs[i],c=K[f.kind][2];if(!f.health)continue
+   for(let j=i+1;j<fn;j++){const o=fs[j];if(o.health)sep(f,o,(c+K[o.kind][2])/2+.18,.5)}
+   if(!sk)sep(f,h,c,h.action===RL?1:.52)
+  }
+ }
+ fs.forEach((f,i)=>vl(f,s0[i]))
+ if(w)s.t++
+ vl(h,h0)
 }
-type Body = ReturnType<typeof body>
-
-function move(body: Body, yaw: number, length: number) {
-  body.x += Math.sin(yaw) * length
-  body.z -= Math.cos(yaw) * length
-}
-
-function recoil(body: Body, source: Point, force: number) {
-  const yaw = bearing(source, body)
-  body.pushX = Math.sin(yaw) * force
-  body.pushZ = -Math.cos(yaw) * force
-}
-
-function keepInside(body: Point) {
-  body.x = clamp(body.x, -arena.x, arena.x)
-  body.z = clamp(body.z, -arena.z, arena.z)
-}
-
-function applyRecoil(actor: Body, before: Point, boundary: Boundary) {
-  actor.x += actor.pushX * tick
-  actor.z += actor.pushZ * tick
-  actor.pushX *= 0.92
-  actor.pushZ *= 0.92
-  boundary(actor, before)
-}
-
-function velocity(actor: Body, before: Point) {
-  actor.vx = (actor.x - before.x) / tick
-  actor.vz = (actor.z - before.z) / tick
-}
-
-function face(body: Body, target: Point, speed: number) {
-  const dy = angleDelta(body.yaw, bearing(body, target))
-  body.yaw += clamp(dy, -speed * tick, speed * tick)
-}
-
-function position(p: Point): Point {
-  return { x: p.x, z: p.z }
-}
-
-const profiles = {
-  watch: watchStats('watch'),
-  choir: watchStats('choir'),
-  hound: { hp: 108, speed: 3.35, clearance: 1.87, regular: true },
-  fiend: { hp: 680, speed: 1.78, clearance: 1.17, regular: false },
-  bell:  { hp: 860, speed: 1.78, clearance: 1.39, regular: false },
-}
-const isGuard = (kind: Opponent) => kind === 'watch' || kind === 'choir'
-const swingArc = 1.25
-
-// Return strikes and the half-health transition can never open a combo.
-type Opening = Exclude<Attack, 'return' | 'rage'>
-const startRange: Record<Opening, number> = {
-  slam: 3.7, sweep: 3.13, leap: 7.3, nova: 7.2, jab: 2.78,
-  harpoon: 6.75, hook: 4.35,
-  pounce: 5.9, maul: 2.68, tail: 2.9, lash: 6, reap: 4.05, knell: 7.2,
-}
-const pattern: Opening[] = ['slam', 'sweep', 'slam', 'nova', 'sweep', 'leap']
-const enraged: Opening[] = ['sweep', 'leap', 'nova', 'slam', 'sweep', 'nova', 'leap']
-const bells: Opening[] = ['lash', 'reap', 'knell', 'lash', 'sweep']
-const tolling: Opening[] = ['reap', 'knell', 'lash', 'knell', 'sweep', 'leap']
-const commitment = (attack: Attack) => attack === 'leap' ? 0.72 :
-  attack === 'pounce' || attack === 'harpoon' ? 0.48 : 0.33
-
-type Spawn = Point & { yaw: number }
-const solo = [{ x: 0.22, z: -2.25, yaw: Math.PI + 0.14 }]
-
-type Species = keyof typeof profiles
-const ids: Record<Species, EnemyId> = { hound: 'road', watch: 'east', choir: 'west', fiend: 'fiend', bell: 'bell' }
-const patrols = [
-  ...roadPack.map((home, slot) => ({ home, slot, kind: enemies.road.kind })),
-  ...[enemies.east, enemies.west, enemies.fiend].map(home => ({ home, slot: 0, kind: home.kind })),
-]
-
-function makeFoe(kind: Species, home: Spawn, slot: number, level: number, alerted: boolean) {
-  const { x, z, yaw } = home
-  const health = profiles[kind].hp + (level - 1) * 145
-  const cooldown = kind === 'hound' ? 0.24 + slot * 0.58 : 0.55
-  return {
-    kind, id: ids[kind], slot, home, alerted, memory: 0,
-    ...body(x, z, yaw), health, maxHealth: health, attack: null as Attack | null,
-    time: 0, cooldown, stride: 0, stun: 0, poise: 0, flinch: 0,
-    phase: 1, sequence: 0, followUp: false, deathTime: 0,
-  }
-}
-export type Foe = ReturnType<typeof makeFoe>
-
-function patrol(f: Foe, route: readonly (Spawn & { leave: number })[], time: number, pace: number, turnRate: number) {
-  const target = route.find(stop => time < stop.leave) ?? route[0]
-  const gap = distance(f, target)
-  const heading = gap > .0001 ? bearing(f, target) : target.yaw
-  const turn = angleDelta(f.yaw, heading)
-  f.yaw += clamp(turn, -turnRate * tick, turnRate * tick)
-  if (gap <= .0001) return
-  // The schedule only changes the destination. Turn, then walk there
-  // from the current position, including after a chase.
-  const speed = Math.min(pace, Math.hypot(f.vx, f.vz) + 3 * tick, Math.sqrt(6 * gap))
-  move(f, heading, Math.min(gap, speed * tick * ramp(.52, .06, Math.abs(turn))))
-}
-
-/** A fixed-step encounter. All presentation, input devices and wall time live outside this class. */
-export class Duel {
-  readonly hero = {
-    ...body(-0.68, 3.9, 0.12),
-    health: 100, stamina: 100, focus: maxFocus, flasks: maxFlasks,
-    action: null as Action | null, time: 0, immune: 0, rollYaw: 0, regenDelay: 0,
-    combo: 0, comboTime: 0,
-  }
-  readonly foes: readonly Foe[]
-  private selected = 0
-  private patrolTick = 0
-  private nextPackContact = 0
-  readonly waves: Wave[] = []
-  readonly events: Cue[] = []
-  readonly stats = { dodges: 0, damageTaken: 0, hits: 0, bursts: 0 }
-  readonly level: number
-  private readonly mode: Opponent
-  private readonly gates?: GateState
-  readonly boundary: Boundary
-  axePower = 1
-  burstPower = 1
-  locked = true
-  viewYaw = 0
-  viewPitch = 0.19
-  elapsed = 0
-  worldResets = 0
-  hitStop = 0
-  result: 'win' | 'lose' | null = null
-  private buffered: { command: Command; until: number } | null = null
-
-  static world(gates: GateState) {
-    return new Duel(1, 'roam', (p, before) => constrain(p, before, gates), solo, gates)
-  }
-
-  constructor(level = 1, kind: Opponent = 'fiend', boundary: Boundary = keepInside, spawns: readonly Spawn[] = solo, gates?: GateState) {
-    if (!spawns.length) throw new Error('An encounter requires a target')
-    this.level = level
-    this.mode = kind
-    this.gates = gates
-    this.boundary = boundary
-    this.locked = kind !== 'roam'
-    this.foes = gates
-      ? patrols.map(({ kind, home, slot }) => makeFoe(kind, home, slot, 1, false))
-      : spawns.map((spawn, i) => makeFoe(kind === 'roam' ? 'fiend' : kind, spawn, i, level, this.locked))
-  }
-
-  resetWorld() {
-    if (!this.gates) return
-    this.worldResets++
-    for (const f of this.foes) Object.assign(f, makeFoe(f.kind, f.home, f.slot, 1, false))
-    this.locked = false
-    this.selected = this.patrolTick = this.nextPackContact = this.hitStop = 0
-    this.waves.length = this.events.length = 0
-    this.buffered = this.result = null
-  }
-
-  get inWorld() { return !!this.gates }
-  get kind(): Opponent {
-    if (!this.inWorld) return this.mode
-    return this.locked || this.fiend.alerted ? this.fiend.kind : 'roam'
-  }
-  get fiend() { return this.foes[this.selected] }
-  get regular() { return this.kind !== 'roam' && profiles[this.kind].regular }
-  get queued() { return this.buffered !== null }
-  get canSprint() { return this.hero.stamina > 3 }
-
-  height(p: Point) { return this.gates ? floorAt(p, this.gates) ?? 0 : 0 }
-
-  private clear(a: Point, b: Point) {
-    // The spillway is the steepest legal slope (6 m over 16 m).
-    return !this.gates || (Math.abs(this.height(a) - this.height(b)) <= 0.4 * distance(a, b) + 0.12 &&
-      visible(a, b, this.gates))
-  }
-
-  targetable(f: Foe) {
-    return f.health > 0 && (!this.inWorld || (distance(this.hero, f) <= 12 && this.clear(this.hero, f)))
-  }
-
-  private selectNearest(eligible = (f: Foe) => this.targetable(f)) {
-    let nearest = Infinity
-    this.foes.forEach((f, i) => {
-      const gap = distance(this.hero, f)
-      if (gap < nearest && eligible(f)) {
-        nearest = gap
-        this.selected = i
-      }
-    })
-    return nearest < Infinity
-  }
-
-  acquire() {
-    if (this.result) return false
-    if (!this.selectNearest(f => f.alerted && this.targetable(f)) && !this.selectNearest()) return false
-    this.locked = true
-    return true
-  }
-
-  private updateTarget() {
-    const old = this.fiend
-    // A manual lock may pick out a resting hound. An automatic handoff
-    // should only track someone already in the fight.
-    if (this.locked && !this.targetable(old) && !this.selectNearest(f => f.alerted && this.targetable(f))) {
-      this.viewYaw = bearing(this.hero, old)
-      this.locked = false
-    }
-    if (!this.locked) this.selectNearest(f => f.alerted && f.health > 0)
-  }
-
-  cycleTarget(direction: number) {
-    if (!direction || this.result || this.foes.length < 2) return
-    // Sort around the player, not by spawn order. Wrapping also reaches
-    // a hound that has crossed behind the camera.
-    const targets = this.foes.filter(f => this.targetable(f))
-      .sort((a, b) => bearing(this.hero, a) - bearing(this.hero, b))
-    if (targets.length < 2) return
-    const next = (targets.indexOf(this.fiend) + Math.sign(direction) + targets.length) % targets.length
-    this.selected = this.foes.indexOf(targets[next])
-  }
-
-  enterFrom(roam: Duel) {
-    Object.assign(this.hero, roam.hero)
-    this.selectNearest()
-    this.viewYaw = roam.viewYaw
-    this.viewPitch = roam.viewPitch
-    // A dodge can be queued on the very tick that brings a patrol into range.
-    const pending = !roam.result && roam.buffered
-    this.buffered = pending ? { ...pending, until: this.elapsed + pending.until - roam.elapsed } : null
-  }
-
-  look(yaw: number, pitch: number) {
-    if (this.locked || this.result) return
-    this.viewYaw += yaw
-    this.viewPitch = clamp(this.viewPitch + pitch, -0.56, 0.92)
-  }
-
-  command(command: Command) {
-    if (this.result) return
-    // A defensive input can replace a queued follow-up.
-    if (this.buffered?.command !== 'roll' || command === 'roll') {
-      this.buffered = { command, until: this.elapsed + 0.23 }
-    }
-  }
-
-  private alert(f: Foe) {
-    f.alerted = true
-    f.memory = 5.25
-  }
-
-  private sense(input: Move) {
-    const h = this.hero
-    const action = h.action && actions[h.action]
-    const attacking = action && action.damage > 0
-    const running = !h.action && input.sprint && this.canSprint && Math.hypot(input.forward, input.right) > .6
-    // Hounds hear the wind-up. A watchman hears the swing at contact,
-    // leaving time to land a quiet first blow from behind.
-    const houndHearing = h.action === 'roll' || attacking ? 5.5 : running ? 6.15 : 3.15
-    const watchHearing = h.action === 'roll' || (attacking && h.time >= action.contact) ? 5.5 : running ? 6.15 : 1.12
-    for (const f of this.foes) {
-      if (f.health <= 0) continue
-      const gap = distance(f, h)
-      let reach = f.alerted ? 16 : f.kind === 'fiend' ? 10.9 : 7.4
-      if (!f.alerted && f.kind === 'hound') {
-        const facing = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= .71
-        reach = facing ? 6.23 : houndHearing
-      } else if (!f.alerted && isGuard(f.kind)) {
-        const facing = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= .94
-        reach = facing ? 7.4 : watchHearing
-      }
-      if (gap <= reach && this.clear(f, h)) {
-        this.alert(f)
-      } else if (f.alerted) {
-        f.memory -= tick
-        if (f.memory <= 0 && !f.attack) f.alerted = false
-      }
-    }
-    this.updateTarget()
-  }
-
-  step(input: Move = still, interacting = false) {
-    if (this.result) return
-    if (this.hitStop > 0) {
-      this.hitStop -= tick
-      return
-    }
-
-    this.elapsed += tick
-    const h = this.hero, h0 = position(h)
-    for (const f of this.foes) if (f.health <= 0) f.deathTime += tick
-    if (this.inWorld) this.sense(interacting ? still : input)
-    if (interacting) {
-      this.buffered = null
-      h.immune = Math.max(h.immune, 2 * tick)
-      h.pushX = h.pushZ = 0
-    }
-    this.stepHero(interacting ? still : input, h0)
-    // Enemy pathfinding and contacts need the actual reachable point.
-    // Pushing into a rail must not make the hero invisible for a tick.
-    if (this.inWorld) this.boundary(h, h0)
-    const starts = this.foes.map(position)
-    if (this.inWorld || this.kind !== 'roam') {
-      this.foes.forEach((f, i) => {
-        if (f.health > 0 && !this.result) this.stepFiend(f, starts[i])
-      })
-      if (!this.result) this.stepWaves()
-      if (this.foes.length === 1) this.separate(h0)
-      this.foes.forEach((f, i) => {
-        if (f.health && (f.x !== starts[i].x || f.z !== starts[i].z || f.pushX || f.pushZ)) {
-          applyRecoil(f, starts[i], this.enemyBoundary)
-        }
-      })
-    }
-    applyRecoil(h, h0, this.boundary)
-    if (this.foes.length > 1) this.separatePack(interacting)
-    this.foes.forEach((f, i) => velocity(f, starts[i]))
-    if (this.inWorld) this.patrolTick++
-    velocity(h, h0)
-  }
-
-  private enemyBoundary: Boundary = (p, before) => {
-    this.boundary(p, before)
-    if (this.gates && areaAt(p, this.gates) === 'lift') {
-      p.x = before.x
-      p.z = before.z
-    }
-  }
-
-  private separate(before: Point) {
-    const h = this.hero, f = this.fiend
-    const { clearance } = profiles[f.kind]
-    const gap = distance(h, f)
-    if (gap >= clearance) return
-    const yaw = gap > 0.001 ? bearing(f, h) : f.yaw
-    // The fiend holds its ground unless the investigator is pinned to a wall.
-    move(h, yaw, clearance - gap)
-    this.boundary(h, before)
-    move(f, yaw, -Math.max(0, clearance - distance(h, f)))
-  }
-
-  private separatePack(interacting: boolean) {
-    // Solve the group after every lunge. If a wall takes away one body's
-    // share of the correction, its neighbour must yield the remaining space.
-    const h = this.hero
-    const spread = (a: Body, b: Body, clearance: number, share: number) => {
-      const gap = distance(a, b)
-      if (gap >= clearance || !this.clear(a, b)) return
-      const yaw = gap > 0.001 ? bearing(b, a) : a.yaw
-      const from = position(a), to = position(b)
-      // Coming out of a dodge can leave bodies coincident. Resolve over
-      // several ticks to avoid jumping over a railing or up a step.
-      const goal = this.inWorld ? Math.min(clearance, gap + 0.027) : clearance
-      move(a, yaw, (goal - gap) * share)
-      this.enemyBoundary(a, from)
-      move(b, yaw, -Math.max(0, goal - distance(a, b)))
-      if (b === h) this.boundary(b, to)
-      else this.enemyBoundary(b, to)
-    }
-    for (let pass = 0; pass < 5; pass++) {
-      for (let i = 0; i < this.foes.length; i++) {
-        const f = this.foes[i]
-        if (f.health <= 0) continue
-        for (let j = i + 1; j < this.foes.length; j++) {
-          const other = this.foes[j]
-          if (other.health > 0) {
-            const clearance = (profiles[f.kind].clearance + profiles[other.kind].clearance) / 2 + 0.18
-            spread(f, other, clearance, 0.5)
-          }
-        }
-        if (interacting || (this.inWorld && h.action === 'roll' && h.time <= rollEnd)) continue
-        spread(f, h, profiles[f.kind].clearance, h.action === 'roll' ? 1 : 0.52)
-      }
-    }
-  }
-
-  private startCommand(input: Move) {
-    const h = this.hero
-    const request = this.buffered
-    if (!request) return
-    if (this.elapsed > request.until) {
-      this.buffered = null
-      return
-    }
-    const cmd = request.command
-    if (h.action) {
-      // Recovery can be cancelled late, with more leeway for an evasive roll.
-      const remaining = actions[h.action].duration - h.time
-      if (h.action === 'hurt' || h.action === 'roll' || remaining > (cmd === 'roll' ? 0.14 : 0.07)) return
-    }
-    this.buffered = null
-    const action: Action = cmd === 'light' && h.comboTime > 0
-      ? (h.combo === 1 ? 'return' : h.combo === 2 ? 'cleave' : 'light') : cmd
-    const cost = actions[action].cost
-    if (h.stamina < cost) return this.events.push({ kind: 'blocked', reason: 'stamina' })
-    if (cmd === 'heal') {
-      if (h.health >= 100) return this.events.push({ kind: 'blocked', reason: 'healthy' })
-      if (!h.flasks) return this.events.push({ kind: 'blocked', reason: 'flasks' })
-    }
-    if (cmd === 'burst') {
-      if (h.focus < 1) return this.events.push({ kind: 'blocked', reason: 'focus' })
-      h.focus--
-    }
-    if (cmd === 'roll') {
-      const moving = Math.hypot(input.right, input.forward) > 0.1
-      const dir = this.locked ? bearing(h, this.fiend) : this.viewYaw
-      h.rollYaw = dir + (moving ? Math.atan2(input.right, input.forward) : Math.PI)
-    } else if (!this.locked && cmd !== 'heal' && Math.hypot(input.right, input.forward) > 0.1) {
-      h.yaw = this.viewYaw + Math.atan2(input.right, input.forward)
-    }
-    h.action = action
-    h.time = 0
-    h.stamina -= cost
-    if (cost) h.regenDelay = actions[action].duration + 0.12
-    h.combo = action === 'light' ? 1 : action === 'return' ? 2 : 0
-    h.comboTime = actions[action].duration + comboWindow
-    this.events.push({ kind: 'action', action })
-  }
-
-  private canStepIntoSwing() {
-    const h = this.hero
-    if (this.locked) return distance(h, this.fiend) > 1.42
-    // The closest pursuer may be at our back. Only a body inside the
-    // forward strike can check an unlocked swing's momentum.
-    return !this.foes.some(f => f.health > 0 && distance(h, f) <= 1.42
-      && Math.abs(angleDelta(h.yaw, bearing(h, f))) <= swingArc && this.clear(h, f))
-  }
-
-  private stepHero(input: Move, before: Point) {
-    const h = this.hero, f = this.fiend
-    h.immune = Math.max(0, h.immune - tick)
-    h.comboTime -= tick
-    h.regenDelay -= tick
-    if (h.regenDelay <= 0) h.stamina = Math.min(100, h.stamina + 31 * tick)
-    this.startCommand(input)
-    if (this.locked && (h.action !== 'roll' || h.time > 0.29)) face(h, f, 15)
-    if (h.action) {
-      const a = actions[h.action]
-      const prev = h.time
-      h.time += tick
-      if (h.action === 'roll') {
-        const travel = (t: number) => 1 - (1 - clamp(t / 0.342)) ** 2
-        move(h, h.rollYaw, (travel(h.time) - travel(prev)) * a.step)
-      } else if (a.step && this.canStepIntoSwing()) {
-        const travel = (t: number) => ramp(0, a.contact + 0.05, t)
-        move(h, h.yaw, (travel(h.time) - travel(prev)) * a.step)
-      }
-      if (prev < a.contact && h.time >= a.contact) {
-        if (this.inWorld) this.boundary(h, before)
-        this.resolveAction(h.action)
-      }
-      if (h.time >= a.duration) h.action = null
-      return
-    }
-    const mag = Math.min(1, Math.hypot(input.forward, input.right))
-    if (mag < 0.1) return
-    const running = input.sprint && this.canSprint
-    if (running && this.kind !== 'roam' && (!this.inWorld || this.locked)) {
-      h.stamina = Math.max(0, h.stamina - 11 * tick)
-      h.regenDelay = 0.36
-    }
-    const speed = running ? 5.35 : this.locked && input.forward < 0 ? 2.5 : 3.18
-    const yaw = (this.locked ? bearing(h, f) : this.viewYaw) + Math.atan2(input.right, input.forward)
-    if (!this.locked) h.yaw += clamp(angleDelta(h.yaw, yaw), -14 * tick, 14 * tick)
-    move(h, yaw, speed * mag * tick)
-  }
-
-  private resolveAction(action: Action) {
-    const h = this.hero
-    if (action === 'heal') {
-      h.health = Math.min(100, h.health + flaskHealth)
-      h.flasks--
-      this.events.push({ kind: 'heal', at: position(h) })
-      return
-    }
-
-    const a = actions[action]
-    const burst = action === 'burst'
-    if (burst) {
-      this.stats.bursts++
-      this.events.push({ kind: 'burst', at: position(h) })
-    }
-    const targets: Foe[] = []
-    if (this.inWorld || this.kind !== 'roam') {
-      for (const f of this.foes) {
-        if (f.health <= 0 || distance(h, f) > a.reach || !this.clear(h, f)) continue
-        const aimed = burst && this.locked && f === this.fiend
-        if (!aimed && Math.abs(angleDelta(h.yaw, bearing(h, f))) > (burst ? 0.76 : swingArc)) continue
-        targets.push(f)
-      }
-    }
-    // Unlocked bursts follow the direction the player actually aimed.
-    if (burst && !this.locked) {
-      const angle = (f: Foe) => Math.abs(angleDelta(h.yaw, bearing(h, f)))
-      targets.sort((a, b) => angle(a) - angle(b))
-    }
-    for (const f of targets) this.strike(f, action, f === (this.locked ? this.fiend : targets[0]))
-    if (!targets.length) this.events.push({ kind: 'miss', at: position(h) })
-    else if (this.inWorld) this.updateTarget()
-    else if (this.fiend.health <= 0) {
-      this.selectNearest()
-      if (this.fiend.health <= 0) this.finish('win')
-    }
-  }
-
-  private strike(f: Foe, action: Action, primary: boolean) {
-    const h = this.hero, a = actions[action]
-    const burst = action === 'burst'
-    const blocked = burst && isGuard(f.kind) && watchBlocks(f, h)
-    const ambush = !burst && !f.alerted && isGuard(f.kind) &&
-      Math.abs(angleDelta(f.yaw, bearing(f, h))) > 2 * Math.PI / 3
-    if (this.inWorld && !f.alerted) this.alert(f)
-    const exposed = ambush || f.stun > 0 || (f.attack && f.time > attacks[f.attack].contact)
-    // The lantern staggers the whole cone but concentrates heat on one foe.
-    const power = burst ? this.burstPower * (primary ? 1 : 0.5) : this.axePower * (exposed ? 1.2 : 1)
-    const damage = Math.round(a.damage * power * (blocked ? 0.4 : 1))
-    f.health = Math.max(0, f.health - damage)
-    f.flinch = 0.24
-    if (!burst) this.recharge(action === 'heavy' ? 25 : 15)
-    this.stats.hits++
-    this.hitStop = action === 'heavy' || burst ? 0.053 : 0.03
-    this.events.push({ kind: 'strike', action, damage, foe: f, at: offset(f, bearing(f, h), 0.35) })
-
-    if (f.health <= 0) {
-      if (this.inWorld || this.foes.some(other => other.health > 0)) {
-        f.alerted = false
-        f.attack = null
-        f.pushX = f.pushZ = 0
-        this.events.push({ kind: 'down', foe: f, at: position(f) })
-      }
-    } else if (!profiles[f.kind].regular && f.phase === 1 && f.health <= f.maxHealth * 0.5) {
-      f.phase = 2
-      f.stun = f.poise = f.sequence = 0
-      f.followUp = false
-      this.beginAttack(f, 'rage')
-      this.events.push({ kind: 'rage', foe: f, at: position(f) })
-    } else if (!blocked && f.attack !== 'rage' && f.stun <= 0) {
-      if (isGuard(f.kind)) {
-        if (f.attack) {
-          const remaining = attacks[f.attack].contact - f.time
-          if (remaining > 0 && remaining <= commitment(f.attack)) return
-        }
-        f.poise += a.poise * (burst ? 0.65 : 1.15)
-      } else f.poise += profiles[f.kind].regular ? a.poise * 2.25 : a.poise
-      if (f.poise >= 100 || (ambush && action === 'heavy')) {
-        f.stun = staggerDuration
-        f.attack = null
-        f.followUp = false
-        f.poise = 0
-        f.cooldown = 0.16
-        recoil(f, h, 2.25)
-        this.events.push({ kind: 'stagger', foe: f, at: position(f) })
-      }
-    }
-  }
-
-  private chooseAttack(f: Foe, dist: number): Opening {
-    const { sequence, phase } = f
-    if (f.kind === 'hound') {
-      if (dist > 3.25) return 'pounce'
-      return sequence > 0 && sequence % 2 === 0 ? 'tail' : 'maul'
-    }
-    if (isGuard(f.kind)) return watchAttack(f, dist, f.kind)
-    if (f.kind === 'bell') {
-      const list = phase === 1 ? bells : tolling
-      const next = list[sequence % list.length]
-      return dist > 5.3 && !isRing(next) && next !== 'leap' ? 'lash' : next
-    }
-    const list = phase === 1 ? pattern : enraged
-    const next = list[sequence % list.length]
-    return dist > 5.1 && sequence > 0 && next !== 'nova' ? 'leap' : next
-  }
-
-  private stepFiend(f: Foe, before: Point) {
-    const h = this.hero
-    f.flinch = Math.max(0, f.flinch - tick)
-    if (f.stun > 0) {
-      f.stun = Math.max(0, f.stun - tick)
-      return
-    }
-    f.poise = Math.max(0, f.poise - 3 * tick)
-    const dist = distance(f, h)
-    if (!f.attack) {
-      if (this.gates) {
-        if (!f.alerted && f.kind === 'hound' && areaAt(f, this.gates) === 'quay') {
-          return patrol(f, houndRounds[f.slot], (this.patrolTick % (patrolPeriod / tick)) * tick, 1.16, 2)
-        }
-        if (!f.alerted && isGuard(f.kind)) {
-          const route = watchRounds[f.kind]
-          if (route.floor(f)) return patrol(f, route.stops, (this.patrolTick % (watchPeriod / tick)) * tick, route.pace, 1.8)
-        }
-        const goal = f.alerted ? h : f.home
-        if (goal === f.home && distance(f, goal) < 0.08) {
-          f.yaw += clamp(angleDelta(f.yaw, f.home.yaw), -4 * tick, 4 * tick)
-          return
-        }
-        const point = nextStep(f, goal, this.gates)
-        if (!point) return
-        if (point !== h) {
-          face(f, point, 5.7)
-          const speed = f.alerted ? profiles[f.kind].speed : 2.5
-          move(f, bearing(f, point), Math.min(speed * tick, distance(f, point)))
-          return
-        }
-      }
-      f.cooldown -= tick
-      face(f, h, 4.8)
-      const next = this.chooseAttack(f, dist)
-      const contact = this.elapsed + attacks[next].contact
-      if (dist <= startRange[next] && f.cooldown <= 0 && contact >= this.nextPackContact &&
-        Math.abs(angleDelta(f.yaw, bearing(f, h))) < 0.25) {
-        f.sequence++
-        this.beginAttack(f, next)
-        // Stagger contacts rather than wind-ups: a fast bite following a
-        // long pounce must still leave time for a second dodge.
-        if (this.foes.length > 1) this.nextPackContact = contact + (f.kind === 'hound' ? 0.72 : 0.54)
-      } else if (isGuard(f.kind)) {
-        if (Math.abs(angleDelta(f.yaw, bearing(f, h))) > 1.2) return
-        const { direction, speed } = watchSpacing(f, dist, f.kind)
-        move(f, f.yaw + direction, tick * speed)
-      } else if (dist > 2.25) {
-        const speed = f.phase === 2 ? 2.55 : profiles[f.kind].speed
-        // A hound surprised from behind must turn before it can give chase.
-        if (f.kind === 'hound' && Math.abs(angleDelta(f.yaw, bearing(f, h))) > 1.2) return
-        const flank = f.slot === 0 || dist > 10 ? 0 : (f.slot === 1 ? -1 : 1) * (dist > 3.3 ? 0.46 : 1.09)
-        // Cut straight in if circling would put a stair corner or a rail
-        // between hunter and prey. Otherwise pathfinding fights the flank.
-        const yaw = f.yaw + flank
-        const blocked = flank && this.gates && !visible(offset(f, yaw, .5), h, this.gates)
-        move(f, blocked ? bearing(f, h) : yaw, tick * speed)
-      }
-      return
-    }
-
-    const attack = f.attack
-    const spec = attacks[attack]
-    const prev = f.time
-    f.time += tick * (1 + 0.035 * Math.min(5, this.level - 1))
-    const lock = spec.contact - commitment(attack)
-    if (prev < lock) {
-      face(f, h, 4)
-      f.stride = clamp(dist - 1.5, 0, spec.step)
-    }
-    if (spec.step) {
-      const travel = (t: number) => ramp(lock, spec.contact, t)
-      move(f, f.yaw, f.stride * (travel(f.time) - travel(prev)))
-      this.enemyBoundary(f, before)
-    }
-    if (prev < spec.contact - 0.28 && f.time >= spec.contact - 0.28) {
-      this.events.push({ kind: 'warning', attack, foe: f, at: position(f) })
-    }
-    if (prev < spec.contact && f.time >= spec.contact) this.resolveAttack(f, attack)
-    // In the second phase each bell toll has a visible, delayed echo.
-    if (attack === 'knell' && f.phase === 2 && prev < spec.contact + knellDelay && f.time >= spec.contact + knellDelay) {
-      this.resolveAttack(f, attack)
-    }
-    if (f.followUp && f.time >= spec.contact + 0.36) {
-      this.beginAttack(f, 'return')
-    } else if (f.time >= spec.duration) {
-      f.attack = null
-      f.cooldown = f.phase === 1 ? 0.55 : 0.27
-    }
-  }
-
-  private beginAttack(f: Foe, attack: Attack) {
-    f.attack = attack
-    f.time = 0
-    f.stride = 0
-    f.followUp = attack === 'hook' || (!profiles[f.kind].regular && (attack === 'sweep' || attack === 'reap') &&
-      (f.phase === 2 || f.sequence > 3))
-  }
-
-  private resolveAttack(f: Foe, attack: Attack) {
-    const h = this.hero
-    const spec = attacks[attack]
-    const radial = isRing(attack)
-    const tip = isGuard(f.kind) || attack === 'lash' || attack === 'reap'
-    const mace = f.kind === 'fiend' && (attack === 'slam' || attack === 'leap')
-    const at = radial ? position(f) : offset(f, f.yaw, tip ? spec.reach : mace ? 2.82 : 2.02)
-    this.events.push({ kind: 'impact', attack, foe: f, at })
-    const inArc = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= spec.arc
-    const contact = distance(f, h) <= spec.reach && inArc && this.clear(f, h)
-    if (radial) this.waves.push({ ...at, radius: spec.reach, hit: contact, foe: f })
-    if (contact) this.hurt(spec.damage, f, f)
-  }
-
-  private stepWaves() {
-    for (let i = this.waves.length - 1; i >= 0; i--) {
-      const wave = this.waves[i]
-      wave.radius += tick * 6.6
-      if (!wave.hit && distance(this.hero, wave) <= wave.radius + 0.12) {
-        wave.hit = true
-        if (this.clear(wave, this.hero)) this.hurt(26, wave, wave.foe)
-      }
-      if (wave.radius > 19) this.waves.splice(i, 1)
-    }
-  }
-
-  /** Add whole percentage points so a full charge is always spendable. */
-  private recharge(points: number) {
-    const h = this.hero
-    h.focus = Math.min(maxFocus, (Math.round(h.focus * 100) + points) / 100)
-  }
-
-  private hurt(amount: number, from: Point, foe: Foe) {
-    const h = this.hero
-    if (h.immune > 0) return
-    if (h.action === 'roll' && h.time >= rollStart && h.time <= rollEnd) {
-      this.recharge(40)
-      h.stamina = Math.min(100, h.stamina + 10)
-      this.stats.dodges++
-      this.events.push({ kind: 'evade', foe, at: position(h) })
-      return
-    }
-    const damage = Math.min(h.health, Math.round(amount * (1 + 0.1 * (this.level - 1))))
-    h.health -= damage
-    this.stats.damageTaken += damage
-    h.immune = 0.76
-    h.action = 'hurt'
-    h.comboTime = h.time = 0
-    recoil(h, from, 7.5)
-    this.hitStop = 0.05
-    this.buffered = null
-    this.events.push({ kind: 'damage', foe, at: position(h) })
-    if (h.health <= 0) this.finish('lose', foe)
-  }
-
-  private finish(result: 'win' | 'lose', foe = this.fiend) {
-    this.result = result
-    this.events.push({ kind: result, foe, at: position(result === 'win' ? this.fiend : this.hero) })
-  }
+export class Duel{
+ readonly hero={...bd({x:-.68,z:3.9,yaw:.12}),health:100,stamina:100,focus:M.maxFocus,flasks:M.maxFlasks,action:null as M.Action|null,time:0,immune:0,rollYaw:0,regenDelay:0,combo:0,comboTime:0}
+ readonly foes:readonly Foe[];readonly waves:(P&{foe:Foe;radius:N;hit:Z})[]=[];readonly events:Cue[]=[]
+ readonly stats={dodges:0,damageTaken:0,hits:0,bursts:0};readonly level:N;readonly boundary:Bd;private s:St
+ axePower=1;burstPower=1;locked=true;viewYaw=0;viewPitch=.19;elapsed=0;worldResets=0;hitStop=0;result:'win'|'lose'|null=null
+ static world(g:G){return new Duel(1,RM,(p,b)=>L.constrain(p,b,g),solo,g)}
+ constructor(lv=1,k:Opponent=FN,b:Bd=p=>{p.x=C(p.x,-M.arena.x,M.arena.x);p.z=C(p.z,-M.arena.z,M.arena.z)},sp:readonly Sp[]=solo,g?:G){
+  if(!sp.length)throw Error('An encounter requires a target')
+  this.level=lv;this.boundary=b;this.locked=k!==RM;this.s={i:0,t:0,p:0,m:k,g,q:null}
+  this.foes=g?[...L.roadPack.map((h,i)=>foe(HD,h,i)),...Object.values(L.enemies).slice(1,4).map(h=>foe(h.kind,h,0))]:sp.map((p,i)=>foe(k===RM?FN:k,p,i,lv,this.locked))
+ }
+ resetWorld(){
+  const d=this,s=d.s;if(!s.g)return
+  d.worldResets++;d.locked=false;s.i=s.t=s.p=d.hitStop=d.waves.length=d.events.length=0;s.q=d.result=null
+  for(const f of d.foes)assign(f,foe(f.kind,f.home,f.slot))
+ }
+ get inWorld(){return!!this.s.g}
+ get kind(){const d=this,f=d.fiend;return!d.s.g?d.s.m:d.locked||f.alerted?f.kind:RM}
+ get fiend(){return this.foes[this.s.i]}
+ get regular(){return this.kind!==RM&&!!K[this.kind][3]}
+ get queued(){return!!this.s.q}
+ get canSprint(){return this.hero.stamina>3}
+ height(p:P){return ht(p,this.s.g)}
+ targetable(f:Foe){const g=this.s.g,h=this.hero;return!!f.health&&(!g||(D(h,f)<=12&&vis(h,f,g)))}
+ acquire(){const d=this;return!d.result&&(near(d,d.s,1)||near(d,d.s))&&(d.locked=true)}
+ cycleTarget(n:N){
+  const d=this,fs=d.foes;if(!n||d.result)return
+  const l=fs.filter(f=>d.targetable(f)).sort((a,b)=>B(d.hero,a)-B(d.hero,b))
+  if(l.length>1)d.s.i=fs.indexOf(l[(l.indexOf(d.fiend)+Math.sign(n)+l.length)%l.length])
+ }
+ enterFrom(r:Duel){
+  const d=this,q=!r.result&&r.s.q
+  assign(d.hero,r.hero);near(d,d.s);d.viewYaw=r.viewYaw;d.viewPitch=r.viewPitch
+  d.s.q=q?{c:q.c,u:d.elapsed+q.u-r.elapsed}:null
+ }
+ look(y:N,p:N){const d=this;if(!d.locked&&!d.result)d.viewYaw+=y,d.viewPitch=C(d.viewPitch+p,-.56,.92)}
+ command(c:M.Command){const d=this;if(!d.result&&(d.s.q?.c!==RL||c===RL))d.s.q={c,u:d.elapsed+.23}}
+ step(m=still,i=false){stepDuel(this,this.s,m,i)}
 }

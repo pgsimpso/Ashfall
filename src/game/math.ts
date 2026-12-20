@@ -1,24 +1,11 @@
-export interface Point {
-  x: number
-  z: number
-}
-
-export const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value))
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-export const smooth = (t: number) => t * t * (3 - 2 * t)
-export const ramp = (start: number, end: number, t: number) => smooth(clamp((t - start) / (end - start)))
-export const distance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.z - from.z)
-export const bearing = (from: Point, to: Point) => Math.atan2(to.x - from.x, from.z - to.z)
-export const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
-
-export function offset(p: Point, yaw: number, length: number): Point {
-  return { x: p.x + Math.sin(yaw) * length, z: p.z - Math.cos(yaw) * length }
-}
-
-// Deterministic variation for masonry, cloth, sparks and other visual details.
-export function randomSource(seed: number) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 0x100000000
-  }
-}
+type N = number
+export type Point = { x: N; z: N }
+export const clamp = (v: N, min = 0, max = 1) => Math.max(min, Math.min(max, v)),
+  lerp = (a: N, b: N, t: N) => a + (b - a) * t,
+  smooth = (t: N) => t * t * (3 - 2 * t),
+  ramp = (a: N, b: N, t: N) => smooth(clamp((t - a) / (b - a))),
+  distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.z - a.z),
+  bearing = (a: Point, b: Point) => Math.atan2(b.x - a.x, a.z - b.z),
+  angleDelta = (a: N, b: N) => Math.atan2(Math.sin(b - a), Math.cos(b - a)),
+  offset = (p: Point, yaw: N, len: N) => ({ x: p.x + Math.sin(yaw) * len, z: p.z - Math.cos(yaw) * len }),
+  randomSource = (s: N) => () => (s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 0x100000000

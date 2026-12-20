@@ -1,185 +1,61 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import { angleDelta, bearing, clamp, distance, lerp, offset, ramp } from '../game/math.ts'
+import { angleDelta as da, bearing as br, clamp, distance as di, lerp as L, offset as mv, ramp as R } from '../game/math.ts'
 import { attacks, hall, type Action } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
-
-const up = new Vector3(0, 1, 0)
-
-/** Lock-on framing. Swing farther to the side at close range so the hero does not
- * cover the fiend's hands. The first input eases from the low shoulder view. */
+import { damp, pulse } from './motion.ts'
+const { abs, atan2, cos, exp, max, PI, sin } = Math, up = new Vector3(0,1,0)
 export class ChaseCamera {
-  private yaw = 0
-  private close = 0
-  private combat = 0
-  private rise = 0
-  private pack = 0
-  private selected?: Duel['fiend']
-  private last: Duel | undefined
-  private shake = 0
-  private impactAge = 0
-  private strike?: Action
-  private locked = true
-  private transition = 0
-  private readonly from = new Vector3()
-  private readonly previous = new Vector3()
-  private previousYaw = 0
-  private previousPitch = 0
-  private fromYaw = 0
-  private fromPitch = 0
-  private fromFov = 0
-  private turn = 0
-  reducedMotion = false
-  district = false
-
-  kick(size: number, action?: Action) {
-    if (size < this.shake) return
-    this.shake = size
-    this.impactAge = 0
-    this.strike = action
-  }
-
-  update(camera: PerspectiveCamera, duel: Duel, dt: number, t: number, endTime: number, opening = 0) {
-    const h = duel.hero, f = duel.fiend
-    const target = bearing(h, f)
-    const turnTime = duel.foes.length > 1 ? .35 : .26
-    if (this.last !== duel) {
-      const blend = this.district && this.last && distance(this.last.hero, h) < 1.1
-      this.last = duel
-      this.shake = 0
-      this.yaw = target
-      this.selected = f
-      this.pack = 0
-      this.close = this.combat = this.rise = 0
-      if (!blend) this.locked = duel.locked
-      this.transition = 0
+  private s = { y:0, c:0, m:0, r:0, p:0, k:0, a:0, l:true, t:0, u:0, Y:0, P:0, A:0, B:0, F:0, v:new Vector3(), q:new Vector3() }
+  private sel?: Duel['fiend']; private last?: Duel; private act?: Action
+  reducedMotion = false; district = false
+  kick(n: number, a?: Action) { if (n < this.s.k) return; this.s.k = n; this.s.a = 0; this.act = a }
+  update(c: PerspectiveCamera, d: Duel, dt: number, t: number, end: number, op = 0) {
+    const s = this.s, h = d.hero, f = d.fiend, tg = br(h,f), tt = d.foes.length > 1 ? .35 : .26, lk = d.locked,
+      e = c.position, r = c.rotation, ap = c.aspect, rm = this.reducedMotion, w = this.district
+    if (this.last !== d) {
+      const kp = w && this.last && di(this.last.hero,h) < 1.1
+      this.last = d; s.k = s.p = s.c = s.m = s.r = s.t = 0; s.y = tg; this.sel = f; if (!kp) s.l = lk
     }
-    if (this.locked !== duel.locked || (duel.locked && this.selected !== f)) {
-      this.selected = f
-      this.locked = duel.locked
-      // Retargeting reapplies Sightline's rail correction. Releasing lock
-      // instead needs the final on-screen direction to avoid a jump.
-      this.fromYaw = duel.locked ? this.previousYaw : camera.rotation.y
-      this.fromPitch = this.previousPitch
-      this.fromFov = camera.fov
-      this.turn = 0
-      this.from.copy(this.previous).applyAxisAngle(up, -this.fromYaw)
-      this.transition = this.reducedMotion ? 0 : turnTime
-      this.yaw = target
+    if (s.l !== lk || (lk && this.sel !== f)) {
+      this.sel = f; s.l = lk; s.A = lk ? s.Y : r.y; s.B = s.P; s.F = c.fov; s.u = 0
+      s.v.copy(s.q).applyAxisAngle(up,-s.A); s.t = rm ? 0 : tt; s.y = tg
     }
-    if (duel.locked) this.follow(camera, duel, dt, endTime)
-    else {
-      this.pack = 0
-      this.free(camera, duel, t, opening)
+    if (lk) {
+      const ds = di(h,f), k = damp(dt,8.6), lh = f.attack === 'lash', dk = d.kind, rg = d.regular, ac = this.act
+      let fk = 0, g: number
+      for (const o of d.foes) if (o !== f && o.health > 0 && (g = di(h,o)) < 10 && (!d.inWorld || (o.alerted && d.targetable(o)))) fk = max(fk,R(10,7,g))
+      s.p = L(s.p,fk,damp(dt,5)); s.y += da(s.y,tg)*k; s.c = L(s.c,R(5.1,1.26,ds),k)
+      s.m = max(s.m,R(.43,1.57,d.elapsed),R(5.22,1.88,ds))
+      const at = f.time - (lh ? attacks.lash : attacks.leap).contact
+      s.r = L(s.r,(f.attack === 'leap' || lh) && !d.result ? pulse(-1.14,-.67,-.29,.04,at) : 0,k)
+      const pk = R(0,1,s.p), cb = w ? 1 : s.m, nr = s.c, rs = s.r*R(7.5,3,ds), n = 1-R(.47,1.52,ap), pt = 1-R(.54,1,ap),
+        bl = dk === 'bell', fl = bl && !rm ? rs : 0, df = d.result === 'lose' ? R(0,2,end) : 0,
+        sd = L(1.81-n*.93,1.8+nr*(rg ? 1.42 : 1.7)-n*.69,cb) - pk*pt*.72,
+        bk = L(3.39+n*1.25,4.82-nr*(rg ? 2.64 : 2.33)+pt+fl*(.65+pt),cb) + pk*(.78+pt*2.72),
+        ov = mv(mv(h,s.y,-bk),s.y+PI/2,sd), ht = L(1.65+n*.47,2.35+.23*nr+pt*.53,cb) - df*.46 + pk*1.02,
+        ba = br(ov,f), yw = ba - L(.095-n*.041,clamp(da(br(ov,h),ba)*.43,.035,.156),cb)*(1-pk*(.5+pt*nr)),
+        hp = atan2(ht-1.11+df*.53,di(ov,h)), fy = bl ? 2.36 : dk === 'hound' ? .93 : dk === 'watch' || dk === 'choir' ? 1.18 : 1.554,
+        fp = atan2(ht-(d.height(f)-d.height(h))-fy-rs*.68-fl*.74,di(ov,f)), pi = L(.022+n*.092,L(hp,fp,.56)+.005,cb),
+        sw = ac === 'light' ? 1 : ac === 'return' ? -1 : 0, tl = sw ? -.08 : ac ? -.34 : .29,
+        im = rm ? 0 : s.k*(1-1.65*R(0,sw ? .078 : .12,s.a))
+      c.fov = L(53,rg ? 56+1.5*nr : 59+5.5*nr,cb) + 11*n + L(9,8*pk-2,cb)*pt + rs*5 + (bl ? 5*nr+fl*4 : 0) + (pk*8 + im*(ac ? -7 : 7))
+      e.set(ov.x,ht,ov.z); r.set(-pi+im*tl,-yw+im*sw*.31,0,'YXZ')
+    } else {
+      s.p = 0
+      const { viewYaw:y, viewPitch:p } = d, n = 1-R(.45,1.35,ap), bk = 4.57+n*.86,
+        ov = mv(mv(h,y+PI/2,.73-n*.39),y,-bk*cos(p)), tr = rm ? 0 : s.k
+      c.fov = 61 + 10*n + tr*18 + (rm ? 0 : 8*(1-n)*op)
+      e.set(ov.x,max(.48,1.36+bk*sin(p))+tr*sin(t*105),ov.z); r.set(-p+tr*.43*cos(t*119),-y,0,'YXZ')
     }
-    if (this.transition > 0) {
-      this.transition -= dt
-      const weight = ramp(0, turnTime, this.transition)
-      // Blend in shoulder space. A straight line between opposite views would
-      // take the lens through the player when a foe approaches from behind.
-      const eye = camera.position
-      eye.x -= h.x
-      eye.z -= h.z
-      eye.applyAxisAngle(up, -camera.rotation.y).lerp(this.from, weight)
-      this.turn += angleDelta(this.fromYaw + this.turn, camera.rotation.y)
-      camera.rotation.y = this.fromYaw + this.turn * (1 - weight)
-      camera.rotation.x = lerp(camera.rotation.x, this.fromPitch, weight)
-      camera.fov = lerp(camera.fov, this.fromFov, weight)
-      eye.applyAxisAngle(up, camera.rotation.y)
-      eye.x += h.x
-      eye.z += h.z
+    if (s.t > 0) {
+      s.t -= dt
+      const bw = R(0,tt,s.t)
+      e.x -= h.x; e.z -= h.z; e.applyAxisAngle(up,-r.y).lerp(s.v,bw); s.u += da(s.A+s.u,r.y)
+      r.y = s.A+s.u*(1-bw); r.x = L(r.x,s.B,bw); c.fov = L(c.fov,s.F,bw)
+      e.applyAxisAngle(up,r.y); e.x += h.x; e.z += h.z
     }
-    this.shake *= Math.exp(-dt * 13)
-    this.impactAge += dt
-    // Clear the exterior wall if the shoulder camera travels outside the nave.
-    const over = camera.position
-    // Save the requested orbit before Sightline pulls it in. Starting a
-    // switch from the adjusted pose would apply that correction twice.
-    this.previous.set(over.x - h.x, over.y, over.z - h.z)
-    this.previousYaw = camera.rotation.y
-    this.previousPitch = camera.rotation.x
-    camera.near = this.district ? 0.065 : Math.max(0.065, (Math.abs(over.x) - 8.3 * hall.width) * 1.4,
-      (Math.abs(over.z) - 10.54 * hall.length) * 1.4)
-    camera.updateProjectionMatrix()
-  }
-
-  private free(camera: PerspectiveCamera, duel: Duel, t: number, opening: number) {
-    const { hero, viewYaw, viewPitch } = duel
-    const narrow = 1 - ramp(0.45, 1.35, camera.aspect)
-    const back = 4.57 + narrow * 0.86
-    const focus = offset(hero, viewYaw + Math.PI / 2, 0.73 - narrow * 0.39)
-    const over = offset(focus, viewYaw, -back * Math.cos(viewPitch))
-    const trauma = this.reducedMotion ? 0 : this.shake
-    const height = Math.max(0.48, 1.36 + back * Math.sin(viewPitch))
-    // Leave room for both spires until the view settles onto the hose.
-    camera.fov = 61 + 10 * narrow + trauma * 18 + (this.reducedMotion ? 0 : 8 * (1 - narrow) * opening)
-    camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
-    camera.rotation.set(-viewPitch + trauma * 0.43 * Math.cos(t * 119), -viewYaw, 0, 'YXZ')
-  }
-
-  private follow(camera: PerspectiveCamera, duel: Duel, dt: number, endTime: number) {
-    const h = duel.hero, f = duel.fiend
-    const target = bearing(h, f)
-    const d = distance(h, f)
-    const damp = 1 - Math.exp(-dt * 8.6)
-    // Distant patrols, sleeping foes and enemies behind walls must not
-    // widen the view. Ease out as the nearest flanker approaches.
-    let flanked = 0
-    for (const foe of duel.foes) {
-      if (foe === f || foe.health <= 0) continue
-      const range = distance(h, foe)
-      if (range < 10 && (!duel.inWorld || (foe.alerted && duel.targetable(foe)))) {
-        flanked = Math.max(flanked, ramp(10, 7, range))
-      }
-    }
-    this.pack = lerp(this.pack, flanked, 1 - Math.exp(-dt * 5))
-    const pack = ramp(0, 1, this.pack)
-    this.yaw += angleDelta(this.yaw, target) * damp
-    this.close = lerp(this.close, ramp(5.1, 1.26, d), damp)
-    // Keep the mace in shot if the player rushes forward during the opening.
-    this.combat = Math.max(this.combat, ramp(0.43, 1.57, duel.elapsed), ramp(5.22, 1.88, d))
-    const combat = this.district ? 1 : this.combat
-    // Anticipate the overhead arc so the flare remains visible until the downswing.
-    const overhead = f.attack === 'leap' || f.attack === 'lash'
-    const at = f.time - (f.attack === 'lash' ? attacks.lash.contact : attacks.leap.contact)
-    const jump = overhead && !duel.result ? ramp(-1.14, -0.67, at) * (1 - ramp(-0.29, 0.04, at)) : 0
-    this.rise = lerp(this.rise, jump, damp)
-    const rise = this.rise * ramp(7.5, 3, d)
-    const near = this.close
-    const narrow = 1 - ramp(0.47, 1.52, camera.aspect)
-    const portrait = 1 - ramp(0.54, 1, camera.aspect)
-    const flail = duel.kind === 'bell' && !this.reducedMotion ? rise : 0
-    const defeat = duel.result === 'lose' ? ramp(0, 2, endTime) : 0
-    // Offset the two silhouettes in melee. Smaller opponents can share a
-    // tighter view until flankers need the edges of a phone screen.
-    const side = lerp(1.81 - narrow * .93, 1.8 + near * (duel.regular ? 1.42 : 1.7) - narrow * .69, combat)
-      - pack * portrait * .72
-    const back = lerp(3.39 + narrow * 1.25,
-      4.82 - near * (duel.regular ? 2.64 : 2.33) + portrait + flail * (.65 + portrait), combat)
-      + pack * (.78 + portrait * 2.72)
-    const over = offset(offset(h, this.yaw, -back), this.yaw + Math.PI / 2, side)
-    const height = lerp(1.65 + narrow * .47, 2.35 + .23 * near + portrait * .53, combat) - defeat * .46 + pack * 1.02
-    const bossAngle = bearing(over, f)
-    const separation = angleDelta(bearing(over, h), bossAngle)
-    const centre = clamp(separation * 0.43, 0.035, 0.156)
-    // On phones, aim just past the nearest hound to leave room on the
-    // right for the other runners as the camera swings out to the side.
-    const yaw = bossAngle - lerp(.095 - narrow * .041, centre, combat) * (1 - pack * (.5 + portrait * near))
-    const heroPitch = Math.atan2(height - 1.11 + defeat * 0.53, distance(over, h))
-    const focus = duel.kind === 'bell' ? 2.36 : duel.kind === 'hound' ? .93
-      : duel.kind === 'watch' || duel.kind === 'choir' ? 1.18 : 1.554
-    const elevation = duel.height(f) - duel.height(h)
-    const fiendPitch = Math.atan2(height - elevation - focus - rise * 0.68 - flail * .74, distance(over, f))
-    const pitch = lerp(0.022 + narrow * 0.092, lerp(heroPitch, fiendPitch, 0.56) + 0.005, combat)
-    // Follow the cut through contact, rebound once, then settle. The
-    // direction and timing of a hit shouldn't depend on the world clock.
-    const swing = this.strike === 'light' ? 1 : this.strike === 'return' ? -1 : 0
-    const impulse = this.reducedMotion ? 0 : this.shake * (1 - 1.65 * ramp(0, swing ? .078 : .12, this.impactAge))
-    const tilt = swing ? -.08 : this.strike ? -.34 : .29
-    camera.fov = lerp(53, duel.regular ? 56 + 1.5 * near : 59 + 5.5 * near, combat)
-      + 11 * narrow + lerp(9, 8 * pack - 2, combat) * portrait + rise * 5
-    if (duel.kind === 'bell') camera.fov += 5 * near + flail * 4
-    camera.fov += pack * 8 + impulse * (this.strike ? -7 : 7)
-    camera.position.set(over.x, height, over.z)
-    camera.rotation.set(-pitch + impulse * tilt, -yaw + impulse * swing * .31, 0, 'YXZ')
+    s.k *= exp(-dt*13); s.a += dt; s.q.set(e.x-h.x,e.y,e.z-h.z); s.Y = r.y; s.P = r.x
+    c.near = w ? .065 : max(.065,(abs(e.x)-8.3*hall.width)*1.4,(abs(e.z)-10.54*hall.length)*1.4)
+    c.updateProjectionMatrix()
   }
 }

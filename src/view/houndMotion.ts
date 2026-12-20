@@ -1,254 +1,87 @@
 import { Color, type Object3D } from 'three'
 import { hound } from '../art/hound.ts'
 import type { Materials } from '../art/materials.ts'
-import { tau } from '../art/model.ts'
 import type { Duel } from '../game/duel.ts'
-import { angleDelta, bearing, clamp, distance, lerp, ramp } from '../game/math.ts'
-import { attacks, staggerDuration, type Attack } from '../game/moves.ts'
-import { descent, steps } from '../game/stairs.ts'
-
+import { angleDelta as E, bearing, clamp as K, distance as G, lerp as L, ramp as R } from '../game/math.ts'
+import { attacks, staggerDuration as U, type Attack } from '../game/moves.ts'
+import { damp as D, flightAt, pulse } from './motion.ts'
+type N=number; const { PI:P, abs:A, cos:C, hypot:H, min, sin:S }=Math, Z=(x:N)=>S(P*x)
 export function createHound(scene: Object3D, m: Materials, clock: { value: number }, slot = 0) {
-  const { model, target, jaw, glass, flare, tip, tail } = hound(scene, m, slot)
-  const tint = new Color([0xffffff, 0x98d5ff, 0xff955e][slot])
-  const paws = [model.left, model.right, ...model.legs]
-  const plants = paws.map(() => ({ x: 0, z: 0, yaw: 0, swing: 0, planted: false }))
-  const lead = slot === 1 ? -1 : 1
-  const tempo = slot === 1 ? 1.14 : slot === 2 ? .87 : 1
-  let previous: Duel | undefined, attack: Attack | null = null
-  let worldResets = 0
-  let phase = 0, trot = 0, at = 0, forward = 1, right = 0
-  let facing = 0, bank = 0, pivot = 0, attention = 0
-
-  function update(duel: Duel, time: number, dt: number, endTime: number, f = duel.foes[slot]) {
-    const t = time * tempo + slot * .637
-    // Resting at a lantern respawns the pack in the same world.
-    if (duel !== previous || duel.worldResets !== worldResets) {
-      previous = duel
-      worldResets = duel.worldResets
-      phase = trot = bank = pivot = 0
-      for (const plant of plants) plant.planted = false
-      facing = f.yaw
-      attention = f.alerted ? 1 : 0
-      forward = 1
-      right = 0
-      attack = null
+  const { model:M, target, jaw, glass, flare:f0, tip, tail:{ flare:f1, tip:tt, bones:bn } }=hound(scene,m,slot),
+    cl=new Color([0xffffff,0x98d5ff,0xff955e][slot]),pw=[M.left,M.right,...M.legs],
+    pl=pw.map(()=>({x:0,z:0,y:0,s:0,p:0})),l=slot-1?1:-1,tm=[1,1.14,.87][slot],sq=tm**.5
+  let pr:Duel|undefined,j:Attack|null=null,rz=0,V=0,r=0,T=0,fw=1,g=0,yc=0,k=0,v=0,an=0
+  return { model:M, target, update(d:Duel, ti:N, dt:N, et:N, f=d.foes[slot]) {
+    const { x, z, yaw:y, vx, vz, stun:su }=f
+    if (d!==pr||d.worldResets!==rz) { pr=d; rz=d.worldResets; V=r=k=v=g=0; fw=1; yc=y; an=+f.alerted; j=null; pl.forEach(q=>q.p=0) }
+    const t=ti*tm+slot*.637,dd=f.health<=0,I=dd||su>0
+    if (!dd) an=K(an+dt*(f.alerted||f.attack?1/.15:-1/.62))
+    if (!I&&(j=f.attack)) T=f.time+et-attacks[j].contact
+    const rs=R(1,0,an),sg=U-su,ag=dd?et+(su>0?min(sg,.31):0):sg,
+      w=I?1-R(0,.245,ag):1,o=I?R(0,.31,ag)*(dd?1:1-R(1.13,U,ag)):0,nf=1-o,
+      co=dd?R(.31,.71,ag):0,nc=1-co,F=I?0:Z(f.flinch/.24),br=S(t*3.4)*nc,
+      wk=!j&&!I&&!d.result,sv=dt&&wk?K(E(yc,y)/dt,-5.7,5.7):0,
+      Q=wk?H(vx,vz,.84*sv):0,st=d.inWorld&&flightAt(x,z,.65,2.9),
+      ov=st?R(.65,0,A(x-st.x)-st.width/2):0,sr=st?ov*R(-1.75,-.44,min(z-st.z1,st.z2-z)):0,
+      la=st?ov*R(2.9,.72,A(z-(st.rise>0?st.z1:st.z2))):0,O=wk?rs*(1-R(0,.2,sr)):0,cy=C(y),sy=S(y)
+    yc=y; k=L(k,sv/5.7,D(dt,10))
+    if (Q>.1) { const b=r?D(dt,22):1; fw=L(fw,(vx*sy-vz*cy)/Q,b); g=L(g,(vx*cy+vz*sy)/Q,b); v=L(v,sv/Q,b) }
+    const sl=(.77-.26*A(g)-(.17+.11*O)*A(v))/sq*(1-.14*O),am=K(Q/1.8)**.5,lt=V|0
+    r=L(r,am,D(dt,15)); if (am) V+=dt*Q/(sl*am)
+    const wv=r*Z(V)*(1-.29*O),sk=min(1,A(g)*r+A(k)),p=(a:N,b:N,c:N,e:N)=>w*pulse(a,b,c,e,T),po=j==='pounce',ml=j==='maul',tl=j==='tail'
+    let c=0,sp=0,n=0,gp=0,tn=0,W=0,ln=0,B=0,e=0,tw=0,hp=0
+    if (po) {
+      c=p(-.87,-.55,-.48,-.365); ln=p(-.52,-.393,-.314,-.115); sp=Z(K((T+.455)/.52))*w
+      gp=p(-.493,-.33,-.09,.013); n=p(-.212,.012,.07,.53); B=p(-.09,.078,.124,.333); e=p(.12,.3,.346,.69); tw=-.18*c+.12*ln-.15*e
     }
-    // Freeze an interrupted strike and drop out of it, even halfway through a spin.
-    const dead = f.health <= 0
-    const down = dead || f.stun > 0
-    // Each animal lifts its head quickly when it notices the hunter, then
-    // returns to scenting slowly once the pursuit ends.
-    if (!dead) attention = clamp(attention + dt * (f.alerted || f.attack ? 1 / .15 : -1 / .62))
-    const resting = ramp(1, 0, attention)
-    const stagger = staggerDuration - f.stun
-    const age = dead ? endTime + (f.stun > 0 ? Math.min(stagger, .31) : 0) : stagger
-    if (!down) {
-      attack = f.attack
-      if (attack) at = f.time + endTime - attacks[attack].contact
+    if (ml) {
+      c=p(-.52,-.29,-.21,-.06); gp=p(-.43,-.23,-.117,.013); n=p(-.171,.019,.08,.49)
+      B=p(-.013,.063,.097,.22); e=p(.075,.211,.28,.61); tw=-.4*p(-.52,-.231,-.16,0)+.345*p(0,.119,.22,.51)
     }
-    const weight = down ? 1 - ramp(0, .245, age) : 1
-    const fall = down ? ramp(0, .31, age) * (dead ? 1 : 1 - ramp(1.13, staggerDuration, age)) : 0
-    const collapse = dead ? ramp(.31, .71, age) : 0
-    const flinch = down ? 0 : Math.sin(Math.PI * f.flinch / .24)
-    const breath = Math.sin(t * 3.4) * (1 - collapse)
-    const walking = !attack && !down && !duel.result
-    const speed = walking ? Math.hypot(f.vx, f.vz) : 0
-    const spin = dt && walking ? clamp(angleDelta(facing, f.yaw) / dt, -5.7, 5.7) : 0
-    facing = f.yaw
-    bank = lerp(bank, spin / 5.7, 1 - Math.exp(-dt * 10))
-    // Drive in-place turns by the distance the paws travel around the hips.
-    const pace = Math.hypot(speed, .84 * spin)
-    // Leave stair contacts to the tread solver.
-    const stair = duel.inWorld && [steps, descent].find(s => Math.abs(f.x - s.x) < s.width / 2 + .65)
-    const overlap = stair ? ramp(.65, 0, Math.abs(f.x - stair.x) - stair.width / 2) : 0
-    const stairs = stair ? overlap * ramp(-1.75, -.44, Math.min(f.z - stair.z1, stair.z2 - f.z)) : 0
-    const patrol = walking ? resting * (1 - ramp(0, .2, stairs)) : 0
-    const cos = Math.cos(f.yaw), sin = Math.sin(f.yaw)
-    // The outer hounds circle with jaws facing in. Shorten lateral strides
-    // and widen the stance so the paws never cross under the ribcage.
-    if (pace > .1) {
-      const blend = trot ? 1 - Math.exp(-dt * 22) : 1
-      forward = lerp(forward, (f.vx * sin - f.vz * cos) / pace, blend)
-      right = lerp(right, (f.vx * cos + f.vz * sin) / pace, blend)
-      pivot = lerp(pivot, spin / pace, blend)
+    if (tl) {
+      const sw=R(-.29,.29,T); c=p(-.76,-.45,-.29,-.12); W=p(-.59,-.27,.22,.62); B=p(.2,.296,.34,.56)
+      tn=l*E(0,2*P*sw)*w; tw=-.51*c+.44*W+.17*p(.23,.33,.36,.645); hp=.21*Z(sw)*W
     }
-    const stepLength = (.77 - .26 * Math.abs(right) - (.17 + .11 * patrol) * Math.abs(pivot))
-      / Math.sqrt(tempo) * (1 - .14 * patrol)
-    // Slow stalking shortens both the stride and the cadence. Their product
-    // must still equal ground speed during the planted half of the cycle.
-    const amount = Math.sqrt(clamp(pace / 1.8))
-    const last = Math.floor(phase)
-    if (amount) phase += dt * pace / (stepLength * amount)
-    trot = lerp(trot, amount, 1 - Math.exp(-dt * 15))
-    const strideWave = trot * Math.sin(Math.PI * phase) * (1 - .29 * patrol)
-    const stalk = Math.min(1, Math.abs(right) * trot + Math.abs(bank))
-
-    let crouch = 0, spring = 0, snap = 0, gape = 0, turn = 0, lash = 0
-    let launch = 0, brace = 0, recoil = 0, twist = 0
-    const pulse = (a: number, b: number, c: number, d: number) =>
-      weight * ramp(a, b, at) * (1 - ramp(c, d, at))
-    if (attack === 'pounce') {
-      // Fold the hindquarters, throw the shoulders first, then drive off
-      // with the hind feet. The spine dives before the hips hit the ground.
-      crouch = pulse(-.87, -.55, -.48, -.365)
-      launch = pulse(-.52, -.393, -.314, -.115)
-      spring = Math.sin(Math.PI * clamp((at + .455) / .52)) * weight
-      gape = pulse(-.493, -.33, -.09, .013)
-      snap = pulse(-.212, .012, .07, .53)
-      brace = pulse(-.09, .078, .124, .333)
-      recoil = pulse(.12, .3, .346, .69)
-      twist = -.18 * crouch + .12 * launch - .15 * recoil
-    } else if (attack === 'maul') {
-      crouch = pulse(-.52, -.29, -.21, -.06)
-      gape = pulse(-.43, -.23, -.117, .013)
-      snap = pulse(-.171, .019, .08, .49)
-      brace = pulse(-.013, .063, .097, .22)
-      recoil = pulse(.075, .211, .28, .61)
-      twist = -.4 * pulse(-.52, -.231, -.16, 0) + .345 * pulse(0, .119, .22, .51)
-    } else if (attack === 'tail') {
-      crouch = pulse(-.76, -.45, -.29, -.12)
-      lash = pulse(-.59, -.27, .22, .62)
-      const sweep = tau * ramp(-.29, .29, at)
-      turn = lead * angleDelta(0, sweep) * weight
-      twist = -.51 * crouch + .44 * lash + .17 * pulse(.23, .33, .36, .645)
-      brace = pulse(.2, .296, .34, .56)
-    }
-    const warning = attack && !down ? pulse(-.42, -.21, .012, .17) : 0
-    flare.material.opacity = attack === 'tail' ? 0 : warning
-    tail.flare.material.opacity = attack === 'tail' ? warning : 0
-    flare.visible = flare.material.opacity > 0
-    tail.flare.visible = tail.flare.material.opacity > 0
-    model.weapon.tip = attack === 'tail' ? tail.tip : tip
-    const pulseLight = .15 * Math.sin(clock.value * 4.9 + slot)
-    glass.color.copy(tint).multiplyScalar((1.58 - .68 * resting + pulseLight + warning * 3) * (1 - collapse))
-
-    const hop = .21 * Math.sin(Math.PI * ramp(-.29, .29, at)) * lash
-    const lift = .588 * spring + hop
-    // Stair IK already lowers the hips over the supporting feet. Reserve
-    // clearance for the jaws, hanging chains and tail across several treads.
-    const landing = stair ? overlap * ramp(2.9, .72, Math.abs(f.z - (stair.rise > 0 ? stair.z1 : stair.z2))) : 0
-    // Rock onto the haunches and turn the muzzle aside as the hunter closes.
-    // This starts before hit-stop, but releases for the hound's own strike.
-    const crowd = ramp(2.55, 1.85, distance(f, duel.hero)) * ramp(.44, .94, Math.cos(f.yaw - bearing(f, duel.hero)))
-    const tuck = crowd * (attack ? 1 - pulse(-.34, -.15, .09, .38) : 1) * (1 - collapse) * (1 - crouch)
-    const reaction = down ? age : attack ? f.time : 0
-    const sniff = resting * (1 - ramp(0, .12, reaction)) * (1 - .48 * trot) * (1 - crowd) * (1 - stairs)
-    const load = strideWave * .06 - .067 * bank + lead * (.09 * crouch - .087 * brace + .12 * flinch)
-    const height = 1.105 + .017 * breath - .11 * stalk - (.078 - .034 * patrol) * trot * Math.cos(Math.PI * phase) ** 2
-      - (attack === 'pounce' ? .299 : .234) * crouch - .117 * snap - .158 * brace + .05 * recoil
-      + stairs * (.175 * crouch + .143 * brace + .12 * fall) + .063 * landing * crouch
-      - .414 * fall - .21 * collapse - .047 * tuck * (1 - fall)
-    const shift = .247 * crouch - .397 * snap + .115 * recoil + .118 * flinch - .086 * launch + .202 * tuck
-    model.root.position.set(f.x, 0, f.z)
-    model.root.rotation.y = turn - f.yaw
-    model.pelvis.position.set(load, height + lift, .39 + shift)
-    model.chest.rotation.set(
-      -.086 + .019 * breath - .096 * stalk - .145 * crouch + .283 * launch - .095 * brace
-        + .103 * recoil + .137 * flinch - .071 * fall + .135 * collapse - .128 * sniff,
-      .12 * strideWave - .19 * bank + lead * (twist + .05 * snap),
-      .098 * strideWave - .226 * bank + lead * (.148 * twist - .267 * flinch) - .2 * fall - .63 * collapse, 'YXZ')
-    model.head.rotation.set(
-      -.172 + .415 * gape + .177 * flinch + .114 * snap + .144 * fall + .09 * stalk - .147 * recoil - .112 * tuck
-        - (.243 + .052 * Math.sin(8.4 * t)) * sniff,
-      .105 * Math.sin(t * 1.63) * (1 - snap) * (1 - fall) * (1 - .82 * tuck)
-        - model.chest.rotation.y - .23 * bank * patrol + lead * (.264 * recoil + .14 * flinch + .49 * tuck),
-      .14 * Math.sin(t * 1.1) * (1 - fall) + lead * (.65 * snap - .32 * recoil) - .32 * fall, 'YXZ')
-    jaw.rotation.x = -.032 - .025 * breath - (attack === 'maul' ? .645 : .89) * gape - .137 * flinch - .145 * recoil
-
-    function touch(plant: typeof plants[number], x: number, z: number, yaw: number) {
-      plant.x = f.x + cos * x - sin * z
-      plant.z = f.z + cos * z + sin * x
-      plant.yaw = f.yaw - yaw
-      plant.swing = 0
-      plant.planted = true
-    }
-
-    // Alternate diagonals at a trot. Patrols place each paw independently below.
-    let landingSide = 0
-    for (const [i, paw] of paws.entries()) {
-      const front = i < 2, side = i % 2 ? 1 : -1
-      const pair = i === 0 || i === 3 ? 0 : 1
-      const cycle = (phase + pair) % 2
-      let up = Math.sin(Math.PI * Math.max(0, cycle - 1)) * trot
-      const stride = (cycle <= 1 ? cycle - .5 : .5 - ramp(1, 2, cycle)) * stepLength * trot
-      let travel = stride * forward
-      if (attack === 'maul') {
-        const step = clamp((at + .33) / .165 - pair)
-        up += Math.sin(Math.PI * step) * weight
-        travel += (ramp(-.33, 0, at) - ramp(0, 1, step)) * f.stride * weight
-      }
-      // The leading claw takes the impact first. The trailing pair reaches
-      // forward under the belly while both shoulders absorb the landing.
-      let flight = 0
-      if (attack === 'pounce') {
-        const start = front ? -.483 : -.416
-        const end = (front ? -.023 : .085) + (side === lead ? 0 : .026)
-        flight = Math.sin(Math.PI * clamp((at - start) / (end - start))) * weight
-      }
-      const span = (front ? .29 : .22) + .141 * flight + .26 * fall + .15 * Math.abs(right) * trot
-        + .122 * Math.abs(pivot) * patrol * trot
-      const x = side * span - stride * right
-      const stance = (1 - trot) * (1 - flight) * side * (front ? .102 : -.179)
-      const reach = front ? -.57 + .164 * side * lead : .61 - .18 * side * lead - .96 * ramp(-.264, .02, at)
-      const z = (front ? -.66 : .58) + travel + stance + reach * flight
-      let rotation = pivot * stride
-      const c = Math.cos(rotation), s = Math.sin(rotation)
-      let px = c * x + s * z, pz = c * z - s * x
-      // On patrol keep the actual footprint until the body moves past it.
-      // Step over to a spot just ahead, leaving the other paw supporting
-      // the shoulders or hips. An abrupt stop still finishes the last step.
-      const plant = plants[i]
-      if (!patrol) {
-        plant.planted = false
-        plant.swing = 0
-      } else {
-        if (!plant.planted || distance(plant, f) > 1.5) touch(plant, px, pz, rotation)
-        const dx = plant.x - f.x, dz = plant.z - f.z
-        let ax = cos * dx + sin * dz, az = cos * dz - sin * dx, angle = angleDelta(plant.yaw, f.yaw)
-        const hip = front ? -.66 : .58
-        const drift = Math.hypot(ax - side * span, az - hip)
-        if (plant.swing || (!plants[i ^ 1].swing && (drift > .255 || side * ax < .192))) {
-          plant.swing += dt * (3.9 + 1.95 * pace + .6 * Math.abs(spin)) * Math.sqrt(tempo)
-          const blend = ramp(0, 1, plant.swing)
-          const ahead = (.235 - .058 * Math.abs(pivot)) * trot
-          const yaw = -pivot * ahead
-          const u = side * span + right * ahead, v = hip - forward * ahead
-          ax = lerp(ax, Math.cos(yaw) * u + Math.sin(yaw) * v, blend)
-          az = lerp(az, Math.cos(yaw) * v - Math.sin(yaw) * u, blend)
-          angle = lerp(angle, yaw, blend)
-          if (plant.swing > .996) {
-            touch(plant, ax, az, angle)
-            if (!front) landingSide = side
-          }
+    const wn=j&&!I?p(-.42,-.21,.012,.17):0
+    f0.visible=(f0.material.opacity=tl?0:wn)>0; f1.visible=(f1.material.opacity=tl?wn:0)>0; M.weapon.tip=tl?tt:tip
+    glass.color.copy(cl).multiplyScalar((1.58-.68*rs+.15*S(clock.value*4.9+slot)+wn*3)*nc)
+    const lf=.588*sp+hp,cw=R(2.55,1.85,G(f,d.hero))*R(.44,.94,C(y-bearing(f,d.hero))),
+      tk=cw*(j?1-p(-.34,-.15,.09,.38):1)*nc*(1-c),sf=rs*(1-R(0,.12,I?ag:j?f.time:0))*(1-.48*r)*(1-cw)*(1-sr),
+      lo=wv*.06-.067*k+l*(.09*c-.087*B+.12*F),sh=.39+.247*c-.397*n+.115*e+.118*F-.086*ln+.202*tk,
+      h=1.105+.017*br-.11*sk-(.078-.034*O)*r*C(P*V)**2-(po?.299:.234)*c-.117*n-.158*B+.05*e+sr*(.175*c+.143*B+.12*o)+.063*la*c-.414*o-.21*co-.047*tk*nf,
+      ch=.12*wv-.19*k+l*(tw+.05*n)
+    M.root.position.set(x,0,z); M.root.rotation.y=tn-y; M.pelvis.position.set(lo,h+lf,sh)
+    M.chest.rotation.set(-.086+.019*br-.096*sk-.145*c+.283*ln-.095*B+.103*e+.137*F-.071*o+.135*co-.128*sf,ch,.098*wv-.226*k+l*(.148*tw-.267*F)-.2*o-.63*co,'YXZ')
+    M.head.rotation.set(-.172+.415*gp+.177*F+.114*n+.144*o+.09*sk-.147*e-.112*tk-(.243+.052*S(8.4*t))*sf,.105*S(t*1.63)*(1-n)*nf*(1-.82*tk)-ch-.23*k*O+l*(.264*e+.14*F+.49*tk),.14*S(t*1.1)*nf+l*(.65*n-.32*e)-.32*o,'YXZ')
+    jaw.rotation.x=-.032-.025*br-(ml?.645:.89)*gp-.137*F-.145*e
+    let ss=0; pw.forEach((m,i)=>{
+      const J=i<2,s=i&1?1:-1,n=i%3?1:0,c=(V+n)%2
+      let u=(c>1?Z(c-1):0)*r,e=(c<=1?c-.5:.5-R(1,2,c))*sl*r,t=e*fw,X=0
+      if (ml) { const ms=K((T+.33)/.165-n); u+=Z(ms)*w; t+=(R(-.33,0,T)-R(0,1,ms))*f.stride*w }
+      if (po) { const a=J?-.483:-.416; X=Z(K((T-a)/((J?-.023:.085)+(s===l?0:.026)-a)))*w }
+      const W=(J?.29:.22)+.141*X+.26*o+(.15*A(g)+.122*A(v)*O)*r,F=J?-.66:.58,a=s*W-e*g,
+        b=F+t+(1-r)*(1-X)*s*(J?.102:-.179)+(J?-.57+.164*s*l:.61-.18*s*l-.96*R(-.264,.02,T))*X,q=pl[i]
+      let Y=v*e,d=C(Y),B=S(Y),p=d*a+B*b,k=d*b-B*a
+      if (!O) q.p=q.s=0; else {
+        const tc=(a:N,b:N,c:N)=>{ q.x=x+cy*a-sy*b; q.z=z+cy*b+sy*a; q.y=y-c; q.s=0; q.p=1 }
+        if (!q.p||G(q,f)>1.5) tc(p,k,Y)
+        let a=q.x-x,b=q.z-z,c=cy*a+sy*b,e=cy*b-sy*a,n=E(q.y,y)
+        if (q.s||!pl[i^1].s&&(H(c-s*W,e-F)>.255||s*c<.192)) {
+          q.s+=dt*(3.9+1.95*Q+.6*A(sv))*sq; b=R(0,1,q.s); a=(.235-.058*A(v))*r
+          const t=-v*a,d=s*W+g*a,B=F-fw*a
+          c=L(c,C(t)*d+S(t)*B,b); e=L(e,C(t)*B-S(t)*d,b); n=L(n,t,b)
+          if (q.s>.996) { tc(c,e,n); if (!J) ss=s }
         }
-        up = lerp(up, .5 * Math.sin(Math.PI * plant.swing), patrol)
-        px = lerp(px, ax, patrol)
-        pz = lerp(pz, az, patrol)
-        rotation = lerp(rotation, angle, patrol)
+        u=L(u,.5*Z(q.s),O); p=L(p,c,O); k=L(k,e,O); Y=L(Y,n,O)
       }
-      const y = .105 - height - lift + .19 * up + (front ? 1.16 : .701) * flight + .54 * hop
-      paw.pose([px - load, y, pz - .39 - shift], [side * .19, 0, front ? 1 : -1],
-        [-.43 * up - .79 * flight - .87 * hop, rotation - side * .108, 0])
-    }
-
-    // Absolute segment slopes define the droop. Straighten the vertebrae
-    // horizontally during the whip so the tip clears the road at full reach.
-    const trail = .78 * bank + .17 * strideWave + lead * (.82 * twist - .6 * recoil)
-    let pitch = 0, yaw = 0
-    for (const [i, bone] of tail.bones.entries()) {
-      const u = i / (tail.bones.length - 1)
-      const wave = Math.sin(t * 3.6 - u * 4.5) * (1 - fall)
-      const slope = .15 + .76 * Math.sin(Math.PI * u) - .53 * ramp(.62, 1, u)
-      const ripple = attack === 'pounce' ? pulse(-.5 + u * .22, -.362 + u * .22, -.24 + u * .2, .15 + u * .2) : 0
-      const bend = lerp(slope * (height - .21 - .21 * stairs) - .47 * ripple - .2 * crouch, .254, lash) - .235 * landing
-      const sway = ((.26 + .55 * u) * wave + trail * (1 - u * .68)) * (1 - lash) + .65 * u * lash * Math.sin(turn)
-      bone.rotation.set(bend - pitch, sway - yaw, 0, 'YXZ')
-      pitch = bend
-      yaw = sway
-    }
-    // Footstep sounds and water ripples follow the hind paws (model.legs).
-    if (patrol > .5) return landingSide
-    return pace && last !== Math.floor(phase) ? (Math.floor(phase) % 2 ? -1 : 1) : 0
-  }
-  return { model, target, update }
+      m.pose([p-lo,.105-h-lf+.19*u+(J?1.16:.701)*X+.54*hp,k-sh],[s*.19,0,J?1:-1],[-.43*u-.79*X-.87*hp,Y-s*.108,0])
+    })
+    const ta=.78*k+.17*wv+l*(.82*tw-.6*e)
+    let a=0,b=0; bn.forEach((o,i)=>{
+      const u=i/(bn.length-1),e=L((.15+.76*Z(u)-.53*R(.62,1,u))*(h-.21-.21*sr)-.47*(po?p(-.5+u*.22,-.362+u*.22,-.24+u*.2,.15+u*.2):0)-.2*c,.254,W)-.235*la,
+        g=((.26+.55*u)*S(t*3.6-u*4.5)*nf+ta*(1-u*.68))*(1-W)+.65*u*W*S(tn)
+      o.rotation.set(e-a,g-b,0,'YXZ'); a=e; b=g
+    })
+    return O>.5?ss:Q&&lt!==(V|0)?(V&1?-1:1):0
+  } }
 }

@@ -1,121 +1,42 @@
-// Bake selected 120 Hz CMU BVH takes to rig-space targets. See CREDITS.md.
-// One-based frame numbers include the converter's leading calibration pose.
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js'
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
-
-const { PI } = Math
-const takes = {
-  run:   ['09_01', 38, 126, PI, 14],
-  walk:  ['07_01', 130, 260, PI, 20],
-  sword: ['02_08', 140, 456, PI + 1.05],
-  chop:  ['79_01', 40, 200, PI],
-  jab:   ['14_01', 1360, 1450, PI + .16],
-  roll:  ['127_23', 20, 248, 0],
+// Bake 120 Hz CMU BVH takes. See CREDITS.md.
+import fs from'node:fs'
+import{BVHLoader as B}from'three/examples/jsm/loaders/BVHLoader.js'
+import{Euler as E,Matrix4 as T,Quaternion as Q,Vector3 as V}from'three'
+const{PI:P,abs:A,asin,atan2:Y,hypot:H,round:R}=Math,S=process.argv[2]??'output/mocap/sources',
+L=x=>x.clone(),K=(c,m)=>{if(c)throw Error(m)},D=(a,b)=>L(a).sub(b).normalize(),G=(v,q)=>v.applyQuaternion(q),
+X=(x,r)=>new Q().setFromAxisAngle(new V(x,1-x,0),r),U=(a,p)=>a+2*P*R((p-a)/(2*P)),
+N='Arm,ForeArm,Hand,UpLeg,Leg,Foot,ToeBase'.split(','),
+M=(j,k,d)=>(d?D:(a,b)=>L(a).lerp(b,.5))(j['Right'+N[k]],j['Left'+N[k]]),
+C=c=>String.fromCharCode(c+(c>58?34:c>1?33:32)),F=(x,o=0)=>C(o+(x/93|0))+C(x%93)
+fs.writeFileSync('src/view/captureData.json',`{\n${[
+['run','09_01',38,126,14],['walk','07_01',130,260,20],['sword','02_08',140,456,0,1.05],
+['chop','79_01',40,200],['jab','14_01',1360,1450,0,.16],['roll','127_23',20,248]].map(([n,d,s,e,p=0,y=0])=>{
+let{clip:c,skeleton:k}=new B().parse(fs.readFileSync(`${S}/${d}.bvh`,'utf8')),u=c.tracks[0].times,m={},l=n=='roll',a
+K(u.length<e+p||A(u[1]-1/120)>1e-5,d)
+k.bones.map(x=>m[x.name]=x)
+let o=c.tracks.map(t=>[m[(a=t.name.split('.'))[0]][a[1]],a[1]<'q'?3:4,t.values]),
+g=f=>{o.map(([t,w,v])=>t.fromArray(v,(f-1)*w));let j={};for(let k in m)j[k]=m[k].getWorldPosition(new V);return[j,M(j,3),m.Head.getWorldQuaternion(new Q)]},
+[t,,b]=g(1),I=X(0,l?0:P+y),J=b.invert().multiply(X(0,P)),q=t.LeftLeg,
+O=.886/(q.distanceTo(t.LeftUpLeg)+q.distanceTo(t.LeftFoot)),
+x=G(g(s)[1],I).x,z=G(g(e)[1],I).x,Z=[],w=0,W=0;a=b=0
+for(let f=s-p;f<=e+p;f+=2){
+let[j,h,q]=g(f),u=G(D(M(j,0),h),I)
+if(l){let o=G(D(h,M(j,4)),I);w=((a=U(Y(-u.z,u.y),a))+(b=U(Y(-o.z,o.y),b)))/2}
+let r=X(1,w);G(u,r);r.multiply(I)
+for(let k in j)G(j[k],r)
+let B=M(j,0,1).cross(u).normalize(),y=M(j,3,1),
+c=new Q().setFromRotationMatrix(new T().makeBasis(L(u).cross(B),u,B)),
+v=[h.y*O,(G(h,I).x-x-(z-x)*(f-s)/(e-s))*O,W=U(Y(-y.z,y.x),W),asin(y.y),w,
+...[c,q.premultiply(r).multiply(J).premultiply(L(c).invert())].flatMap(z=>new E().setFromQuaternion(z,'YXZ').toArray().slice(0,3)),
+...[-1,1].flatMap(z=>{let b=N.map(k=>j[(z<0?'Left':'Right')+k]),f=i=>D(b[i+1],b[i]),o=(w,i,a)=>L(w).addScaledVector(f(i),a),e=o(G(new V(z*.219,.5,-.017),c),0,.326),k=o(L(y).multiplyScalar(z*.101),3,.444),t=f(5);return[...o(e,1,.361),...e,...k,...o(k,4,.442),Y(t.y,H(t.x,t.z))+.19]})]
+K(!v.every(isFinite),d+' '+f)
+Z.push(v.map(x=>R(x*1e3)))
 }
-const xAxis = new Vector3(1, 0, 0)
-const yAxis = new Vector3(0, 1, 0)
-const direction = (to, from) => to.clone().sub(from).normalize()
-const center = (a, b) => a.clone().lerp(b, .5)
-const angles = q => new Euler().setFromQuaternion(q, 'YXZ').toArray().slice(0, 3)
-const unwrap = (a, prev) => a + 2 * PI * Math.round((prev - a) / (2 * PI))
-
-function decode(id, end) {
-  const file = join(process.argv[2] ?? 'output/mocap/sources', id + '.bvh')
-  const { clip, skeleton } = new BVHLoader().parse(readFileSync(file, 'utf8'))
-  const nodes = skeleton.bones.filter(n => n.name !== 'ENDSITE')
-  const times = clip.tracks[0].times
-  if (times.length < end || Math.abs(times[1] - 1 / 120) > .00001) throw Error('Unexpected take ' + id)
-  const tracks = clip.tracks.map(track => {
-    const [name, key] = track.name.split('.')
-    return { target: skeleton.getBoneByName(name)[key], width: track.getValueSize(), values: track.values }
-  })
-  return frame => {
-    for (const { target, width, values } of tracks) target.fromArray(values, (frame - 1) * width)
-    nodes[0].updateMatrixWorld(true)
-    const joints = {}
-    for (const node of nodes) joints[node.name] = new Vector3().setFromMatrixPosition(node.matrixWorld)
-    const hip = center(joints.RightUpLeg, joints.LeftUpLeg)
-    const head = skeleton.getBoneByName('Head').getWorldQuaternion(new Quaternion())
-    return { joints, hip, head }
-  }
+if(p){
+for(let i=0,n=Z.length-1-p,t,w;i<=p;i++)t=i/p,w=t*t*(3-2*t),Z[i]=Z[i+n]=Z[i].map((a,k)=>R(a*w+Z[i+n][k]*(1-w)))
+let q=Z.slice(p/2,-p/2),v=0;q.map(f=>v+=f[1]);v=R(v/q.length);Z=q.map(([a,b,...r])=>[a,b-v,...r])
 }
-
-// Transfer directions, not source bone lengths. Keep off-axis knee and
-// elbow motion even though the investigator's limbs differ from the actor's.
-function limb(j, side, chest, hipRight) {
-  const sign = side === 'Left' ? -1 : 1
-  const dir = (a, b) => direction(j[side + a], j[side + b])
-  const elbow = new Vector3(sign * .219, .50, -.017).applyQuaternion(chest)
-    .addScaledVector(dir('ForeArm', 'Arm'), .326)
-  const hand = elbow.clone().addScaledVector(dir('Hand', 'ForeArm'), .361)
-  const knee = hipRight.clone().multiplyScalar(sign * .101).addScaledVector(dir('Leg', 'UpLeg'), .444)
-  const foot = knee.clone().addScaledVector(dir('Foot', 'Leg'), .442)
-  const toe = dir('ToeBase', 'Foot')
-  const pitch = Math.atan2(toe.y, Math.hypot(toe.x, toe.z)) + .19
-  return [...hand, ...elbow, ...knee, ...foot, pitch]
-}
-
-// Overlap the neighbours of consecutive right heel strikes. Both sides of
-// the wrap now share a pose and velocity, without mirroring either leg.
-function loop(frames, pad) {
-  const span = frames.length - 1 - 2 * pad
-  for (let i = 0; i <= pad * 2; i++) {
-    const t = i / (2 * pad), w = t * t * (3 - 2 * t)
-    const joined = frames[i].map((a, k) => Math.round(a * w + frames[i + span][k] * (1 - w)))
-    frames[i] = frames[i + span] = joined
-  }
-  const period = frames.slice(pad, -pad)
-  const mean = Math.round(period.reduce((sum, f) => sum + f[1], 0) / period.length)
-  return period.map(f => f.map((x, i) => i === 1 ? x - mean : x))
-}
-
-function bake(name, [id, start, end, yawOffset, overlap = 0]) {
-  const read = decode(id, end + overlap)
-  const { joints: t, head: bind } = read(1)
-  const bindCorrection = bind.invert().multiply(new Quaternion().setFromAxisAngle(yAxis, PI))
-  const scale = .886 / (t.LeftUpLeg.distanceTo(t.LeftLeg) + t.LeftLeg.distanceTo(t.LeftFoot))
-  const facing = new Quaternion().setFromAxisAngle(yAxis, yawOffset)
-  const x0 = read(start).hip.applyQuaternion(facing).x
-  const x1 = read(end).hip.applyQuaternion(facing).x
-  const frames = [], step = 2
-  let spin = 0, yaw = 0, spineAngle = 0, thighAngle = 0
-  for (let f = start - overlap; f <= end + overlap; f += step) {
-    const { joints: j, hip, head } = read(f)
-    const height = hip.y * scale
-    const sway = (hip.clone().applyQuaternion(facing).x - x0 - (x1 - x0) * (f - start) / (end - start)) * scale
-    const up = direction(center(j.RightArm, j.LeftArm), hip).applyQuaternion(facing)
-    // Factor the complete somersault out of the local pose before sampling
-    // limb targets so interpolation stays continuous through inversion.
-    if (name === 'roll') {
-      const thigh = direction(hip, center(j.RightLeg, j.LeftLeg)).applyQuaternion(facing)
-      spineAngle = unwrap(Math.atan2(-up.z, up.y), spineAngle)
-      thighAngle = unwrap(Math.atan2(-thigh.z, thigh.y), thighAngle)
-      spin = (spineAngle + thighAngle) * .5
-    }
-    const unroll = new Quaternion().setFromAxisAngle(xAxis, spin)
-    const transform = unroll.clone().multiply(facing)
-    up.applyQuaternion(unroll)
-    for (const point of Object.values(j)) point.applyQuaternion(transform)
-    const back = direction(j.RightArm, j.LeftArm).cross(up).normalize()
-    const right = up.clone().cross(back)
-    const chest = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right, up, back))
-    const look = head.premultiply(transform).multiply(bindCorrection).premultiply(chest.clone().invert())
-    const hipRight = direction(j.RightUpLeg, j.LeftUpLeg)
-    yaw = unwrap(Math.atan2(-hipRight.z, hipRight.x), yaw)
-    const bank = Math.asin(hipRight.y)
-    const values = [height, sway, yaw, bank, spin, ...angles(chest), ...angles(look),
-      ...limb(j, 'Left', chest, hipRight), ...limb(j, 'Right', chest, hipRight)]
-    if (!values.every(Number.isFinite)) throw Error('Invalid frame ' + id + ' ' + f)
-    frames.push(values.map(x => Math.round(x * 1000)))
-  }
-  return { start, step, frames: overlap ? loop(frames, overlap / step) : frames }
-}
-
-const data = Object.entries(takes).map(([name, entry]) => {
-  const { start, step, frames } = bake(name, entry)
-  const rows = frames.map(f => '    ' + JSON.stringify(f)).join(',\n')
-  return '  "' + name + '": {"start":' + start + ',"step":' + step + ',"frames":[\n' + rows + '\n  ]}'
-})
-writeFileSync('src/view/captureData.json', '{\n' + data.join(',\n') + '\n}\n')
+return`"${n}":${JSON.stringify({start:s,step:2,frames:Z.map((r,f)=>{
+let o='',d=r.flatMap((v,c)=>l||c-4?[v-(f>1?2*Z[f-1][c]-Z[f-2][c]:f?Z[0][c]:0)]:[])
+for(let i=0,a,w;i<d.length;i++){K((w=A(a=d[i]))>4324,a);o+=w<4&&A(d[i+1])<4?C((a+3)*7+d[++i]+3):w<20?C(a+68):w<186?F(a+186,88):C(92)+F(a+4324)}
+return o})})}`}).join(',\n')}\n}\n`)

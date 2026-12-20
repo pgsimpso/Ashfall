@@ -1,158 +1,18 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0b1014">
-    <link rel="icon" href="data:,">
-    <title>Ashfall • St. Jude Parish</title>
-  </head>
-  <body>
-    <canvas id="game" aria-label="Ashfall, a third-person adventure at St. Jude Parish"></canvas>
-    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <symbol id="sound-on" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></symbol>
-      <symbol id="sound-off" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
-      <symbol id="pause" viewBox="0 0 24 24"><path d="M6 5h3v14H6zM15 5h3v14h-3z" fill="currentColor"/></symbol>
-      <symbol id="full" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
-      <symbol id="exit-full" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
-      <symbol id="keyboard" viewBox="0 0 28 24"><rect x="1" y="4" width="26" height="16" rx="2"/><path d="M5 8h1m3 0h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1m3 0h1M9 16h10"/></symbol>
-      <symbol id="mouse" viewBox="0 0 18 24"><rect x="2" y="1" width="14" height="22" rx="7"/><path d="M9 1v9m-7 0h14"/><path d="M3.8 8.2Q4 4 7.5 3v5.2z" fill="currentColor"/></symbol>
-      <symbol id="map" viewBox="0 0 24 24"><path d="M2 5l6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></symbol>
-      <symbol id="lock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></symbol>
-      <symbol id="swipe" viewBox="0 0 24 24"><path d="M2 20Q9 5 23 4 13 7 2 20Zm4 0Q11 11 21 8" stroke-width="1.3" fill="currentColor"/></symbol>
-      <symbol id="chop" viewBox="0 0 24 24"><path d="M5 2Q21 7 18 21 14 9 5 2Z" fill="currentColor"/><path d="M2 18l8 2m-4-7 6 4m9 4h-9"/></symbol>
-      <symbol id="roll" viewBox="0 0 24 24"><path d="M6 5a9 9 0 1 1-3 9m0-5 4-1-3-3"/><circle cx="11" cy="11" r="2.4"/><path d="M10 16q7 1 6-6"/></symbol>
-      <symbol id="dpad" viewBox="0 0 24 24"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z"/></symbol>
-      <symbol id="mouse-middle" viewBox="0 0 18 24"><rect x="2" y="1" width="14" height="22" rx="7"/><path d="M2 10h14M9 4v3" stroke-width="2.4"/></symbol>
-      <symbol id="drag" viewBox="0 0 24 24"><path d="M2 12h20M6 8l-4 4 4 4m12 0 4-4-4-4M12 2v20M8 6l4-4 4 4M8 18l4 4 4-4"/></symbol>
-      <symbol id="pin" viewBox="0 0 24 24"><path d="m12 1 8 20-8-4-8 4Z" fill="currentColor"/><path d="M12 5v11l-5 2Z" fill="#876344" stroke="none"/></symbol>
-      <symbol id="ornament" viewBox="0 0 120 18">
-        <path d="m0 9 86-1 12-4 8 5-8 5-12-4Zm78 0 14 3 6 5 5-4-5 2-5-4Zm0 0 14-3 6-5 5 4-5-2-5 4Z"/>
-        <path d="m99 9 9-2 5-5-2 5 8 2-8 2 2 5-5-5Z"/>
-      </symbol>
-    </svg>
-    <main id="hud" hidden>
-      <div class="vitals">
-        <div class="crest"></div>
-        <div class="meters">
-          <div id="health" class="meter health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100">
-            <i class="loss"></i><i class="fill"></i>
-          </div>
-          <div id="stamina" class="meter stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100">
-            <i class="fill"></i>
-          </div>
-          <div id="focus" class="meter focus" role="meter" aria-label="Lantern power" aria-valuemin="0" aria-valuemax="2">
-            <i class="fill"></i>
-          </div>
-        </div>
-      </div>
-      <div id="objective" hidden>
-        <i><svg aria-hidden="true"><use href="#pin"/></svg></i>
-        <span></span>
-      </div>
-      <i id="target" aria-hidden="true" hidden></i>
-      <div id="foes" hidden></div>
-      <nav class="menu" aria-label="Game options">
-        <button class="journey" data-action="map" title="Map (G)" aria-label="Map"><svg><use href="#map"/></svg></button>
-        <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg class="keys-icon"><use href="#keyboard"/></svg><svg class="pad-icon" viewBox="0 0 30 22"><path d="M8 4h14q3 0 4 4l2 9q-1 6-8-1H10q-7 7-8 1l2-9q1-4 4-4Z"/><path d="M7 10h6m-3-3v6m9-2h1m2-3h1"/></svg></button>
-        <button data-action="lock" title="Unlock camera (T)" aria-label="Target lock" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle class="pupil" cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/></svg></button>
-        <button data-action="mute" title="Mute (M)" aria-label="Mute sound"><svg><use href="#sound-on"/></svg></button>
-        <button data-action="fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen"><svg><use href="#full"/></svg></button>
-        <button data-action="pause" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
-      </nav>
-      <section class="items" aria-label="Equipment">
-        <button data-action="heal" class="item heal" aria-label="Healing flask" aria-describedby="flasks" title="Healing flask (F)"><span class="frame"><i class="sprite"></i><b id="flasks">3</b></span><kbd data-bind="heal">F</kbd></button>
-        <button data-action="burst" class="item burst" aria-label="Lantern burst" aria-describedby="charges" title="Lantern burst (Q)"><span class="frame"><i class="sprite"></i><b id="charges">2</b></span><kbd data-bind="burst">Q</kbd></button>
-      </section>
-      <section class="weapon" aria-label="Halligan axe">
-        <div class="attack-list">
-          <button data-action="light" aria-label="Light attack" title="Light attack (J)"><svg><use href="#swipe"/></svg><svg class="keys"><use href="#mouse"/></svg><kbd data-bind="light">J</kbd></button>
-          <button data-action="heavy" aria-label="Heavy attack" title="Heavy attack (K)"><svg><use href="#chop"/></svg><svg class="keys mirror"><use href="#mouse"/></svg><kbd data-bind="heavy">K</kbd></button>
-        </div>
-        <button class="item axe" data-action="light" aria-label="Swing axe" title="Ember-forged Halligan axe"><span class="frame"><i class="sprite"></i></span></button>
-      </section>
-      <section class="boss" aria-label="Encounter">
-        <div id="notice" role="status" aria-live="polite"></div>
-        <button id="use" data-action="use" hidden><kbd data-bind="start" data-use></kbd><span></span></button>
-        <div class="boss-heading"><svg><use href="#ornament"/></svg><h1>Ash Fiend</h1><svg><use href="#ornament"/></svg></div>
-        <button id="switch" data-action="next" aria-label="Switch target" hidden><kbd class="keys">Tab</kbd><kbd class="controller">R ↔</kbd><span class="finger">↔</span>Switch target</button>
-        <div class="rail">
-          <div id="boss-health" class="meter health" role="meter" aria-label="Ash Fiend health" aria-valuemin="0" aria-valuemax="680">
-            <i class="loss"></i><i class="fill"></i>
-          </div>
-          <span id="damage" aria-hidden="true"></span>
-        </div>
-        <div class="instructions">
-          <span class="move" aria-label="Move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
-          <button class="engage" data-action="start"><kbd data-bind="start">Enter</kbd><b>Fight</b></button>
-          <button data-action="roll" title="Dodge" aria-label="Dodge"><kbd data-bind="roll">Space</kbd><svg><use href="#roll"/></svg></button>
-        </div>
-        <div class="combat-hints">
-          <button data-action="roll" title="Dodge" aria-label="Dodge"><kbd data-bind="roll"></kbd><svg><use href="#roll"/></svg></button>
-          <button data-action="lock" title="Target lock" aria-label="Target lock"><kbd data-bind="lock"></kbd><svg><use href="#lock"/></svg></button>
-        </div>
-      </section>
-      <section class="touch" aria-label="Touch controls">
-        <div id="stick" aria-label="Move"><span></span></div>
-        <button class="roll" data-action="roll" aria-label="Dodge"><svg><use href="#roll"/></svg></button>
-        <button class="heavy" data-action="heavy" aria-label="Heavy attack"><svg><use href="#chop"/></svg></button>
-      </section>
-    </main>
-    <dialog id="panel" aria-labelledby="heading">
-      <div class="paper">
-        <h2 id="heading">Paused</h2>
-        <div class="divider"></div>
-        <section id="options">
-          <div class="links">
-            <button data-action="help"><svg><use href="#keyboard"/></svg>Controls</button>
-            <button data-action="map" class="journey"><svg><use href="#map"/></svg>Map</button>
-            <button id="mode" data-action="mode">Parish</button>
-          </div>
-          <div class="settings">
-            <button data-action="mute" aria-label="Mute"><svg><use href="#sound-on"/></svg></button>
-            <button data-action="motion">Motion <em>Full</em></button>
-            <button data-action="quality">Graphics <em>High</em></button>
-          </div>
-          <div id="vigils" hidden>
-            <button aria-label="Previous vigil">‹</button>
-            <span aria-live="polite"></span>
-            <button aria-label="Next vigil">›</button>
-          </div>
-        </section>
-        <section id="guide" hidden>
-          <div class="pad-heading" id="pad-name"></div>
-          <div class="pairs">
-            <div>Move <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span class="controller">L</span><span class="finger">Stick</span></div>
-            <div>Look <span class="keys"><svg aria-label="Drag"><use href="#drag"/></svg><kbd>←↑↓→</kbd></span><span class="controller">R</span><span class="finger">Drag</span></div>
-            <div>Sprint <span><span class="controller">Toggle</span><kbd data-bind="sprint"></kbd><span class="finger">Extend stick</span></span></div>
-            <div>Lock <span><svg class="keys" aria-label="Middle click"><use href="#mouse-middle"/></svg><kbd data-bind="lock"></kbd><svg class="finger"><use href="#lock"/></svg></span></div>
-            <div>Light <span><svg class="keys" aria-label="Left click"><use href="#mouse"/></svg><kbd data-bind="light"></kbd><i class="finger axe icon"></i></span></div>
-            <div>Heavy <span><svg class="keys mirror" aria-label="Right click"><use href="#mouse"/></svg><kbd data-bind="heavy"></kbd><svg class="finger"><use href="#chop"/></svg></span></div>
-            <div>Dodge <kbd data-bind="roll"></kbd><svg class="finger"><use href="#roll"/></svg></div>
-            <div>Heal <kbd data-bind="heal"></kbd><i class="finger heal icon"></i></div>
-            <div>Burst <span><kbd data-bind="burst"></kbd><kbd class="controller" data-bind="alt"></kbd><i class="finger burst icon"></i></span></div>
-            <div>Pause <kbd data-bind="pause"></kbd><svg class="finger"><use href="#pause"/></svg></div>
-            <div class="journey">Interact <kbd data-bind="start" data-use></kbd><span class="finger">Tap</span></div>
-            <div class="journey">Map <kbd data-bind="map"></kbd><svg class="finger"><use href="#map"/></svg></div>
-            <div class="journey">Switch target <span class="keys"><kbd>Tab</kbd> / Wheel</span><span class="controller">Flick R ↔</span><span class="finger">Swipe ↔</span></div>
-          </div>
-        </section>
-        <section id="chart" hidden></section>
-        <section id="result" hidden>
-          <div class="record">
-            <div><strong></strong><span></span></div>
-            <div><strong></strong><span></span></div>
-            <div><strong></strong><span></span></div>
-          </div>
-        </section>
-        <div class="dialog-actions">
-          <button id="primary" class="primary" data-action="start">Resume</button>
-          <button id="restart" data-action="retry">Restart</button>
-        </div>
-        <div class="pad-nav"><svg><use href="#dpad"/></svg><kbd data-bind="start"></kbd> Select <span><kbd data-bind="roll"></kbd> Back</span></div>
-      </div>
-    </dialog>
-    <div id="loading" role="status"><div class="crest"></div><span>Ashfall</span></div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+<html lang=en>
+<head>
+<meta charset=UTF-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name=theme-color content=#0b1014>
+<link rel=icon href=data:,>
+<title>Ashfall • St. Jude Parish</title>
+</head>
+<body>
+<canvas id=game aria-label="Ashfall, a third-person adventure at St. Jude Parish"></canvas>
+<svg aria-hidden=true></svg>
+<main id=h hidden></main>
+<dialog id=panel aria-labelledby=hd></dialog>
+<div id=loading role=status><div class=c></div><span>Ashfall</span></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
 </html>

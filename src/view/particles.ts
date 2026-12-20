@@ -1,227 +1,60 @@
-import {
-  AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry,
-  Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Object3D,
-} from 'three'
-import { floorAt, type GateState } from '../game/layout.ts'
-import { randomSource } from '../game/math.ts'
-
-const count = 2200
-const rnd = randomSource(942)
-const geo = new PlaneGeometry(1, 1)
-
-// Bright cutting sparks, tumbling fragments, cooling motes.
-const debris = {
-  glass: [0xa8f5ff, 0x3ba5eb, 0xff9d38],
-  iron: [0xffde9a, 0xafd0e5, 0xff6820],
-  fire: [0xffb339, 0xff6220, 0xff3709],
-  hurt: [0xff551a, 0xc9250c, 0xf5230b],
-  stone: [0xffcd6f, 0xbe8756, 0xfa4e11],
+import*as T from'three'
+import{floorAt,type GateState}from'../game/layout.ts'
+import{randomSource}from'../game/math.ts'
+import{fx,iba,instancedQuad,v3}from'./atmosphere.ts'
+type N=number
+type V=T.Vector3
+const{abs,cos,max,min,PI,round,sin,sqrt}=Math,C=2200,R=randomSource(942),ms=(v:V,k:N)=>v.multiplyScalar(k)
+const deb={glass:[0xa8f5ff,0x3ba5eb,0xff9d38],iron:[0xffde9a,0xafd0e5,0xff6820],fire:[0xffb339,0xff6220,0xff3709],hurt:[0xff551a,0xc9250c,0xf5230b],stone:[0xffcd6f,0xbe8756,0xfa4e11]}
+export class Particles{
+q=Array.from({length:C},()=>({p:v3(),velocity:v3(),c:new T.Color(),g:0,floor:0,d:0,a:0,l:0,s:0,t:0,k:0}))
+o=iba(C,3,1);speed=iba(C,3,1);c=iba(C,3,1);p=iba(C,2,1);g=instancedQuad(0,{o:this.o,speed:this.speed,c:this.c,p:this.p});i=0
+constructor(sc:T.Object3D){
+fx(sc,this.g,8,{},
+'A V o,speed,c;A W p;Y W v;Y V l;Y F s,f;@Q e=M*Q(o,1.);W u=(E*Q(speed,0.)).xy;F t=L(u),w=X(p.x,-e.z*.0022);W d=t>1e-4?u/t:W(0.,1.);f=p.y;s=t/X(1e-4,w+t);e.xy+=W(-d.y,d.x)*(uv.x-.5)*w+d*((uv.y-.5)*w+(uv.y-1.)*t);G=P*e;l=c*S(.25,1.45,-e.z);v=uv;',
+'Y W v;Y V l;Y F s,f;@W d=v*2.-1.;if(f>0.){F m=d.x+.27*d.y,h=m<0.?f:1.-f;C=Q(l*(.15+h*h),I(.59,.92,B(m)+B(d.y)));return;}d.y=X(d.y-s,0.)/X(.08,1.-s)+min(d.y-s,0.)/(1.+s);d.x*=1.-.94*min(0.,d.y)*s;F a=X(1.-dot(d,d),0.),k=a*a;C=Q(l+.12*s*k*X(X(l.r,l.g),l.b),k);',0,1)
 }
-
-class Particle {
-  position = new Vector3()
-  velocity = new Vector3()
-  color = new Color()
-  gravity = 0
-  floor = 0
-  drag = 0
-  age = 0
-  life = 0
-  size = 0
-  trail = 0
-  shape: 'spark' | 'chip' | 'dust' = 'spark'
+emit(pos:V,col:N,lum:N,sz:N,lf:N,g:N,tr:N,d=.6,fl=0){
+const t=this,p=t.q[t.i];t.i=(t.i+1)%C;p.p.copy(pos);p.c.setHex(col).multiplyScalar(lum)
+p.s=sz;p.k=p.a=0;p.l=lf;p.g=g;p.floor=fl;p.t=tr;p.d=d;return p
 }
-
-// One draw call for ballistic sparks, cinders, drifting ash and splashes. Tail
-// length follows the particle's projected velocity rather than the frame rate.
-export class Particles {
-  private pool = Array.from({ length: count }, () => new Particle())
-  private origin = new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage)
-  private speed = new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage)
-  private rgb = new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage)
-  private sprite = new InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(DynamicDrawUsage)
-  private geometry = new InstancedBufferGeometry()
-  private next = 0
-
-  constructor(scene: Object3D) {
-    const g = this.geometry
-    g.setIndex(geo.index)
-    g.setAttribute('position', geo.getAttribute('position'))
-    g.setAttribute('uv', geo.getAttribute('uv'))
-    g.setAttribute('origin', this.origin)
-    g.setAttribute('speed', this.speed)
-    g.setAttribute('rgb', this.rgb)
-    g.setAttribute('sprite', this.sprite)
-    const sprites = new Mesh(g, new ShaderMaterial({
-      transparent: true, side: DoubleSide, forceSinglePass: true, depthWrite: false,
-      blending: AdditiveBlending,
-      vertexShader: `
-        attribute vec3 origin, speed, rgb;
-        attribute vec2 sprite;
-        varying vec2 vUv;
-        varying vec3 vLight;
-        varying float stretch, facet;
-        void main() {
-          vec4 eye = modelViewMatrix * vec4(origin,1.);
-          vec2 v = (viewMatrix * vec4(speed,0.)).xy;
-          float tail = length(v);
-          vec2 dir = tail > .0001 ? v / tail : vec2(0.,1.);
-          vec2 across = vec2(-dir.y, dir.x);
-          float width = max(sprite.x, -eye.z * 0.0022);
-          facet = sprite.y;
-          stretch = tail / max(.0001, width + tail);
-          eye.xy += across * position.x * width + dir * (position.y * width + (position.y - .5) * tail);
-          gl_Position = projectionMatrix * eye;
-          vLight = rgb * smoothstep(0.25,1.45,-eye.z);
-          vUv = uv;
-        }
-      `,
-      fragmentShader: `
-        varying vec2 vUv;
-        varying vec3 vLight;
-        varying float stretch, facet;
-        void main() {
-          vec2 d = vUv * 2. - 1.;
-          if (facet > 0.) {
-            // Two facets catch light as the fragment turns end over end.
-            float seam = d.x + .27 * d.y;
-            float cut = abs(seam) + abs(d.y);
-            float shine = seam < 0. ? facet : 1. - facet;
-            gl_FragColor = vec4(vLight * (.15 + shine * shine), 1. - smoothstep(.59, .92, cut));
-            return;
-          }
-          // Low-speed motes stay round. At speed the hottest point is at the
-          // leading end and the tail thins as it cools.
-          float head = 1. - stretch;
-          d.y = max(d.y - stretch, 0.) / max(.08, head)
-              + min(d.y - stretch, 0.) / (1. + stretch);
-          d.x *= 1. - .94 * min(0.,d.y) * stretch;
-          float a = max(1. - dot(d,d), 0.);
-          vec3 glint = .12 * stretch * a*a * vec3(max(max(vLight.r,vLight.g),vLight.b));
-          gl_FragColor = vec4(vLight + glint, a*a);
-        }
-      `,
-    }))
-    sprites.frustumCulled = false
-    sprites.renderOrder = 8
-    scene.add(sprites)
-  }
-
-  emit(position: Vector3, color: number, brightness: number, size: number, life: number,
-    gravity: number, trail: number, drag = 0.6) {
-    const p = this.pool[this.next]
-    this.next = (this.next + 1) % count
-    p.position.copy(position)
-    p.color.setHex(color).multiplyScalar(brightness)
-    p.size = size
-    p.shape = 'spark'
-    p.age = 0
-    p.life = life
-    p.gravity = gravity
-    p.floor = 0
-    p.trail = trail
-    p.drag = drag
-    return p
-  }
-
-  impact(at: Vector3, direction: Vector3, floor: number, material: keyof typeof debris, heavy: boolean, reduced: boolean) {
-    const [spark, chip, ember] = debris[material]
-    const low = at.y - floor < .32
-    const strength = (heavy ? 1.25 : 1) * (reduced ? .7 : 1)
-    const n = Math.round((heavy ? 98 : 68) * (reduced ? .45 : 1))
-    for (let i = 0; i < n; i++) {
-      // A fast, tight fan along the cut. Heavier fragments scatter to the
-      // sides and fall, then a few sparks hang in the disturbed air.
-      const slicing = i < n * .45, falling = !slicing && i < n * .75
-      const p = slicing
-        ? this.emit(at, spark, 3 + 6 * rnd(), .017 + .027 * rnd(), .14 + rnd() * .28, 9, .027 + .035 * rnd(), 3.8)
-        : falling
-          ? this.emit(at, chip, 2 + 4 * rnd(), .045 + .071 * rnd(), .37 + rnd() * .48, 15, .018, 1.86)
-          : this.emit(at, ember, 3 + 4 * rnd(), .016 + .019 * rnd(), .48 + rnd() * .65, .55, .023, 3.2)
-      p.floor = floor
-      if (falling) p.shape = 'chip'
-      const spread = slicing ? .38 + rnd() * .92 : 1.6
-      p.velocity.set(rnd() - .5, rnd() - .41, rnd() - .5).multiplyScalar(spread)
-      const thrust = slicing ? (i % 5 ? 1 : -.52) : .25
-      p.velocity.addScaledVector(direction, thrust).normalize()
-      if (low) p.velocity.y = Math.abs(p.velocity.y) * .65 + .12
-      const speed = slicing ? 8 + 10 * rnd() : falling ? 2.1 + 5.2 * rnd() : 1 + 4.4 * rnd()
-      p.velocity.multiplyScalar(speed * strength)
-      if (!slicing) p.velocity.y += falling ? 1.92 : 1.15
-    }
-    // A small expanding dust veil at the contact point, strongest on stone.
-    for (let i = 0; i < (low ? 10 : 5); i++) {
-      const p = this.emit(at, material === 'glass' ? 0x9dcde1 : 0xcf9975,
-        .14 * strength, .42 + rnd() * .54, .21 + rnd() * .23, .13, 0, 4)
-      p.shape = 'dust'
-      p.floor = floor
-      p.velocity.set((rnd() - .5) * 6, rnd() * 2, (rnd() - .5) * 6).addScaledVector(direction, 1.65)
-    }
-  }
-
-  burst(at: Vector3, n: number, color: number, velocity: number, gravity: number, size: number, duration: number, floor = 0) {
-    for (let i = 0; i < n; i++) {
-      const p = this.emit(at, color, 1.5 + rnd() * 6, size * (0.38 + 0.83 * rnd()),
-        duration * (0.24 + rnd() * 0.81), gravity, 0.017 + rnd() * 0.029, 1.59)
-      p.floor = floor
-      const angle = rnd() * Math.PI * 2
-      const y = at.y - floor < 0.3 ? 0.15 + rnd() * 0.85 : rnd() * 1.61 - 0.56
-      const r = Math.sqrt(Math.max(0, 1 - y * y))
-      p.velocity.set(r * Math.sin(angle), y, r * Math.cos(angle)).multiplyScalar(velocity * (0.35 + 0.8 * rnd()))
-    }
-  }
-
-  cinder(at: Vector3, blue = false) {
-    const p = this.emit(at, blue ? 0x57c5ff : rnd() < 0.54 ? 0xffb64d : 0xff5c0b,
-      2 + rnd() * 6, rnd() * 0.017 + 0.004, 0.25 + rnd() * 1.11, -0.46, 0.026)
-    p.position.x += rnd() * 0.19 - 0.095
-    p.position.y += rnd() * 0.25
-    p.velocity.set(rnd() * 1.36 - 0.48, 0.28 + rnd() * 1.61, rnd() * 0.92 - 0.46)
-  }
-
-  update(dt: number, gates?: GateState) {
-    let n = 0
-    for (const p of this.pool) {
-      if (p.age >= p.life) continue
-      p.age += dt
-      p.velocity.y -= dt * p.gravity
-      p.position.addScaledVector(p.velocity, dt)
-      // Sparks bounce at their own elevation, even after the camera has
-      // climbed a flight. Retire them at a wall or a discontinuous ledge.
-      if (gates && p.gravity > 0) {
-        const floor = floorAt(p.position, gates)
-        if (floor === undefined || Math.abs(floor - p.floor) > .4) {
-          p.life = 0
-          continue
-        }
-        p.floor = floor
-      }
-      if (p.position.y < p.floor + 0.015 && p.velocity.y < 0) {
-        p.position.y = p.floor + 0.015
-        p.velocity.y *= -0.36
-        p.velocity.multiplyScalar(0.8)
-      }
-      p.velocity.multiplyScalar(Math.max(0, 1 - dt * p.drag))
-      const f = Math.max(0, 1 - p.age / p.life)
-      const lum = f * (0.83 + 0.17 * Math.cos(p.age * 35))
-      this.origin.setXYZ(n, p.position.x, p.position.y, p.position.z)
-      this.rgb.setXYZ(n, p.color.r * lum, p.color.g * lum, p.color.b * lum)
-      const trail = Math.min(p.age, p.trail)
-      this.speed.setXYZ(n, p.velocity.x * trail, p.velocity.y * trail, p.velocity.z * trail)
-      const scale = p.shape === 'dust' ? 1.5 - f : .33 + .67 * f
-      const facet = p.shape === 'chip' ? .51 + .49 * Math.cos((p.age + p.size) * 47) : 0
-      this.sprite.setXY(n, p.size * scale, facet)
-      n++
-    }
-    this.geometry.instanceCount = n
-    for (const data of [this.origin, this.rgb, this.speed, this.sprite]) {
-      data.clearUpdateRanges()
-      data.addUpdateRange(0, n * data.itemSize)
-      data.needsUpdate = true
-    }
-  }
-
-  clear() {
-    for (const p of this.pool) p.life = 0
-  }
+impact(at:V,dir:V,fl:N,mat:keyof typeof deb,hv:boolean,rd:boolean){
+const[sk,ch,em]=deb[mat],low=at.y-fl<.32,st=(hv?1.25:1)*(rd?.7:1),n=round((hv?98:68)*(rd?.45:1)),E=(c:N,l:N,s:N,t:N,g:N,r:N,d:N)=>this.emit(at,c,l,s,t,g,r,d,fl)
+for(let i=0;i<n;i++){
+const sl=i<n*.45,fa=!sl&&i<n*.75,p=sl?E(sk,3+6*R(),.017+.027*R(),.14+R()*.28,9,.027+.035*R(),3.8):fa?E(ch,2+4*R(),.045+.071*R(),.37+R()*.48,15,.018,1.86):E(em,3+4*R(),.016+.019*R(),.48+R()*.65,.55,.023,3.2)
+if(fa)p.k=1
+const v=p.velocity,sp=sl?.38+R()*.92:1.6
+ms(v.set(R()-.5,R()-.41,R()-.5),sp).addScaledVector(dir,sl?(i%5?1:-.52):.25).normalize()
+if(low)v.y=abs(v.y)*.65+.12
+ms(v,(sl?8+10*R():fa?2.1+5.2*R():1+4.4*R())*st)
+if(!sl)v.y+=fa?1.92:1.15
+}
+for(let i=0;i<(low?10:5);i++){const p=E(mat==='glass'?0x9dcde1:0xcf9975,.14*st,.42+R()*.54,.21+R()*.23,.13,0,4);p.k=2;p.velocity.set((R()-.5)*6,R()*2,(R()-.5)*6).addScaledVector(dir,1.65)}
+}
+burst(at:V,n:N,col:N,vel:N,g:N,sz:N,dur:N,fl=0){
+for(let i=0;i<n;i++){
+const p=this.emit(at,col,1.5+R()*6,sz*(.38+.83*R()),dur*(.24+R()*.81),g,.017+R()*.029,1.59,fl)
+const a=R()*2*PI,y=at.y-fl<.3?.15+R()*.85:R()*1.61-.56,r=sqrt(max(0,1-y*y))
+ms(p.velocity.set(r*sin(a),y,r*cos(a)),vel*(.35+.8*R()))
+}
+}
+cinder(at:V,bl=!1){
+const p=this.emit(at,bl?0x57c5ff:R()<.54?0xffb64d:0xff5c0b,2+R()*6,R()*.017+.004,.25+R()*1.11,-.46,.026)
+p.p.x+=R()*.19-.095;p.p.y+=R()*.25;p.velocity.set(R()*1.36-.48,.28+R()*1.61,R()*.92-.46)
+}
+update(dt:N,gt?:GateState){
+const{o,c,speed,p:sp,g}=this;let n=0
+for(const q of this.q){
+if(q.a>=q.l)continue
+const v=q.velocity,p=q.p;q.a+=dt;v.y-=dt*q.g;p.addScaledVector(v,dt)
+if(gt&&q.g>0){const fl=floorAt(p,gt);if(fl==null||abs(fl-q.floor)>.4){q.l=0;continue}q.floor=fl}
+if(p.y<q.floor+.015&&v.y<0){p.y=q.floor+.015;v.y*=-.36;ms(v,.8)}
+ms(v,max(0,1-dt*q.d))
+const f=max(0,1-q.a/q.l),lm=f*(.83+.17*cos(q.a*35)),tr=min(q.a,q.t)
+o.setXYZ(n,p.x,p.y,p.z);c.setXYZ(n,q.c.r*lm,q.c.g*lm,q.c.b*lm);speed.setXYZ(n,v.x*tr,v.y*tr,v.z*tr)
+sp.setXY(n++,q.s*(q.k===2?1.5-f:.33+.67*f),q.k===1?.51+.49*cos((q.a+q.s)*47):0)
+}
+g.instanceCount=n;for(const d of[o,c,speed,sp]){d.clearUpdateRanges();d.addUpdateRange(0,n*d.itemSize);d.needsUpdate=!0}
+}
+clear(){for(const q of this.q)q.l=0}
 }

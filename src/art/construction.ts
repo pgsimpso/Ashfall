@@ -1,101 +1,42 @@
-import { PlaneGeometry, type Group, type Material } from 'three'
-import type { Flight } from '../game/stairs.ts'
-import type { Point } from '../game/math.ts'
-import type { Materials } from './materials.ts'
-import { tile } from './masonry.ts'
-import { batch, box, cylinder, group, link, mesh, type XYZ } from './model.ts'
+import*as E from'three'
+import type{Point as P}from'../game/math.ts'
+import type{Flight}from'../game/stairs.ts'
+import{tile as T}from'./masonry.ts'
+import type{Materials as K}from'./materials.ts'
+import{batched,box as B,cylinder as C,cyls,link as L,mesh,type XYZ as Q}from'./model.ts'
 
-export function paving(parent: Group, surface: Material, x: number, y: number, z: number, w: number, d: number) {
-  const shape = new PlaneGeometry(w, d)
-  tile(shape, w / 3, d / 3)
-  const panel = mesh(parent, shape, surface, [x, y, z])
-  panel.rotation.x = -Math.PI / 2
-  panel.castShadow = false
-  return panel
-}
-
-export function block(parent: Group, surface: Material, at: XYZ, size: XYZ) {
-  const p = box(parent, surface, at, size)
-  tile(p.geometry, Math.max(size[0], size[2]) / 3.6, size[1] / 3.6)
-  return p
-}
-
-export function rail(root: Group, m: Materials, start: XYZ, end: XYZ, fence = false,
-  posts: 'all' | 'skipFirst' | 'interior' = 'all') {
-  const [x, y, z] = start
-  const [a, b, c] = end
-  const steps = Math.ceil(Math.hypot(a - x, c - z) / (fence ? 0.29 : 2.2))
-  for (let i = posts === 'all' ? 0 : 1; i <= steps - (posts === 'interior' ? 1 : 0); i++) {
-    const u = i / steps
-    const px = x + (a - x) * u, py = y + (b - y) * u, pz = z + (c - z) * u
-    const main = !fence || i % 7 === 0
-    cylinder(root, m.iron, [px, py + 0.52, pz], main ? 0.054 : 0.021, main ? 0.049 : 0.019, 1.11, 6)
-    if (fence) cylinder(root, m.iron, [px, py + 1.13, pz], main ? 0.097 : 0.051, 0.001, main ? 0.32 : 0.17, 4)
+type N=number
+type G=E.Group
+type M=E.Material
+const{abs,ceil,max,min,PI}=Math,H=[.37,1.02],U=[-1,1]
+export const paving=(p:G,m:M,x:N,y:N,z:N,w:N,d:N)=>{const o=mesh(p,T(new E.PlaneGeometry(w,d),w/3,d/3),m,[x,y,z]);return o.rotation.x=-PI/2,o.castShadow=!1,o},
+ block=(p:G,m:M,a:Q,s:Q)=>{const o=B(p,m,a,s);return T(o.geometry,max(s[0],s[2])/3.6,s[1]/3.6),o},
+ rail=(r:G,m:K,[x,y,z]:Q,[X,Y,Z]:Q,f=!1,p:'all'|'skipFirst'|'interior'='all')=>{
+  const n=ceil(Math.hypot(X-x,Z-z)/(f?.29:2.2)),I=m.iron
+  for(let i=+(p>'b');i<=n-+(p[0]==='i');i++){
+   const u=i/n,a=x+(X-x)*u,b=y+(Y-y)*u,c=z+(Z-z)*u,k=!f||!(i%7)
+   C(r,I,[a,b+.52,c],k?.054:.021,k?.049:.019,1.11,6);f&&C(r,I,[a,b+1.13,c],k?.097:.051,.001,k?.32:.17,4)
   }
-  for (const h of [0.37, 1.02]) link(root, fence ? m.iron : m.brass, [x, y + h, z], [a, b + h, c], 0.048, 0.048, 8)
-}
-
-export function stairs(root: Group, m: Materials, flight: Flight) {
-  const { x, width, count, run, rise, y1, y2, z1, z2, tread } = flight
-  for (let i = 0; i < count; i++) {
-    const y = tread(i), z = z1 + run * (i + .5)
-    const slab = box(root, m.cut, [x, y - .18, z], [width, .36, run + .008], .012)
-    tile(slab.geometry, width / 2, .24)
-    const nose = z - Math.sign(rise) * (run / 2 - .036)
-    box(root, m.bronze, [x, y - .004, nose], [width - .04, .012, .032])
-  }
-  // Anchor the intermediate posts in tread centres. The newels stand on the
-  // flat landings so their cast feet don't straddle a riser.
-  const bays = Math.ceil((z2 - z1) / 2.1)
-  for (const side of [-1, 1]) {
-    const edge = x + (width / 2 - .16) * side
-    const posts: XYZ[] = []
-    for (let i = 0; i <= bays; i++) {
-      const index = Math.floor(i * count / bays)
-      const z = i === 0 ? z1 - .14 : i === bays ? z2 + .14 : z1 + run * (index + .5)
-      const y = i === 0 ? y1 : i === bays ? y2 : tread(index)
-      posts.push([edge, y, z])
-      cylinder(root, m.iron, [edge, y + .028, z], .112, .09, .056, 8)
-      cylinder(root, m.iron, [edge, y + .55, z], .06, .05, 1.01, 8)
-      for (const h of [.121, .37, 1.02]) cylinder(root, m.bronze, [edge, y + h, z], .079, .079, .13, 8)
-    }
-    for (let i = 1; i < posts.length; i++) {
-      const [, y, z] = posts[i - 1], [, b, c] = posts[i]
-      for (const h of [.37, 1.02]) link(root, m.brass, [edge, y + h, z], [edge, b + h, c], .045)
-    }
-  }
-}
-
-// The shoulder camera can straddle a shortcut leaf despite the normal wall
-// adjustment. Clip its sightline to the thickness of the open door, then
-// check whether that interval overlaps the hinge-to-tip span over the steps.
-export function doorVisible(hingeX: number, hero: Point, camera: Point) {
-  const dx = camera.x - hero.x
-  if (dx === 0 && Math.abs(hingeX - hero.x) > .23) return true
-  const a = dx === 0 ? 0 : (hingeX - .23 - hero.x) / dx
-  const b = dx === 0 ? 1 : (hingeX + .23 - hero.x) / dx
-  const start = Math.max(0, Math.min(a, b)), end = Math.min(1, Math.max(a, b))
-  if (start > end) return true
-  const z1 = hero.z + (camera.z - hero.z) * start
-  const z2 = hero.z + (camera.z - hero.z) * end
-  return Math.max(z1, z2) < -.25 || Math.min(z1, z2) > Math.abs(hingeX) + .31
-}
-
-export function doorPair(root: Group, m: Materials, z: number, width: number, height: number, red: Material) {
-  return [-1, 1].map(side => {
-    const hinge = group(root, side * width, 0, z)
-    const x = -side * width / 2
-    box(hinge, red, [x, height / 2, 0], [width, height, 0.23], 0.03)
-    for (let i = 0; i < 5; i++) {
-      box(hinge, red, [x + (i - 2) * width / 5, height / 2, 0], [width * 0.19, height - 0.1, 0.29], 0.022)
-    }
-    for (const y of [0.22, 1.27, height - 1, height - 0.17]) {
-      box(hinge, m.bronze, [x, y, 0], [width, 0.137, 0.33])
-      cylinder(hinge, m.bronze, [0, y, 0], .18, .18, .29, 12)
-      for (let i = 0; i < 6; i++) {
-        cylinder(hinge, m.brass, [-side * (i + 0.5) * width / 6, y, 0], 0.039, 0.039, 0.39, 8).rotation.x = 1.57
-      }
-    }
-    return batch(hinge)
+  H.map(h=>L(r,f?I:m.brass,[x,y+h,z],[X,Y+h,Z],.048,.048,8))
+ },
+ stairs=(r:G,m:K,{x,width:w,count:n,run,rise,y1,y2,z1,z2,tread:tr}:Flight)=>{
+  const Z=m.bronze,q=ceil((z2-z1)/2.1)
+  for(let i=0;i<n;i++){const y=tr(i),z=z1+run*(i+.5);T(B(r,m.cut,[x,y-.18,z],[w,.36,run+.008],.012).geometry,w/2,.24);B(r,Z,[x,y-.004,z-Math.sign(rise)*(run/2-.036)],[w-.04,.012,.032])}
+  U.map(s=>{
+   const e=x+(w/2-.16)*s,ps:[N,N][]=[]
+   for(let i=0;i<=q;i++){
+    const k=i*n/q|0,[y,z]=!i?[y1,z1-.14]:i===q?[y2,z2+.14]:[tr(k),z1+run*(k+.5)]
+    ps.push([y,z]);cyls(r,m.iron,[[e,y+.028,z,.112,.09,.056,8],[e,y+.55,z,.06,.05,1.01,8]]);[.121,...H].map(h=>C(r,Z,[e,y+h,z],.079,.079,.13,8))
+   }
+   ps.slice(1).map(([b,c],i)=>H.map(h=>L(r,m.brass,[e,ps[i][0]+h,ps[i][1]],[e,b+h,c],.045)))
   })
-}
+ },
+ doorVisible=(x:N,h:P,c:P)=>{
+  const d=c.x-h.x,a=d?(x-.23-h.x)/d:0,b=d?(x+.23-h.x)/d:1,s=max(0,min(a,b)),e=min(1,max(a,b)),dz=c.z-h.z,p=h.z+dz*s,q=h.z+dz*e
+  return!d&&abs(x-h.x)>.23||s>e||max(p,q)<-.25||min(p,q)>abs(x)+.31
+ },
+ doorPair=(r:G,m:K,z:N,w:N,h:N,d:M)=>U.map(s=>batched(r,g=>{
+  const x=-s*w/2,Z=m.bronze;B(g,d,[x,h/2,0],[w,h,.23],.03)
+  for(let i=0;i<5;i++)B(g,d,[x+(i-2)*w/5,h/2,0],[w*.19,h-.1,.29],.022)
+  ;[.22,1.27,h-1,h-.17].map(y=>{B(g,Z,[x,y,0],[w,.137,.33]);C(g,Z,[0,y,0],.18,.18,.29,12);for(let i=0;i<6;i++)C(g,m.brass,[-s*(i+.5)*w/6,y,0],.039,.039,.39,8,1.57)})
+ },s*w,0,z))

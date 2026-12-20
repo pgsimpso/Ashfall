@@ -1,192 +1,152 @@
-import { CircleGeometry, PointLight, type Group } from 'three'
-import { bowl } from '../game/layout.ts'
+import { CircleGeometry, DoubleSide, MeshBasicMaterial, type Group as Gr, type Material as Mt } from 'three'
 import type { Parish } from '../game/parish.ts'
-import { ramp } from '../game/math.ts'
 import { flame, halo } from '../view/flame.ts'
 import type { WetFloor } from '../view/wetFloor.ts'
-import { block, paving, rail } from './construction.ts'
-import { shell } from './vault.ts'
-import { pipework } from './services.ts'
-import { spillways } from './outlets.ts'
+import { block, paving, rail as R } from './construction.ts'
+import { arch as A, archWall, archY, tile } from './masonry.ts'
+import { tint, type Materials as Ms } from './materials.ts'
+import { batched as D, box, cylinder, grid, group as G, hoop as O, link as L, loft, mesh, plate as P, ptLight, sweep, tau, type Clock } from './model.ts'
 import { pierLights } from './waterworks.ts'
-import { arch, tile } from './masonry.ts'
-import type { Materials } from './materials.ts'
-import { batch, box, cylinder, group, hoop, link, loft, mesh, tau, type XYZ } from './model.ts'
 
-// Trace each bank in one coordinate frame so the catwalks and circular
-// platform share corner posts, including at the two asymmetric junctions.
-export function pumpRails(deck: Group, m: Materials) {
-  type Corner = [x: number, z: number]
-  function run(path: Corner[], close = false) {
-    if (close) path.push(path[0])
-    for (let i = 1; i < path.length; i++) {
-      const [x, z] = path[i - 1], [u, v] = path[i]
-      const posts = i === 1 ? 'all' : close && i === path.length - 1 ? 'interior' : 'skipFirst'
-      rail(deck, m, [x, 0, z], [u, 0, v], false, posts)
-    }
-  }
-  const radius = 10.16
-  const entry = Math.asin(2.32 / radius), exit = Math.asin(2.22 / radius)
-  function rim(start: number, end: number): Corner[] {
-    const n = Math.ceil(Math.abs(end - start) * radius / 1.52)
-    return Array.from({ length: n + 1 }, (_, i) => {
-      const a = start + (end - start) * i / n
-      return [bowl.x + radius * Math.sin(a), bowl.z + radius * Math.cos(a)]
-    })
-  }
-  run([[18.56, -2.98], [18.56, -14.42], [22.68, -14.42],
-    ...rim(-entry, -Math.PI / 2 + exit), [15, -39.78]])
-  run([[15, -44.22], ...rim(tau * .75 - exit, entry), [27.32, -26.11],
-    [39.56, -26.11], [39.56, -27.44], [49.44, -27.44], [49.44, -3.56],
-    [39.56, -3.56], [39.56, -5.89], [31.44, -5.89], [31.44, -2.98]])
-  run([[31.44, -10.11], [39.56, -10.11], [39.56, -21.89],
-    [27.32, -21.89], [27.32, -14.42], [31.44, -14.42]], true)
-  for (const z of [-44.22, -39.78]) run([[2.34, z], [14.4, z]])
+type N = number
+const {abs,asin,ceil,cos,sin} = Math, H = tau/4, X = 25, Q = -42, T = 24.76, J = 1.57, V = -39.08,
+  PX = [16.1,34.35], PZ = [-15.9,-31.17,-51.9],
+  E = (n:N,f:(i:N,a:N)=>void) => { for (let i=0;i<n;i++) f(i,i*tau/n) },
+  M = (f:(v:N)=>void,...a:N[]) => a.map(f), S = (f:(s:N)=>void) => (f(-1),f(1)),
+  F = (f:typeof block) => (p:Gr,m:Mt,...a:N[]) => E(a.length/6,i=>f(p,m,[a[i*=6],a[i+1],a[i+2]],[a[i+3],a[i+4],a[i+5]])),
+  B = F(box), K = F(block), C = (p:Gr,m:Mt,...[x,y,z,r,h,s,t,rx]:N[]) => cylinder(p,m,[x,y,z],r,t||r,h,s,rx),
+  cr = (...[x,r,b,h]:N[]) => b+archY(h,(1-abs(x/r))**.5),
+  ol = (r:N,s:N,b:N,h:N,p=[-r,s,r,s]) => (E(33,i=>p.push(i=(16-i)*r/16,cr(i,r,b,h))),p)
+export const outletWidth = 8.4, sillHeight = -1.05, outlets = [
+  [X,-57.16,0,20],[45,-57.16,0,20],[56.02,-41.6,-H,20.74],[56.02,-23.53,-H,15.27],[15.21,-23.53,H,15.27],
+] as const
+
+export function shell(d:Gr,m:Ms) {
+  const c = tint(m.stone,0x748585,{side:DoubleSide,roughness:.61}), {cut:U,iron:I} = m, Y = 5.38, W = 14.76, Z = -2.29, o = G(d,X,0,-2.58)
+  K(d,c,
+    0,.985,-18.42,30.42,15.97,37.05,0,-.545,6.92,21.4,12.91,14.08,0,6.97,1.97,10.12,3.94,4.06,0,-.515,27.4,22.1,12.97,27.25,
+    20.8,-.515,18.86,19.6,12.97,11.72,-8.9,.945,Q,13.2,15.89,4.7,-15.11,.965,-22.36,.7,15.93,42.75,36,Y,-57.9,43,T,1.48,
+    56.81,Y,-30,1.58,T,56.8,W,Y,-19.9,.83,T,36,W,Y,-51.8,.83,T,12.6,W,12.555,Q,.83,10.41,9.1,36,17.98,-30,42.5,.78,57.1,
+    18.26,Y,Z,7.68,T,1.38,42.89,Y,Z,29.98,T,1.38,X,-3.565,Z,6.7,6.87,1.38,X,12.925,-2.28,6.7,10.25,1.45,
+    X,-3.655,4.1,5.72,6.69,16.1,-2.79,.955,Q,.99,15.91,8.02,8.75,8.155,Q,12.59,1.65,7.4)
+  archWall(o,c,6.33,8,2.85,4.21,3.58);A(o,U,2.85,4.21,3.58,.48,1.67,.23);A(o,I,2.86,4.21,3.58,.18,1.88,.23)
+  S(s=>{const z=Q+s*3.89,x=X+s*3.38
+    K(d,c,X+s*3.3,-.42,5.4,.8,13.16,14,X+s*8.49,-.595,5.52,10.01,12.81,15.04,6.1,1,Q+s*4.08,18.64,16,.96)
+    K(d,U,X+s*3.33,6.24,5.4,.8,.2,14);M(h=>B(d,U,5.94,h,Q+s*3.61,18.68,.23,.37),1.11,3.7,5.49)
+    R(d,m,[x,6.34,-.38],[x,6.34,12],!0);R(d,m,[-2.27,9,z],[14.38,9,z],!0);R(d,m,[-2.27,9,z],[-2.27,9,Q+s*3.11],!0,'skipFirst')})
+  ;[[25.22,9.47],[45.14,10.86]].map(([x,w])=>tile(mesh(d,grid(40,4,(u,v,p)=>p.set(x+(u=2*u-1)*w,cr(u,1,8.51,8.89),-57.9+v*55.72)),c).geometry,7.66,14.53))
+  PZ.map(z=>(tile(C(d,c,55.4,1.1,z,1.2,15.7,16,.94).geometry,2,5.7),A(G(d,45.14,0,z),U,9.84,8.47,8.23,.93,1.36,0,11),
+    M(x=>M(h=>C(d,U,x,h,z,1.12,.48,12,1.37),7.25,7.7,8.26),...PX,55.4)))
+  ;[[-9.2,6.22],[-23.53,7.13],[-41.6,9.82]].map(([z,r])=>PX.map(x=>A(G(d,x,0,z,H),U,r,8.23,6.38,.78,1.16,0,10)))
+  M(x=>{const r=G(d,x,0,Q,H);A(r,U,3.16,3.85,2.65,.61,.68,0);S(s=>C(r,I,3.36*s,0,0,.39,7.95,16,.33))},2.82,8.18,13.52)
+  R(d,m,[2.79,9,-45.89],[2.79,9,-38.11])
 }
 
-export function cistern(parent: Group, ground: Group, m: Materials, floor: WetFloor, clock: { value: number }, parish: Parish) {
-  const structure = group(parent)
-  const deck = group(structure, 0, -9, 0)
-  paving(ground, floor.slate, 25, -9, -8.8, 13.2, 11.6)
-  paving(ground, floor.slate, 44.5, -9, -15.5, 10.2, 24.2)
-  const disc = new CircleGeometry(10.26, 96)
-  tile(disc, 7, 7)
-  mesh(ground, disc, floor.stone, [bowl.x, -9, bowl.z]).rotation.x = -Math.PI / 2
-  const platform = group(deck, bowl.x, 0, bowl.z)
-  for (const [h, width, radius] of [[-5.23, 10.28, 9.82], [-0.38, 0.66, 10.14], [-1.2, 0.41, 10.1]]) {
-    const rim = cylinder(platform, m.iron, [0, h, 0], radius, radius, width, 72)
-    tile(rim.geometry, 20, 4)
-  }
-  for (const r of [4.15, 4.25, 9.64, 9.85]) hoop(platform, m.brass, [0, 0, 0], r, 0.024, 72).rotation.x = Math.PI / 2
-  pumpRails(deck, m)
-  for (const x of [18.56, 31.44]) {
-    for (const h of [.37, 1.02]) link(deck, m.bronze, [x, h, -2.97], [x, h, -3.13], .154, .091)
-  }
-  function walkway(x: number, z: number, length: number, width: number, heading = 0) {
-    const b = group(deck, x, 0, z)
-    b.rotation.y = Math.PI * heading / 2
-    const d = length / 2
-    const w = width / 2
-    // Recess the tread between the load-bearing bars. Brass joints and
-    // diagonal stringers break up long runs when seen from the opposite bank.
-    const plate = box(b, m.iron, [0, -.17, 0], [width, .22, length])
-    tile(plate.geometry, width / 2, length / 2)
-    for (let i = -9; i <= 9; i++) box(b, m.iron, [i * .21, -.03, 0], [.046, .073, length])
-    for (let i = -d + .09; i < d; i += .18) box(b, m.steel, [0, -.03, i], [width, .08, .035])
-    const bays = Math.ceil(length / 2.8), pitch = length / bays
-    for (let j = 0; j < bays; j++) {
-      const start = j * pitch - d
-      box(b, m.bronze, [0, -.014, start + .07], [width, .069, .14])
-      for (const side of [-1, 1]) {
-        const x = side * (w - .18)
-        const foot: XYZ = [x, -1.34, start + pitch / 2]
-        box(b, m.iron, foot, [.28, .18, pitch])
-        for (const z of [start, start + pitch]) link(b, m.steel, [x, -.34, z], foot, .087, .087, 4)
-        box(b, m.brass, [x * .85, .022, start + .07], [.081, .023, .08])
-      }
-    }
-    for (const s of [-1, 1]) {
-      const edge = s * (w - 0.1)
-      box(b, m.bronze, [edge, -0.11, 0], [0.23, 0.32, length])
-      box(b, m.iron, [edge * 0.92, -0.32, 0], [0.17, 0.67, length])
-    }
-  }
-  walkway(25, -23.32, 17.48, 4.84)
-  walkway(35.5, -8, 7.84, 4.42, 1)
-  walkway(33.41, -24, 12.04, 4.42, 1)
-  walkway(8.78, -42, 12.96, 4.64, 1)
-  for (const [x, z, width, depth] of [[25, -8.8, 13.2, 11.6], [44.5, -15.5, 10.2, 24.2]]) {
-    block(deck, m.stone, [x, -4.1, z], [width, 8.14, depth])
-  }
-  // Suspended signs hang clear of the deck. Square guides keep the moving
-  // grate on its tracks even after the player has raised it.
-  for (const side of [-1, 1]) {
-    const z = -42 + side * 2.57
-    box(deck, m.cut, [14.7, 1, z], [.62, 13.4, .62])
-    for (const h of [.34, 4.2, 7.18]) box(deck, m.bronze, [14.7, h, z], [.84, .23, .74])
-    link(deck, m.iron, [14.55, 4.14, z], [11.8, 7.35, z], .12)
-    for (const x of [14.5, 14.9]) box(deck, m.iron, [x, 3.66, z - side * .34], [.14, 7.4, .17])
-  }
-  // A divided header lets the grate slide up between the two faces.
-  for (const x of [14.41, 14.99]) box(deck, m.iron, [x, 4.37, -42], [.31, .27, 5.66])
-  const grate = group(parent, 14.7, -9, -42)
-  for (let i = -7; i <= 7; i++) cylinder(grate, m.iron, [0, 2.13, i * 0.29], 0.058, 0.058, 4.24, 6)
-  for (const y of [0.16, 1.31, 3.1, 3.94]) box(grate, m.bronze, [0, y, 0], [0.19, 0.119, 4.38])
-  batch(grate)
-  const valveZ = -39.08
-  const valve = group(parent, 15.23, -7.25, valveZ)
-  valve.rotation.y = Math.PI / 2
-  hoop(valve, m.brass, [0, 0, 0], .49, .069)
-  for (let i = 0; i < 6; i++) {
-    const a = i * tau / 6
-    link(valve, m.brass, [0, 0, 0], [.49 * Math.sin(a), .49 * Math.cos(a), 0], .034)
-  }
-  batch(valve)
-  box(deck, m.iron, [14.7, 1.75, -38.94], [.52, .72, 1])
-  link(deck, m.bronze, [14.91, 1.75, valveZ], [15.32, 1.75, valveZ], .13)
-  const glow = halo(parent, [15.48, -7.25, valveZ], 0xffbd44, 2.7, 0.8)
-  const lift = group(parent, 0, -9, -42)
-  box(lift, m.iron, [0, -0.22, 0], [4.54, 0.44, 4.78])
-  for (const r of [1.4, 1.5, 1.99]) hoop(lift, m.brass, [0, 0.01, 0], r, 0.037, 64).rotation.x = 1.57
-  for (const side of [-1, 1]) {
-    rail(lift, m, [-2.22, 0, side * 2.32], [2.22, 0, side * 2.32])
-    const z = -42 + side * 2.82
-    box(structure, m.iron, [0, 8.68, z], [5.28, .64, .9])
-    box(structure, m.iron, [side * 2.27, 8.68, -42], [.68, .56, 5.64])
-    for (const s of [-1, 1]) {
-      // Fixed guide rods end at the overhead frame. Only the shoes move.
-      cylinder(structure, m.cut, [s * 2.27, -4, z], .35, .31, 25.3, 12)
-      cylinder(structure, m.iron, [s * 1.78, -.78, z], .068, .068, 19, 10)
-      box(lift, m.bronze, [s * 1.78, -.22, side * 2.63], [.32, .38, .71])
-    }
-  }
-  batch(lift)
+export function pipework(d:Gr,{iron:I,bronze}:Ms) {
+  const q = tint(I,0xaf7953,{metalness:.48,roughness:.54})
+  ;[[17.86,5.64,-29.35],[35.97,5.64,-36],[51,3.87,-36]].map(([x,y,e])=>E(3,i=>{
+    const k=i&1,p=x+i*1.1,r=k?.42:.33,h=y+k*.12,f=r+.078
+    sweep(d,q,[p,h,-2.87,r,p,h,-5,r,p,h,e+3.5,r,p,h,e+1.4,r,p,h-.41,e+.36,r,p,h-1.44,e,r,p,-6,e,r],16,108)
+    C(d,I,p,h,-3.04,r+.11,.18,16,0,H);M(v=>C(d,I,p,v,e,f,.18),-1,1.65)
+    for (let z=-5;z>e+1.6;z-=4) {
+      M(o=>C(d,I,p,h,z+o,f,.101,16,0,H),-.065,.065);E(8,(_,a)=>C(d,bronze,p+(r+.042)*cos(a),h+(r+.042)*sin(a),z,.029,.29,6,0,H))
+      k&&z%8===-5&&(B(d,I,p,y-.53,z,3.93,.19,.22),S(s=>L(d,I,[p+s*1.86,y-.53,z],[p+s*1.86,15.8,z],.053)))
+    }}))
+}
 
-  // Repeating structural bays above the water. Leave the playable decks clear.
-  const litStone = pierLights(deck, m)
-  for (const x of [16.1, 34.35]) for (const z of [-15.9, -31.17, -51.9]) {
-    const col = cylinder(deck, litStone, [x, 1.21, z], 1, .895, 14.5, 15)
-    tile(col.geometry, 2.5, 5)
-    for (const y of [-1.77, 1.2]) cylinder(deck, m.iron, [x, y, z], 1.07, 1.07, .24)
-    if (x < 20) arch(group(deck, 25.2, 0, z), m.cut, 8.58, 8.47, 8.23, 1, 1.4, 0, 11)
+export function spillways(d:Gr,m:Ms) {
+  const {brass:Y,cut:U,iron:I,stone:W} = m, q = new MeshBasicMaterial({color:0xd1e8dc}), r = 4.2, c = -1.05, b = 2.58, h = 3.66
+  for (const [x,z,a,w] of outlets) {
+    const g = G(d,x,0,z,a)
+    P(g,m.black,ol(r,c,b,h),.16,0).position.z=.13;A(g,W,r,b,h,.69,.96,.41,10);A(g,Y,r,b,h,.095,.14,.85,8)
+    S(s=>{const k=s*4.58;K(g,W,k,-1.55,.43,.78,8.26,.94)
+      M(y=>(B(g,U,k,y,.43,1.13,.37,1.24),B(g,m.bronze,k,y-.23,.43,1,.1,1.14)),2.38,-1.17,-3.7)
+      M(u=>L(g,I,[s*u,5.21,0],[s*u,7,1.38],.12,.12,6),5.36,w/2-.42)})
+    K(g,U,0,-1.29,.47,8.4,.48,1,0,7.25,.72,w,.39,1.64);B(g,I,0,7,1.33,w,.17,.22)
+    E(21,i=>{const u=(i-10)*r/11,t=cr(u,r,b,h);C(g,m.steel,u,(t+c)/2,.45,.083,t-c,6);i%2||B(g,Y,u,.29,.607,.08,.08,.06)})
+    B(g,Y,0,.29,.5,8.4,.16,.16,0,b,.5,8.4,.16,.16);R(g,m,[-w/2,7.44,1.41],[w/2,7.44,1.41])
   }
-  shell(deck, m)
-  pipework(deck, m)
-  spillways(deck, m)
+  M(z=>M(x=>{const g=G(d,x,8.56,z,z>-3?H*2:0)
+    M(o=>{const v=G(g,o),y=o?3.34:5.16
+      P(v,U,ol(1.26,-.23,y,2.1),.36,0);P(v,q,ol(1,0,y,1.86),.05,0).position.z=.21
+      B(v,U,0,-.12,.14,2.84,.32,.49);O(v,I,[0,y+.61,.26],.55,.072,14);E(5,j=>B(v,I,0,(j||2)*y/4,.26,j?2:.1,j?.062:y,.12))},-3.02,0,3.02)
+    z<-3&&S(s=>(K(g,W,s*6.67,-3.8,.17,1.14,18.64,.49),M(y=>B(g,U,s*6.67,y,.17,1.45,.27,.75),-6.21,-.46,3.34)))},25.22,45.14),-57.16,-2.98)
+}
 
-  const brazier = group(platform, 0, 6.25, 0)
-  loft(brazier, m.bronze, [[-1, .41, .41], [-.62, 1, 1], [0, 2.4, 2.4], [.22, 2.7, 2.7],
-    [1.55, 3.25, 3.25], [1.88, 3.61, 3.61], [2, 3.66, 3.66]], 64)
-  for (const [y, r] of [[-0.68, 1.03], [0.22, 2.76], [1.61, 3.38], [2, 3.68]]) {
-    hoop(brazier, m.brass, [0, y, 0], r, 0.096, 64).rotation.x = 1.57
+export function pumpHouse(p:Gr,{black:Y,bronze:Z,candle,cut:U,iron:I,stone}:Ms) {
+  const f = G(p,X,0,-1.6), q = G(f,0,3.62,.2)
+  for (const [w,l,n,b,c,e] of [[f,-10.8,6,7.2,-1.61,-3.2],[G(p,14.35,0,-57.8,-H),0,3,6.8,1.16,0]] as const) {
+    const W=n*b,u=l+W/2
+    K(w,U,u,7.57,.12,W,.22,.65,u,8.38,.12,W,.48,.83,u,8.84,.12,W,.26,1.31)
+    E(n+1,i=>{const x=l+b*i
+      K(w,stone,x,(8.89+e)/2,.24,1.18,8.89-e,.72);C(w,Z,x,(8.22+e)/2,.89,.16,8.22-e,10)
+      M(y=>K(w,U,x,y,.31,1.45,.36,1.06),c,4.77,7.52,8.74);M(y=>C(w,I,x,y,.89,.23,.16,10),c,1.94,4.77,7.52)
+      if (i===n||w===f&&i===1) return
+      const v=G(w,x+b/2,c,.1),h=4.77-c
+      P(v,Y,[-1.82,0,-1.82,h,-1.54,h+1,0,h+2.08,1.54,h+1,1.82,h,1.82,0],.1,0)
+      A(v,U,1.8,h,2.02,.33,.56,.1,6);O(v,Z,[0,h+.78,.16],.55,.085,16);K(v,U,0,0,.29,b,.32,.85)
+      S(s=>(K(v,U,s*1.96,h/2,.1,.33,h,.56),B(v,Z,s*.79,h/2+.56,.23,.095,h+1.12,.12)))
+      E(12,j=>box(v,I,[0,h*(j+1)/12,.14],[3.62,.11,.28],0,.67))})
   }
-  for (let i = 0; i < 32; i++) {
-    const rib = group(brazier)
-    rib.rotation.y = i * tau / 32
-    link(rib, m.brass, [0, 0.13, 2.64], [0, 1.57, 3.29], 0.066, 0.135, 6)
-    if (i % 8 !== 4) continue
-    for (let j = 0; j < 22; j++) {
-      const ring = hoop(rib, m.iron, [0, 2 + j * 0.426, 3.41 + j * 0.068], 0.21, 0.073, 9)
-      ring.scale.y = 1.38
-      ring.rotation.y = (j % 2) * 1.57
-    }
-  }
-  cylinder(brazier, m.candle, [0, 1.98, 0], 3.51, 3.51, 0.077, 42)
-  batch(structure)
-  for (let i = 0; i < 14; i++) {
-    const a = i * tau / 14
-    flame(parent, [25 + Math.sin(a) * 2.4, -.81, -42 + 2.4 * Math.cos(a)], 2.85, 2.6 + Math.cos(a * 5), clock, 80 * i)
-  }
-  halo(parent, [25, 0.14, -42], 0xffbc72, 13, .72)
-  const light = new PointLight(0xffbc6b, 135, 18, 1.7)
-  light.position.set(25, -3.88, -42)
-  parent.add(light)
-  return () => {
-    lift.position.y = parish.gates.lift
-    const raised = parish.sluiceProgress
-    grate.position.y = -9 + ramp(0, 1, raised) * 4.6
-    valve.rotation.z = raised * tau * 1.5
-    glow.visible = !parish.file.sluice
-    glow.material.opacity = .7 + .3 * Math.sin(clock.value * 3)
+  A(f,U,2.86,-4.79,3.62,.62,.91,.19);C(q,Y,0,0,0,2.51,.21,40,0,H);C(q,Z,0,0,.32,.41,.3,12,.32,H)
+  M(r=>O(q,r>2.5?U:Z,[0,0,.3],r,.17,40),.45,2.22,2.63)
+  E(16,(_,a)=>{const s=G(q,0,0,.24,[0,0,a]);P(s,I,[0,.42,.16,.45,.73,2.04,.31,2.16],.09,0);C(s,Z,0,1.33,.13,.055,1.8,6,.082)})
+  S(s=>{const x=s*2.89
+    M(y=>(L(f,Z,[x,y,-.08],[x,y,8.55],.047),M(z=>L(f,I,[x,y,z],[x,y,z+.09],.065),.24,2.8,5.43,8.2)),-3.14,-3.38)
+    B(f,I,x,-3.26,8.63,.16,.56,.29)
+    M(z=>{const l=G(f,s*3.11,-2.16,z)
+      C(l,I,0,-.47,0,.15,.06,8,.13);C(l,Z,0,-.34,0,.075,.2,8,.09);C(l,candle,0,0,0,.12,.39,8)
+      S(a=>(C(l,I,0,a*.22,0,.16,.08,8,.15),S(k=>B(l,I,k*.094,0,a*.094,.026,.4,.026))))},1,5,9,12)
+    M(g=>sweep(f,Y,[3.6,7.5,1,.043,7.2,6.6-g,1.3,.043,10.8,5.6,.92,.043],6,10,void 0,s),1.3,1.7)})
+}
+
+export function pumpRails(d:Gr,m:Ms) {
+  const r = 10.16, u = asin(2.32/r), v = asin(2.22/r), a = 39.56, b = 31.44, c = 27.32, f = -14.42,
+    g = (s:N,e:N,n=ceil(abs(e-s)*r/1.52),p:N[]=[]) => (E(n+1,i=>p.push(X+r*sin(i=s+(e-s)*i/n),Q+r*cos(i))),p),
+    w = (p:N[],k=0) => { if (k) p.push(p[0],p[1]); E(p.length/2-1,i=>R(d,m,[p[i*=2],0,p[i+1]],[p[i+2],0,p[i+3]],!1,i?k&&i>p.length-5?'interior':'skipFirst':'all')) }
+  w([18.56,-2.98,18.56,f,22.68,f,...g(-u,-H+v),15,-39.78])
+  w([15,-44.22,...g(3*H-v,u),c,-26.11,a,-26.11,a,-27.44,49.44,-27.44,49.44,-3.56,a,-3.56,a,-5.89,b,-5.89,b,-2.98])
+  w([b,-10.11,a,-10.11,a,-21.89,c,-21.89,c,f,b,f],1);M(z=>w([2.34,z,14.4,z]),-44.22,-39.78)
+}
+
+export function cistern(p:Gr,q:Gr,m:Ms,f:WetFloor,k:Clock,a:Parish) {
+  const {brass:Y,bronze:Z,cut:U,iron:I,steel:W} = m, ds = new CircleGeometry(10.26,96), j = 14.7
+  tile(ds,7,7);mesh(q,ds,f.stone,[X,-9,Q]).rotation.x=-H
+  D(p,t=>{
+    const d=G(t,0,-9),o=G(d,X,0,Q),c=pierLights(d,m)
+    ;[[X,-8.8,13.2,11.6],[44.5,-15.5,10.2,24.2]].map(([x,z,w,l])=>(paving(q,f.slate,x,-9,z,w,l),K(d,m.stone,x,-4.1,z,w,8.14,l)))
+    ;[[-5.23,10.28,9.82],[-.38,.66,10.14],[-1.2,.41,10.1]].map(([h,w,r])=>tile(C(o,I,0,h,0,r,w,72).geometry,20,4))
+    M(r=>O(o,Y,[0,0,0],r,.024,72,H),4.15,4.25,9.64,9.85)
+    pumpRails(d,m);M(x=>M(h=>L(d,Z,[x,h,-2.97],[x,h,-3.13],.154,.091),.37,1.02),18.56,31.44)
+    ;[[X,-23.32,17.48,4.84],[35.5,-8,7.84,4.42,H],[33.41,-24,12.04,4.42,H],[8.78,Q,12.96,4.64,H]].map(([x,z,l,w,r])=>{
+      const b=G(d,x,0,z,r),q=l/2,v=w/2,n=ceil(l/2.8),e=l/n
+      tile(box(b,I,[0,-.17,0],[w,.22,l]).geometry,v,q);E(19,i=>B(b,I,(i-9)*.21,-.03,0,.046,.073,l))
+      for (let i=-q+.09;i<q;i+=.18) B(b,W,0,-.03,i,w,.08,.035)
+      E(n,j=>{const u=j*e-q,f=u+e/2;B(b,Z,0,-.014,u+.07,w,.069,.14)
+        S(s=>{const a=s*(v-.18);B(b,I,a,-1.34,f,.28,.18,e);B(b,Y,a*.85,.022,u+.07,.081,.023,.08);M(z=>L(b,W,[a,-.34,z],[a,-1.34,f],.087,.087,4),u,u+e)})})
+      S(s=>{const e=s*(v-.1);B(b,Z,e,-.11,0,.23,.32,l);B(b,I,e*.92,-.32,0,.17,.67,l)})})
+    S(s=>{const z=Q+s*2.57,y=Q+s*2.82
+      B(d,U,j,1,z,.62,13.4,.62);L(d,I,[14.55,4.14,z],[11.8,7.35,z],.12);M(h=>B(d,Z,j,h,z,.84,.23,.74),.34,4.2,7.18)
+      M(x=>B(d,I,x,3.66,z-s*.34,.14,7.4,.17),14.5,14.9);B(d,I,j+s*.29,4.37,Q,.31,.27,5.66)
+      B(t,I,0,8.68,y,5.28,.64,.9,s*2.27,8.68,Q,.68,.56,5.64);S(k=>(C(t,U,k*2.27,-4,y,.35,25.3,12,.31),C(t,I,k*1.78,-.78,y,.068,19,10)))})
+    B(d,I,j,1.75,-38.94,.52,.72,1);L(d,Z,[14.91,1.75,V],[15.32,1.75,V],.13)
+    PX.map(x=>PZ.map(z=>(tile(C(d,c,x,1.21,z,1,14.5,15,.895).geometry,2.5,5),M(y=>C(d,I,x,y,z,1.07,.24),-1.77,1.2),x<20&&A(G(d,25.2,0,z),U,8.58,8.47,8.23,1,1.4,0,11))))
+    shell(d,m);pipework(d,m);spillways(d,m)
+    const u=G(o,0,6.25)
+    loft(u,Z,[-1,.41,-.62,1,0,2.4,.22,2.7,1.55,3.25,1.88,3.61,2,3.66],64,void 0,2)
+    ;[[-.68,1.03],[.22,2.76],[1.61,3.38],[2,3.68]].map(([y,r])=>O(u,Y,[0,y,0],r,.096,64,J))
+    E(32,(i,a)=>{const b=G(u,0,0,0,a);L(b,Y,[0,.13,2.64],[0,J,3.29],.066,.135,6);i%8===4&&E(22,j=>O(G(b,0,2+j*.426,3.41+j*.068,(j%2)*J,[1,1.38,1]),I,[0,0,0],.21,.073,9))})
+    C(u,m.candle,0,1.98,0,3.51,.077,42)
+  })
+  const g=D(p,g=>(E(15,i=>C(g,I,0,2.13,(i-7)*.29,.058,4.24,6)),M(y=>B(g,Z,0,y,0,.19,.119,4.38),.16,1.31,3.1,3.94)),j,-9,Q),
+    v=D(p,g=>(O(g,Y,[0,0,0],.49,.069),E(6,(_,a)=>L(g,Y,[0,0,0],[.49*sin(a),.49*cos(a),0],.034))),15.23,-7.25,V,H),
+    l=D(p,g=>(B(g,I,0,-.22,0,4.54,.44,4.78),M(r=>O(g,Y,[0,.01,0],r,.037,64,J),1.4,1.5,1.99),
+      S(a=>(R(g,m,[-2.22,0,a*2.32],[2.22,0,a*2.32]),S(s=>B(g,Z,s*1.78,-.22,a*2.63,.32,.38,.71))))),0,-9,Q),
+    h=halo(p,[15.48,-7.25,V],0xffbd44,2.7,.8)
+  E(14,(i,a)=>flame(p,[X+sin(a)*2.4,-.81,Q+2.4*cos(a)],2.85,2.6+cos(a*5),k,80*i))
+  halo(p,[X,.14,Q],0xffbc72,13,.72);ptLight(p,[X,-3.88,Q],0xffbc6b,135,18,1.7)
+  return (r=a.sluiceProgress) => {
+    l.position.y=a.gates.lift;g.position.y=-9+r*r*(3-2*r)*4.6;v.rotation.z=r*tau*1.5
+    h.visible=!a.file.sluice;h.material.opacity=.7+.3*sin(k.value*3)
   }
 }

@@ -1,387 +1,97 @@
-import {
-  AdditiveBlending, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
-  Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Object3D,
-} from 'three'
-import { clamp, ramp, type Point } from '../game/math.ts'
-import type { Duel } from '../game/duel.ts'
-import { arena, attacks, knellDelay, isRing } from '../game/moves.ts'
-import { floorAt, type GateState } from '../game/layout.ts'
-import { clearFraction } from '../game/navigation.ts'
-import { noiseGLSL } from './flame.ts'
-
-// Four strips form a low trailing wake, a swept-back crest and a bright lip.
-// Offsets stay in metres so the danger line never widens as the wave expands.
-const sectors = 192
-const offsets = [.25, 0, -.27, -.13, -.97]
-const directions = Array.from({ length: sectors + 1 }, (_, i) => ({
-  x: Math.cos(i * Math.PI * 2 / sectors), z: Math.sin(i * Math.PI * 2 / sectors),
-}))
-function shockwave(scene: Object3D, clock: { value: number }, district: boolean) {
-  const waveMesh = new PlaneGeometry(1, 1, sectors, offsets.length - 1)
-  const terrain = new Float32BufferAttribute(waveMesh.attributes.position.count * 2, 2).setUsage(DynamicDrawUsage)
-  waveMesh.setAttribute('terrain', terrain)
-  for (let i = 0; i < directions.length; i++) {
-    const dir = directions[i]
-    for (let j = 0; j < offsets.length; j++) {
-      waveMesh.attributes.position.setXYZ(j * directions.length + i, dir.x, offsets[j], dir.z)
-    }
-  }
-  const power = { value: 0 }
-  const wave = new Mesh(waveMesh, new ShaderMaterial({
-    uniforms: { clock, power },
-    transparent: true, side: DoubleSide, forceSinglePass: true, depthWrite: false, blending: AdditiveBlending,
-    vertexShader: `
-      varying vec2 ground, profile;
-      attribute vec2 terrain;
-      varying float depth, margin;
-      void main() {
-        float h = uv.y == .5 ? 1. : 0.;
-        profile = vec2(position.y, h);
-        vec4 world = modelMatrix * vec4(position.x, h, position.z, 1.);
-        world.xz += position.xz * position.y;
-        world.y += terrain.x;
-        margin = terrain.y;
-        ground = world.xz;
-        vec4 mv = viewMatrix * world;
-        depth = -mv.z;
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      uniform float clock, power;
-      varying vec2 ground, profile;
-      varying float depth, margin;
-      ${noiseGLSL}
-      void main() {
-        float fade = smoothstep(0., .42, margin) * smoothstep(.6, 1.8, depth);
-        float h = profile.y;
-        vec2 v = ground * 2.3 + vec2(h * 1.8, h * 2.7 - clock * 2.8);
-        float n = fbm(v + noise(v * .83 + clock));
-        float x = profile.x + (n - .5) * .115;
-        float edge = 1. - smoothstep(.0, .076 + fwidth(x), abs(x));
-        if (fade <= 0.) discard;
-        float fire = smoothstep(h * .61 + .18, h * .61 + .52, n) * (1. - h);
-        float wake = (1. - smoothstep(.02, x < 0. ? .89 : .24, abs(x)));
-        float ash = smoothstep(.5, .72, n) * (1. - smoothstep(.0, .095, abs(x + .42 + n * .24)));
-        vec3 light = vec3(1.1,.046,.003) * (wake * (.09 + fire) + ash);
-        light += vec3(2.4,.43,.025) * fire * (1. - smoothstep(.1, .35, abs(x)));
-        light += vec3(2.8,1.2,.32) * edge * (1. - smoothstep(.0,.21,h));
-        gl_FragColor = vec4(light, power * fade * (1. - smoothstep(.25, .94, h)));
-      }
-    `,
-  }))
-  wave.frustumCulled = false
-  wave.renderOrder = 4
-  wave.visible = false
-  scene.add(wave)
-  // A wave has a stationary origin. Trace each spoke once with the same
-  // obstruction test used by damage, and drape its moving edge over the floor.
-  const reach = new Float64Array(directions.length)
-  const sample = { x: 0, z: 0 }
-  let state = ''
-  return { wave, show(at: Point, radius: number, strength: number, height: number, gates?: GateState) {
-    const { x, z } = at
-    const key = gates ? [gates.doors, gates.sluice, gates.veil, gates.lift].join() : ''
-    const moved = x !== wave.position.x || z !== wave.position.z
-    if (gates && (moved || key !== state)) {
-      for (let i = 0; i < directions.length; i++) {
-        const dir = directions[i]
-        sample.x = x + 20 * dir.x
-        sample.z = z + 20 * dir.z
-        reach[i] = 20 * clearFraction(at, sample, gates)
-      }
-    }
-    if (moved || key !== state || radius !== wave.scale.x) {
-      const nave = district && !gates
-      const base = gates ? floorAt(at, gates) ?? 0 : 0
-      for (let i = 0; i < directions.length; i++) {
-        const dir = directions[i]
-        let limit = reach[i]
-        // At a silhouette, the 20 cm path samples can straddle a sharp
-        // corner. Recheck the leading edge at this exact damage radius.
-        if (gates && ((reach[(i + sectors - 1) % sectors] >= radius) !== (limit >= radius)
-          || (reach[(i + 1) % sectors] >= radius) !== (limit >= radius))) {
-          sample.x = x + radius * dir.x
-          sample.z = z + radius * dir.z
-          const t = clearFraction(at, sample, gates)
-          limit = t < 1 ? radius * t : Math.max(limit, radius)
-        }
-        for (let j = 0; j < offsets.length; j++) {
-          const r = radius + offsets[j]
-          // Keep even the faded vertices on this side of the wall. An
-          // off-deck sample must never stretch a triangle up to street level.
-          const d = gates ? Math.min(Math.max(0, limit - .001), r) : r
-          sample.x = x + d * dir.x
-          sample.z = z + d * dir.z
-          const y = gates ? floorAt(sample, gates) ?? base : 0
-          const margin = gates ? limit - r + .31 : nave
-            ? Math.min(9.91 - Math.abs(sample.x), 12.19 - Math.abs(sample.z + 21))
-            : Math.min(arena.x + .65 - Math.abs(sample.x), arena.z + .65 - Math.abs(sample.z))
-          terrain.setXY(j * directions.length + i, y, margin)
-        }
-      }
-      terrain.needsUpdate = true
-      state = key
-    }
-    power.value = strength
-    wave.visible = strength > 0
-    wave.position.set(x, .024, z)
-    wave.scale.set(radius, height, radius)
-  } }
+import*as T from'three'
+import{clamp,ramp,type Point}from'../game/math.ts'
+import type{Duel}from'../game/duel.ts'
+import{arena,attacks,isRing,knellDelay}from'../game/moves.ts'
+import{floorAt,type GateState}from'../game/layout.ts'
+import{clearFraction as cf}from'../game/navigation.ts'
+import{fx,v3}from'./atmosphere.ts'
+type N=number
+type V=T.Vector3
+type O=T.Object3D
+type K={value:N}
+type B=boolean
+const{abs,cos,floor,max,min,PI,sin}=Math,S=192,S1=193,off=[.25,0,-.27,-.13,-.97],M=36,ST=72
+const dirs=Array.from({length:S1},(_,i)=>[cos(i*2*PI/S),sin(i*2*PI/S)]as const),idx:N[]=[]
+for(const s of[0,ST])for(let i=s;i<s+ST-2;i+=2)idx.push(i,i+1,i+2,i+2,i+1,i+3)
+const dyn=(n:N,s:N)=>new T.Float32BufferAttribute(n*s,s).setUsage(T.DynamicDrawUsage),v0=v3(),v1=v3(),v2=v3(),v3s=v3()
+const sw=(sc:O,clk:K,dist:B)=>{
+const g=new T.PlaneGeometry(1,1,S,4),ap=g.attributes.position,tr=dyn(ap.count,2),pw={value:0}
+g.setAttribute('terrain',tr)
+for(let i=0;i<S1;i++)for(let j=0;j<5;j++)ap.setXYZ(j*S1+i,dirs[i][0],off[j],dirs[i][1])
+const wv=fx(sc,g,4,{t:clk,p:pw},
+'A W terrain;Y W g,f;Y F d,m;@F h=uv.y==.5?1.:0.;f=W(Z.y,h);Q w=O*Q(Z.x,h,Z.z,1.);w.xz+=Z.xz*Z.y;w.y+=terrain.x;m=terrain.y;g=w.xz;Q v=E*w;d=-v.z;G=P*v;',
+'U F t,p;Y W g,f;Y F d,m;@F a=S(0.,.42,m)*S(.6,1.8,d),h=f.y;W v=g*2.3+W(h*1.8,h*2.7-t*2.8);F n=fbm(v+noise(v*.83+t)),x=f.x+(n-.5)*.115,q=B(x),e=I(0.,.076+D(x),q);if(a<=0.)discard;F r=S(h*.61+.18,h*.61+.52,n)*(1.-h),w=I(.02,x<0.?.89:.24,q),s=S(.5,.72,n)*I(0.,.095,B(x+.42+n*.24));C=Q(V(1.1,.046,.003)*(w*(.09+r)+s)+V(2.4,.43,.025)*r*I(.1,.35,q)+V(2.8,1.2,.32)*e*I(0.,.21,h),p*a*I(.25,.94,h));',1)
+const rc=new Float64Array(S1),pt={x:0,z:0};let st=''
+return{wv,show(at:Point,r:N,s:N,h:N,gt?:GateState){
+const{x,z}=at,k=gt?''+gt.doors+gt.sluice+gt.veil+gt.lift:'',mv=x!==wv.position.x||z!==wv.position.z,a2=(i:N,d:N)=>(pt.x=x+d*dirs[i][0],pt.z=z+d*dirs[i][1],pt)
+if(gt&&(mv||k!==st))for(let i=0;i<S1;i++)rc[i]=20*cf(at,a2(i,20),gt)
+if(mv||k!==st||r!==wv.scale.x){
+const nv=dist&&!gt,bs=gt?floorAt(at,gt)??0:0,bx=nv?9.91:arena.x+.65,bz=nv?12.19:arena.z+.65,oz=nv?21:0
+for(let i=0;i<S1;i++){
+let lim=rc[i];const q=lim>=r
+if(gt&&((rc[(i+S-1)%S]>=r)!==q||(rc[(i+1)%S]>=r)!==q)){const t=cf(at,a2(i,r),gt);lim=t<1?r*t:max(lim,r)}
+for(let j=0;j<5;j++){const rj=r+off[j];a2(i,gt?min(max(0,lim-.001),rj):rj);tr.setXY(j*S1+i,gt?floorAt(pt,gt)??bs:0,gt?lim-rj+.31:min(bx-abs(pt.x),bz-abs(pt.z+oz)))}
 }
-
-/** An eruption can start while a previous wave is still crossing the floor. */
-export function fireRings(scene: Object3D, clock: { value: number }, gates?: GateState) {
-  // Give the shader warmup a ring before the first telegraph.
-  const rings = [shockwave(scene, clock, !!gates)]
-  const ring = (i: number) => rings[i] ??= shockwave(scene, clock, !!gates)
-  return ({ foes, waves, result, inWorld }: Duel) => {
-    const world = inWorld ? gates : undefined
-    let count = 0
-    for (const foe of foes) {
-      if (result || !foe.health || !foe.attack || !isRing(foe.attack)) continue
-      const spec = attacks[foe.attack]
-      const echo = foe.attack === 'knell' && foe.phase === 2 && foe.time >= spec.contact
-      const t = echo ? (foe.time - spec.contact) / knellDelay : foe.time / spec.contact
-      if (t < 1) ring(count++).show(foe, spec.reach, t * .68, .18 + .29 * t, world)
-    }
-    if (!result) for (const wave of waves) ring(count++).show(wave, wave.radius, 1, 1.13, world)
-    for (let i = count; i < rings.length; i++) rings[i].wave.visible = false
-  }
+tr.needsUpdate=!0;st=k
 }
-
-const samples = 36
-const strip = samples * 2
-export class WeaponTrail {
-  // The same edge measurement drives the ribbon, shed sparks and hit direction.
-  readonly from = new Vector3()
-  readonly to = new Vector3()
-  readonly velocity = new Vector3()
-  travel = 0
-  private readonly points = Array.from({ length: samples }, () => ({
-    tip: new Vector3(), inside: new Vector3(), time: -10, heat: 0,
-  }))
-  private readonly position = new Float32BufferAttribute(2 * strip * 3, 3).setUsage(DynamicDrawUsage)
-  private readonly profile = new Float32BufferAttribute(2 * strip * 3, 3).setUsage(DynamicDrawUsage)
-  private readonly outer = new Vector3()
-  private readonly inner = new Vector3()
-  private readonly normal = new Vector3()
-  private readonly edge = new Vector3()
-  private readonly ribbon: Mesh
-  private readonly geometry = new BufferGeometry()
-  private drawing = false
-
-  constructor(scene: Object3D, enemy = false) {
-    const indices = []
-    for (const start of [0, strip]) {
-      for (let i = start; i < start + strip - 2; i += 2) indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3)
-    }
-    this.geometry.setIndex(indices)
-    this.geometry.setAttribute('position', this.position)
-    this.geometry.setAttribute('profile', this.profile)
-    const mat = new ShaderMaterial({
-      transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending,
-      uniforms: { red: { value: enemy ? 1 : 0 } },
-      vertexShader: `
-        attribute vec3 profile;
-        varying vec3 vProfile;
-        void main() {
-          vec4 eye = modelViewMatrix * vec4(position, 1.);
-          vProfile = vec3(profile.xy, profile.z * smoothstep(.6, 1.8, -eye.z));
-          gl_Position = projectionMatrix * eye;
-        }
-      `,
-      fragmentShader: `
-        varying vec3 vProfile;
-        uniform float red;
-        ${noiseGLSL}
-        void main() {
-          float age = vProfile.x;
-          float n = noise(vProfile.xy * vec2(6., 11.));
-          float y = vProfile.y + (.023 + age * .12) * (n - .5);
-          float aa = min(.14, fwidth(y) * .5);
-          // A cutting edge and a shorter, broken filament off the heel.
-          float core = 1. - smoothstep(.012, .064 + aa, abs(y - .16));
-          float split = 1. - smoothstep(.0, .05 + aa, abs(y - .72 + age * .36));
-          float veil = 1. - smoothstep(.04, .49, abs(y - .36));
-          float fade = (1. - smoothstep(.04, 1., age)) * vProfile.z;
-          vec3 fire = mix(vec3(2.7,.44,.026), vec3(1.87,.032,.011), red);
-          vec3 hot = mix(vec3(4.8,2.57,.92), vec3(3.85,.56,.085), red);
-          vec3 light = fire * (veil * (.13 + n * .67) + split * (1. - age) * n);
-          light += hot * (core + split * smoothstep(.42,.83,n) * .63) * (1. - age);
-          gl_FragColor = vec4(light, fade * smoothstep(.0,.1,y));
-        }
-      `,
-    })
-    this.ribbon = new Mesh(this.geometry, mat)
-    this.ribbon.frustumCulled = false
-    this.ribbon.visible = false
-    this.ribbon.renderOrder = 5
-    scene.add(this.ribbon)
-  }
-
-  update(now: number, drawing: boolean, tip: Vector3, inside: Vector3, reduced = false) {
-    this.travel = 0
-    this.velocity.set(0, 0, 0)
-    if (drawing) {
-      const previous = this.points[0], dt = now - previous.time
-      const moved = Math.max(previous.tip.distanceToSquared(tip), previous.inside.distanceToSquared(inside))
-      if (!this.drawing || dt > .11 || dt < 0 || moved > 6 ** 2) this.clear()
-      // During hit stop let existing sparks cool without stamping the same
-      // frame repeatedly, then pick up the blade at release.
-      if (!this.drawing || (dt > 0 && moved > .002 ** 2)) {
-        this.to.lerpVectors(tip, inside, .35)
-        this.from.lerpVectors(previous.tip, previous.inside, .35)
-        if (this.drawing) {
-          this.travel = this.from.distanceTo(this.to)
-          this.velocity.subVectors(this.to, this.from).multiplyScalar(1 / Math.max(1 / 240, dt))
-        } else this.from.copy(this.to)
-        const p = this.points.pop()!
-        p.tip.copy(tip)
-        p.inside.copy(inside)
-        p.time = now
-        p.heat = ramp(2, 22, this.velocity.length())
-        this.points.unshift(p)
-      }
-    }
-    this.drawing = drawing
-    const life = reduced ? .088 : .152
-    let count = 0
-    while (count < samples && now - this.points[count].time < life) count++
-    this.ribbon.visible = count > 1
-    if (!this.ribbon.visible) return
-    // Sample a quadratic B-spline on both edges, even on slow frames.
-    // Repeating its endpoints keeps the leading edge on the weapon.
-    for (let i = 0; i < samples; i++) {
-      const s = i * count / (samples - 1)
-      const j = Math.min(count - 1, Math.floor(s)), t = s - j
-      const a = this.points[Math.max(j - 1, 0)], b = this.points[j], c = this.points[Math.min(j + 1, count - 1)]
-      const u = .5 * (1 - t) ** 2, w = .5 * t ** 2, v = 1 - u - w
-      const age = clamp((now - (u * a.time + v * b.time + w * c.time)) / life)
-      const heat = u * a.heat + v * b.heat + w * c.heat
-      const light = (.18 + heat) * (reduced ? .46 : 1)
-      const width = (1 - (i / (samples - 1)) ** 1.5) * (1 - age * age)
-      const outer = this.outer.copy(a.tip).multiplyScalar(u).addScaledVector(b.tip, v).addScaledVector(c.tip, w)
-      const inner = this.inner.copy(a.inside).multiplyScalar(u).addScaledVector(b.inside, v).addScaledVector(c.inside, w)
-      inner.lerp(outer, 1 - width)
-      this.position.setXYZ(2 * i, outer.x, outer.y, outer.z)
-      this.position.setXYZ(2 * i + 1, inner.x, inner.y, inner.z)
-      this.profile.setXYZ(2 * i, age, 0, light)
-      this.profile.setXYZ(2 * i + 1, age, 1, light)
-
-      // The fire has some thickness. A narrow cross-section on the core
-      // keeps horizontal cuts legible when viewed edge-on from behind.
-      const edge = this.edge.subVectors(inner, outer)
-      const n = this.normal.subVectors(c.tip, a.tip).cross(edge).normalize().multiplyScalar(.041 * width)
-      edge.multiplyScalar(.16).add(outer)
-      const k = strip + 2 * i
-      this.position.setXYZ(k, edge.x - n.x, edge.y - n.y, edge.z - n.z)
-      this.position.setXYZ(k + 1, edge.x + n.x, edge.y + n.y, edge.z + n.z)
-      this.profile.setXYZ(k, age, 0, light * .71)
-      this.profile.setXYZ(k + 1, age, .36, light * .71)
-    }
-    this.position.needsUpdate = this.profile.needsUpdate = true
-  }
-
-  clear() {
-    this.ribbon.visible = this.drawing = false
-    this.travel = 0
-    this.velocity.set(0, 0, 0)
-    for (const p of this.points) p.time = -10
-  }
+pw.value=s;wv.visible=s>0;wv.position.set(x,.024,z);wv.scale.set(r,h,r)
+}}
 }
-
-export function soulFire(scene: Object3D) {
-  const progress = { value: 0 }, floor = { value: 0 }
-  const source = new Vector3(), destination = new Vector3()
-  // Extrude a tapered ribbon between the physical lantern and the point
-  // of impact. The width is measured in camera space, not screen pixels.
-  const arc = new Mesh(new PlaneGeometry(1, 1, 32, 1), new ShaderMaterial({
-    uniforms: { progress, source: { value: source }, destination: { value: destination } },
-    transparent: true, side: DoubleSide, forceSinglePass: true, depthWrite: false, blending: AdditiveBlending,
-    vertexShader: `
-      uniform vec3 source, destination;
-      varying vec2 vUv;
-      void main() {
-        vec4 start = modelViewMatrix * vec4(source, 1.);
-        vec4 end = modelViewMatrix * vec4(destination, 1.);
-        vec4 p = mix(start, end, uv.x);
-        vec2 axis = end.xy * start.z - start.xy * end.z;
-        vec2 normal = vec2(-axis.y, axis.x) / max(length(axis), .001);
-        p.xy += normal * position.y * (.29 + .65 * sin(uv.x * 3.14159));
-        gl_Position = projectionMatrix * p;
-        vUv = uv;
-      }
-    `,
-    fragmentShader: `
-      uniform float progress;
-      varying vec2 vUv;
-      ${noiseGLSL}
-      void main() {
-        float x = vUv.x;
-        float y = vUv.y * 2. - 1.;
-        float t = progress * 13.;
-        float ripple = fbm(vec2(x * 11. - t, t * 1.3)) - .5;
-        float line = .34 * sin(x * 17. - t * 2.) + .58 * ripple;
-        float dist = abs(y - line);
-        float hot = 1. - smoothstep(.015, .087 + fwidth(dist), dist);
-        float curl = 1. - smoothstep(.0, .071 + fwidth(y), abs(y + line * .81 - .21 * ripple));
-        vec3 c = vec3(.07,.87,2.6) * (1. - smoothstep(.0, .86, abs(y)));
-        c += vec3(1.3,2.7,3.9) * hot + vec3(.15,.69,1.42) * curl;
-        float a = (1. - smoothstep(.025,.32,progress)) * smoothstep(.0,.05,x);
-        gl_FragColor = vec4(c, a * (1. - smoothstep(.78,1.,abs(y))));
-      }
-    `,
-  }))
-  arc.frustumCulled = false
-  arc.renderOrder = 7
-  arc.visible = false
-  const mat = new ShaderMaterial({
-    uniforms: { progress, clearance: { value: 0 } }, transparent: true, depthWrite: false, blending: AdditiveBlending,
-    vertexShader: `
-      uniform float clearance;
-      varying vec2 vUv;
-      varying float height;
-      void main() {
-        vUv = uv;
-        vec4 mv = modelViewMatrix * vec4(0.,0.,0.,1.);
-        vec2 offset = position.xy * modelMatrix[0].x;
-        mv.xy += offset;
-        height = clearance + dot(offset, viewMatrix[1].xy);
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying vec2 vUv;
-      varying float height;
-      uniform float progress;
-      ${noiseGLSL}
-      void main() {
-        vec2 p = vUv * 2. - 1.;
-        float t = progress;
-        float d = length(p);
-        vec2 dir = p / max(d, 0.01);
-        float n = fbm(6. * p - dir * t * 5. + 0.38 * fbm(p * 9. - t * 4.));
-        float rim = 1. - smoothstep(.006, .14, abs(d + (n - .5) * .55 - sqrt(t) * .94));
-        float core = pow(max(0., 1. - d), 4.) * (1. - smoothstep(.03, .31, t));
-        float rays = pow(fbm(13. * dir + t), 5.) * (1. - smoothstep(.2,.93,d));
-        vec3 c = mix(vec3(.018,.19,1.07),vec3(.24,1.45,2.85),smoothstep(.28,.77,n));
-        c *= rim * rim + 2.8 * rays + 1.5 * core;
-        float fade = smoothstep(.0,.32,height) * (1. - smoothstep(.72,1.,d));
-        gl_FragColor = vec4(c, fade * (1. - smoothstep(.04,.8,t)));
-      }
-    `,
-  })
-  const shell = new Mesh(new PlaneGeometry(4.2, 4.2), mat)
-  shell.renderOrder = 8
-  shell.visible = false
-  scene.add(arc, shell)
-  return { source, destination, floor, update(age: number, scale: number) {
-    progress.value = clamp(age / .74)
-    mat.uniforms.clearance.value = destination.y - floor.value
-    shell.position.copy(destination)
-    shell.scale.setScalar(scale)
-    shell.visible = progress.value < .8
-    arc.visible = progress.value < .32
-  } }
+export function fireRings(sc:O,clk:K,gt?:GateState){
+const rs=[sw(sc,clk,!!gt)],rg=(i:N)=>rs[i]??=sw(sc,clk,!!gt)
+return({foes,waves,result,inWorld}:Duel)=>{
+const w=inWorld?gt:void 0;let n=0
+for(const f of foes){
+if(result||!f.health||!f.attack||!isRing(f.attack))continue
+const s=attacks[f.attack],t=f.attack==='knell'&&f.phase===2&&f.time>=s.contact?(f.time-s.contact)/knellDelay:f.time/s.contact
+if(t<1)rg(n++).show(f,s.reach,t*.68,.18+.29*t,w)
+}
+if(!result)for(const v of waves)rg(n++).show(v,v.radius,1,1.13,w)
+for(let i=n;i<rs.length;i++)rs[i].wv.visible=!1
+}
+}
+export class WeaponTrail{
+from=v3();to=v3();velocity=v3();travel=0;pts=Array.from({length:M},()=>({a:v3(),b:v3(),t:-10,h:0}))
+pos=dyn(2*ST,3);prof=dyn(2*ST,3);rib:T.Mesh;dr=!1
+constructor(sc:O,en=!1){
+const g=new T.BufferGeometry();g.setIndex(idx);g.setAttribute('position',this.pos);g.setAttribute('profile',this.prof)
+this.rib=fx(sc,g,5,{r:{value:en?1:0}},
+'A V profile;Y V p;@Q e=M*Q(Z,1.);p=V(profile.xy,profile.z*S(.6,1.8,-e.z));G=P*e;',
+'Y V p;U F r;@F a=p.x,n=noise(p.xy*W(6.,11.)),y=p.y+(.023+a*.12)*(n-.5),w=min(.14,D(y)*.5),k=I(.012,.064+w,B(y-.16)),s=I(0.,.05+w,B(y-.72+a*.36)),v=I(.04,.49,B(y-.36));C=Q(mix(V(2.7,.44,.026),V(1.87,.032,.011),r)*(v*(.13+n*.67)+s*(1.-a)*n)+mix(V(4.8,2.57,.92),V(3.85,.56,.085),r)*(k+s*S(.42,.83,n)*.63)*(1.-a),I(.04,1.,a)*p.z*S(0.,.1,y));',1)
+}
+update(now:N,dr:B,tip:V,ins:V,rd=!1){
+const th=this,{pts,pos,prof,from,to,velocity:vel}=th;th.travel=0;vel.set(0,0,0)
+if(dr){
+const pr=pts[0],dt=now-pr.t,mv=max(pr.a.distanceToSquared(tip),pr.b.distanceToSquared(ins))
+if(!th.dr||dt>.11||dt<0||mv>36)th.clear()
+if(!th.dr||(dt>0&&mv>4e-6)){
+to.lerpVectors(tip,ins,.35);from.lerpVectors(pr.a,pr.b,.35)
+if(th.dr){th.travel=from.distanceTo(to);vel.subVectors(to,from).multiplyScalar(1/max(1/240,dt))}else from.copy(to)
+const p=pts.pop()!;p.a.copy(tip);p.b.copy(ins);p.t=now;p.h=ramp(2,22,vel.length());pts.unshift(p)
+}
+}
+th.dr=dr;const lf=rd?.088:.152;let c=0
+while(c<M&&now-pts[c].t<lf)c++
+if(!(th.rib.visible=c>1))return
+for(let i=0;i<M;i++){
+const s=i*c/35,j=min(c-1,floor(s)),t=s-j,a=pts[max(j-1,0)],b=pts[j],q=pts[min(j+1,c-1)],u=.5*(1-t)**2,w=.5*t**2,v=1-u-w
+const ag=clamp((now-(u*a.t+v*b.t+w*q.t))/lf),lt=(.18+u*a.h+v*b.h+w*q.h)*(rd?.46:1),wd=(1-(i/35)**1.5)*(1-ag*ag)
+const bm=(r:V,x:V,y:V,z:V)=>r.copy(x).multiplyScalar(u).addScaledVector(y,v).addScaledVector(z,w),sv=(p:N,x:N,y:N,z:N,g:N,l:N)=>{pos.setXYZ(p,x,y,z);prof.setXYZ(p,ag,g,l)}
+const o=bm(v0,a.a,b.a,q.a),n=bm(v1,a.b,b.b,q.b).lerp(o,1-wd),i2=2*i,k=ST+i2,e=v2.subVectors(n,o),d=v3s.subVectors(q.a,a.a).cross(e).normalize().multiplyScalar(.041*wd)
+sv(i2,o.x,o.y,o.z,0,lt);sv(i2+1,n.x,n.y,n.z,1,lt);e.multiplyScalar(.16).add(o)
+sv(k,e.x-d.x,e.y-d.y,e.z-d.z,0,lt*.71);sv(k+1,e.x+d.x,e.y+d.y,e.z+d.z,.36,lt*.71)
+}
+pos.needsUpdate=prof.needsUpdate=!0
+}
+clear(){const t=this;t.rib.visible=t.dr=!1;t.travel=0;t.velocity.set(0,0,0);for(const p of t.pts)p.t=-10}
+}
+export function soulFire(sc:O){
+const p={value:0},fl={value:0},c={value:0},sr=v3(),ds=v3()
+const arc=fx(sc,new T.PlaneGeometry(1,1,32,1),7,{p,a:{value:sr},b:{value:ds}},
+'U V a,b;Y W v;@Q s=M*Q(a,1.),e=M*Q(b,1.),p=mix(s,e,uv.x);W x=e.xy*s.z-s.xy*e.z;p.xy+=W(-x.y,x.x)/X(L(x),.001)*Z.y*(.29+.65*sin(uv.x*3.14159));G=P*p;v=uv;',
+'U F p;Y W v;@F x=v.x,y=v.y*2.-1.,q=B(y),t=p*13.,r=fbm(W(x*11.-t,t*1.3))-.5,l=.34*sin(x*17.-t*2.)+.58*r,d=B(y-l);C=Q(V(.07,.87,2.6)*I(0.,.86,q)+V(1.3,2.7,3.9)*I(.015,.087+D(d),d)+V(.15,.69,1.42)*I(0.,.071+D(y),B(y+l*.81-.21*r)),I(.025,.32,p)*S(0.,.05,x)*I(.78,1.,q));',1)
+const sh=fx(sc,new T.PlaneGeometry(4.2,4.2),8,{t:p,c},
+'U F c;Y W v;Y F h;@v=uv;Q m=M*Q(0.,0.,0.,1.);W o=Z.xy*O[0].x;m.xy+=o;h=c+dot(o,E[1].xy);G=P*m;',
+'Y W v;Y F h;U F t;@W p=v*2.-1.;F d=L(p);W q=p/X(d,.01);F n=fbm(6.*p-q*t*5.+.38*fbm(p*9.-t*4.)),r=I(.006,.14,B(d+(n-.5)*.55-sqrt(t)*.94));C=Q(mix(V(.018,.19,1.07),V(.24,1.45,2.85),S(.28,.77,n))*(r*r+2.8*pow(fbm(13.*q+t),5.)*I(.2,.93,d)+1.5*pow(X(0.,1.-d),4.)*I(.03,.31,t)),S(0.,.32,h)*I(.72,1.,d)*I(.04,.8,t));',1)
+return{source:sr,destination:ds,floor:fl,update(ag:N,sc:N){const v=p.value=clamp(ag/.74);c.value=ds.y-fl.value;sh.position.copy(ds);sh.scale.setScalar(sc);sh.visible=v<.8;arc.visible=v<.32}}
 }

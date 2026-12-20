@@ -1,194 +1,61 @@
-import {
-  Box3, CatmullRomCurve3, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Vector3, type Group, type Material,
-} from 'three'
-import { ramp, randomSource, type Point } from '../game/math.ts'
-import { descent, steps } from '../game/stairs.ts'
-import { block, paving, rail, stairs } from './construction.ts'
-import { pumper } from './engine.ts'
-import { pumpHouse } from './pumpHouse.ts'
-import { ball, batch, box, cylinder, grid, group, link, mesh, sweep, tau, type XYZ } from './model.ts'
-import type { Materials } from './materials.ts'
-import type { storm } from '../view/storm.ts'
-import type { WetFloor } from '../view/wetFloor.ts'
-
-// Lay a soft, flattened hose over each nosing. A free spline down the middle
-// of the ramp would bury half its width in the stone at every riser.
-export function fireHose(root: Group, m: Materials) {
-  const { count, run, z1, z2, y1, y2, tread } = descent
-  const flat = .032
-  const points: XYZ[] = [
-    // Settle on the pavement before crossing the edge of the playable area.
-    [-3.683, -2.119, 28], [-3.677, -2.44, 28], [-3.661, -2.75, 28],
-    [-3.622, -2.886, 28], [-3.541, -2.947, 28], [-3.43, y2 + flat, 28],
-    [-2.94, y2 + flat, 28], [-2.44, y2 + flat, 27.91], [0, y2 + flat, 26.16],
-    [1.4, y2 + flat, 21.3], [4.87, y2 + flat, 18.7], [12, y2 + flat, 18.1],
-    [19, y2 + flat, 16.2], [23.5, y2 + flat, 15.9], [26.4, y2 + flat, 14.5],
-    [26.94, y2 + flat, 13.4], [27, y2 + flat, z2],
-  ]
-  for (let i = count - 1; i >= 0; i--) {
-    points.push([27 + .14 * Math.sin(tau * i / count), tread(i) + flat, z1 + i * run])
-  }
-  points.push([27, y1 + flat, -3.32], [26.9, y1 + flat, -4.07], [25.77, y1 + flat, -10.1],
-    [25.89, y1 + flat, -13.1], [25.89, y1 + .098, -13.48])
-  const path = new CatmullRomCurve3(points.map(p => new Vector3(...p)))
-  const up = new Vector3(0, 1, 0), edge = new Vector3(), normal = new Vector3()
-  const cloth = grid(12, (points.length - 1) * 5, (u, v, p) => {
-    path.getPoint(v, p)
-    const direction = path.getTangent(v)
-    edge.crossVectors(direction, up).normalize()
-    normal.crossVectors(direction, edge)
-    const deck = p.z >= z2 ? y2 : y1
-    if (p.z >= z2 || p.z <= z1) p.y = Math.max(deck + flat, p.y)
-    const height = p.z > 27 || p.z < -13 ? Math.min(.082, p.y - deck) : flat
-    p.addScaledVector(edge, .094 * Math.cos(tau * u))
-    p.addScaledVector(normal, height * Math.sin(tau * u))
-  }, true)
-  link(root, m.bronze, [25.89, -8.902, -13.43], [25.89, -8.902, -13.73], .098)
-  link(root, m.iron, [25.89, -8.902, -13.73], [25.89, -8.902, -13.74], .07)
-  return mesh(root, cloth, new MeshStandardMaterial({ color: 0xd1a12e, roughness: .61 }))
+import{Box3,CatmullRomCurve3,Mesh,PlaneGeometry,ShaderMaterial,Vector3 as V,type Group as G,type Material as A}from'three'
+import{ramp,randomSource,type Point}from'../game/math.ts'
+import{descent,steps}from'../game/stairs.ts'
+import{block as K,paving as J,rail as L,stairs as T}from'./construction.ts'
+import{pumper}from'./engine.ts'
+import{pumpHouse}from'./pumpHouse.ts'
+import{ball,batch as H,box as B,cylinder as c,ditherPatch,grid,group as N,link,mesh,sweep,tau}from'./model.ts'
+import{solid,type Materials as M}from'./materials.ts'
+import type{storm}from'../view/storm.ts'
+import type{WetFloor}from'../view/wetFloor.ts'
+type Sky=ReturnType<typeof storm>
+const{sin,cos,max,min,tan}=Math,v=(x=0,y=0,z=0)=>new V(x,y,z),P=['all','skipFirst','interior']as const
+export function fireHose(r:G,m:M){
+ const{count:n,run:R,z1,z2,y1,y2,tread:Q}=descent,f=.032,X=25.89,Y=y1+.098,q:V[]=[]
+ for(const[y,z,...a]of[[0,28,-3.683,-2.119,-3.677,-2.44,-3.661,-2.75,-3.622,-2.886,-3.541,-2.947],
+  [y2+f,0,-3.43,28,-2.94,28,-2.44,27.91,0,26.16,1.4,21.3,4.87,18.7,12,18.1,19,16.2,23.5,15.9,26.4,14.5,26.94,13.4,27,z2],
+  [],[y1+f,0,27,-3.32,26.9,-4.07,25.77,-10.1,X,-13.1]])
+  if(a.length)for(let i=0;i<a.length;i+=2)q.push(v(a[i],z?a[i+1]:y,z||a[i+1]))
+  else for(let i=n;i--;)q.push(v(27+.14*sin(tau*i/n),Q(i)+f,z1+i*R))
+ q.push(v(X,Y,-13.48))
+ const C=new CatmullRomCurve3(q),U=v(0,1,0),e=v(),b=v()
+ link(r,m.bronze,[X,Y,-13.43],[X,Y,-13.73],.098);link(r,m.iron,[X,Y,-13.73],[X,Y,-13.74],.07)
+ return mesh(r,grid(12,(q.length-1)*5,(u,t,p)=>{
+  C.getPoint(t,p);const d=C.getTangent(t),z=p.z,k=z>=z2?y2:y1
+  e.crossVectors(d,U).normalize();b.crossVectors(d,e);u*=tau;if(z>=z2||z<=z1)p.y=max(k+f,p.y)
+  p.addScaledVector(e,.094*cos(u)).addScaledVector(b,(z>27||z<-13?min(.082,p.y-k):f)*sin(u))
+ },!0),solid(0xd1a12e,.61,0))
 }
-
-// At minimum chase distance the lens can pass inside Engine 7. Fade the
-// silhouette before the near plane exposes the cab interior. A shared screen
-// pattern keeps overlapping panels opaque to one another during the fade.
-export function engineView(root: Group, m: Materials, hoseMaterial: Material, sky?: ReturnType<typeof storm>) {
-  const truck = group(root)
-  pumper(truck, { ...m, brass: m.brass.clone() }, sky)
-  const bounds = new Box3()
-  const coverage = { value: 1 }
-  function fade(surface: Material, hose = false) {
-    const compile = surface.onBeforeCompile.bind(surface)
-    const key = surface.customProgramCacheKey()
-    surface.customProgramCacheKey = () => key + (hose ? '-hose' : '-pumper')
-    surface.onBeforeCompile = (shader, renderer) => {
-      compile(shader, renderer)
-      shader.uniforms.coverage = coverage
-      // Fade only the raised coupling. The hose stays on the roadway.
-      shader.vertexShader = 'varying float reveal;\nuniform float coverage;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
-        #include <begin_vertex>
-        reveal = ${hose ? 'mix(coverage, 1., smoothstep(-3.6, -2.3, position.x))' : 'coverage'};
-      `)
-      shader.fragmentShader = 'varying float reveal;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
-        #include <clipping_planes_fragment>
-        if (reveal < 1. && reveal <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
-      `)
-    }
-  }
-  fade(hoseMaterial, true)
-  truck.traverse(part => {
-    if (!(part instanceof Mesh)) return
-    if (!part.material.transparent) bounds.expandByObject(part)
-    fade(part.material)
-  })
-  const chest = new Vector3(), lens = new Vector3(), point = new Vector3()
-  return (hero: Point, height: number, eye: Vector3) => {
-    chest.set(hero.x, height + 1.4, hero.z)
-    lens.set(eye.x, height + eye.y, eye.z)
-    let amount = 1
-    if (bounds.distanceToPoint(chest) < 8) {
-      // Widen the clearance towards the lens so a grazing orbit fades in
-      // gradually while the player can still walk right up to the door.
-      for (let i = 1; i <= 24 && amount > 0; i++) {
-        const t = i / 24
-        point.lerpVectors(chest, lens, t)
-        amount = Math.min(amount, ramp(.065, .19 + .98 * t, bounds.distanceToPoint(point)))
-      }
-    }
-    coverage.value = amount
-    truck.visible = amount > 0
-    return amount
-  }
+export function engineView(r:G,m:M,h:A,k?:Sky){
+ const t=N(r),b=new Box3(),uC={value:1},a=v(),l=v(),q=v(),u='varying float vR;',
+  F=(s:A,o=0)=>ditherPatch(s,{uC},u+'uniform float uC;',`vR=${o?'mix(uC,1.,smoothstep(-3.6,-2.3,position.x))':'uC'};`,u,'vR<1.&&vR<=dither',o?'-h':'-p')
+ pumper(t,{...m,brass:m.brass.clone()},k);F(h,1)
+ t.traverse(p=>p instanceof Mesh&&(!p.material.transparent&&b.expandByObject(p),F(p.material)))
+ return(p:Point,y:number,e:V)=>{
+  let d=1;a.set(p.x,y+1.4,p.z);l.set(e.x,y+e.y,e.z)
+  if(b.distanceToPoint(a)<8)for(let i=1;i<=24&&d>0;i++)d=min(d,ramp(.065,.19+.98*i/24,b.distanceToPoint(q.lerpVectors(a,l,i/24))))
+  return t.visible=(uC.value=d)>0,d
+ }
 }
-
-export function floodline(root: Group, ground: Group, m: Materials, floor: WetFloor, sky: ReturnType<typeof storm>, edges: Group) {
-  const g = group(root)
-  pumpHouse(g, m)
-  paving(ground, floor.slate, 0, -3, 27.5, 22, 27)
-  paving(ground, floor.stone, 20.8, -3, 18.86, 19.6, 11.72)
-  paving(ground, floor.stone, 0, 0, 2, 10.8, 4)
-  stairs(g, m, steps)
-  stairs(g, m, descent)
-  const hose = fireHose(g, m)
-  for (const s of [-1, 1]) {
-    block(g, m.stone, [s * 8, -1.55, 6.63], [5.84, 3.09, 13.2])
-    block(g, m.cut, [s * 8, -3.21, 13.59], [5.84, .42, .82])
-    rail(edges, m, [s * 10.64, -3, s < 0 ? 13.23 : 24.5], [s * 10.64, -3, 40.5], true)
-    rail(edges, m, [s * 4.94, 0, 3.86], [s * 10.42, 0, 3.86], true, 'skipFirst')
-    const rand = randomSource(13 + s)
-    for (let i = 1; i < steps.count - 1; i++) {
-      const z = steps.z1 + steps.run * (i + .5), y = steps.tread(i)
-      for (const dz of [-.112, 0, .112]) {
-        const x = s * (4.6 + rand() * .13), h = .085 + rand() * .2
-        cylinder(g, m.tape, [x, y + h / 2, z + dz], .04, .033, h, 8)
-        ball(g, m.candle, [x, y + h + .044, z + dz], [.014,.046,.014], 7)
-      }
-    }
+export function floodline(r:G,w:G,m:M,F:WetFloor,k:Sky,e:G){
+ const g=N(r),h=N(w),D=new PlaneGeometry(3.55,3.55).rotateX(-tau/4),{iron:I,bronze:O,wood:W,cut:C}=m,S=steps,
+  X=10.64,E=30.49,Z=12.34,a=40.5,b=24.5,q=fireHose(g,m),o='varying vec2 o;void main(){',
+  u=new ShaderMaterial({transparent:!0,depthWrite:!1,vertexShader:o+'o=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:o+'gl_FragColor=vec4(.014,.023,.025,.84*(1.-smoothstep(.08,.5,length(o))));}'})
+ pumpHouse(g,m);T(g,m,S);T(g,m,descent);J(w,F.slate,0,-3,27.5,22,27);J(w,F.stone,20.8,-3,18.86,19.6,11.72);J(w,F.stone,0,0,2,10.8,4)
+ ;[[-8,13.59,5.84],[8,13.59,5.84],[16.51,12.59,11.18],[29.25,12.59,2.7]].map(([x,z,n])=>K(g,C,[x,-3.21,z],[n,.42,.82]))
+ ;[[-X,13.23,-X,a],[X,b,X,a],[-X,a,X,a,2],[X,b,E,b,2],[E,b,E,Z],[21.62,Z,11,Z,1],[28.38,Z,E,Z,2]].map(([x,z,U,d,p=0])=>L(e,m,[x,-3,z],[U,-3,d],!0,P[p]))
+ ;[-1,1].map(s=>{
+  K(g,m.stone,[s*8,-1.55,6.63],[5.84,3.09,13.2]);L(e,m,[s*4.94,0,3.86],[s*10.42,0,3.86],!0,P[1])
+  const f=25+s*3.38,Q=randomSource(13+s);let l:V[]=[]
+  B(g,I,[f,-2.11,12.16],[.21,1.78,.57]);[-2.64,-1.63,-1.29].map(y=>B(g,O,[f,y,12.16],[.27,.09,.62]))
+  for(let i=1;i<S.count-1;i++)[-.112,0,.112].map(d=>{const z=S.z1+S.run*(i+.5)+d,y=S.tread(i),x=s*(4.6+Q()*.13),n=.085+Q()*.2;c(g,m.tape,[x,y+n/2,z],.04,.033,n,8);ball(g,m.candle,[x,y+n+.044,z],[.014,.046,.014],7)})
+  for(let i=0;i<6;i++){
+   const z=s<0&&i>4?5:42-i*8,p=N(e,s<0?-11.8:i<3?12.41:31.8,-3.6,z,[0,0,-s*(.085+i*.03)]),{position:U,rotation:R}=p,x=U.x-tan(R.z)*.72
+   c(p,W,[0,5,0],.21,.13,10,9);c(p,I,[0,.84,0],.286,.237,.36,10);c(e,C,[x,-3.39,z],.64,.43,1,10);c(e,I,[x,-2.92,z],.49,.48,.084,10);c(e,O,[x,-3.1,z],.506,.496,.046,10)
+   mesh(h,D,u,[x,-3.163,z]);[8.56,9.54].map(y=>B(p,W,[0,y,0],[3.75,.15,.16]));s>0&&i===3&&(l=[])
+   ;[-1.45,.74,1.39].map((n,j)=>{c(p,I,[n,9.7,0],.077,.048,.22,6);const d=v(n,9.72,0).applyEuler(R).add(U),t=l[j];t&&sweep(g,m.black,[t.x,t.y,t.z,.023,(t.x+d.x)/2,(t.y+d.y)/2-1.5+n*.38,(t.z+d.z)/2,.024,d.x,d.y,d.z,.023],5,10);l[j]=d})
   }
-  rail(edges, m, [-10.64, -3, 40.5], [10.64, -3, 40.5], true, 'interior')
-  rail(edges, m, [10.64, -3, 24.5], [30.49, -3, 24.5], true, 'interior')
-  rail(edges, m, [30.49, -3, 24.5], [30.49, -3, 12.34], true)
-  // The quay extends under the end posts either side of the opening.
-  // A single rectangular slab would bury the first two steps.
-  block(g, m.cut, [16.51, -3.21, 12.59], [11.18, .42, .82])
-  block(g, m.cut, [29.25, -3.21, 12.59], [2.7, .42, .82])
-  rail(edges, m, [21.62, -3, 12.34], [11, -3, 12.34], true, 'skipFirst')
-  rail(edges, m, [28.38, -3, 12.34], [30.49, -3, 12.34], true, 'interior')
-  for (const side of [-1, 1]) {
-    const x = 25 + side * 3.38
-    box(g, m.iron, [x,-2.11,12.16], [.21,1.78,.57])
-    for (const h of [-2.64,-1.63,-1.29]) box(g, m.bronze, [x,h,12.16], [.27,.09,.62])
-  }
-  // The sky reflected by the floodwater cannot see the wooden poles.
-  // Ground each socket with a soft contact shadow at the waterline.
-  const shadows = group(ground)
-  const shade = new ShaderMaterial({
-    transparent: true, depthWrite: false,
-    vertexShader: `
-      varying vec2 offset;
-      void main() {
-        offset = uv - .5;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-      }`,
-    fragmentShader: `
-      varying vec2 offset;
-      void main() {
-        float contact = 1. - smoothstep(.08, .5, length(offset));
-        gl_FragColor = vec4(.014, .023, .025, .84 * contact);
-      }`,
-  })
-  for (const s of [-1, 1]) {
-    const lines: Vector3[] = []
-    for (let i = 0; i < 6; i++) {
-      const z = s < 0 && i === 5 ? 5 : 42 - i * 8
-      const p = group(edges, s < 0 ? -11.8 : i < 3 ? 12.41 : 31.8, -3.6, z)
-      p.rotation.z = -s * (0.085 + i * 0.03)
-      cylinder(p, m.wood, [0, 5, 0], 0.21, 0.13, 10, 9)
-      // The pole leans, the submerged footing stays vertical. Centre the
-      // casting where the pole emerges from the top plate.
-      const x = p.position.x - Math.tan(p.rotation.z) * .72
-      cylinder(edges, m.cut, [x, -3.39, z], .64, .43, 1, 10)
-      cylinder(edges, m.iron, [x, -2.92, z], .49, .48, .084, 10)
-      cylinder(edges, m.bronze, [x, -3.1, z], .506, .496, .046, 10)
-      cylinder(p, m.iron, [0, .84, 0], .286, .237, .36, 10)
-      mesh(shadows, new PlaneGeometry(3.55, 3.55), shade, [x, -3.163, z]).rotation.x = -Math.PI / 2
-      for (const h of [8.56, 9.54]) box(p, m.wood, [0, h, 0], [3.75, 0.15, 0.16])
-      // Anchor each span to both tilted crossarms. The spur east of the
-      // quay is a separate run and both terminate short of the buildings.
-      if (s > 0 && i === 3) lines.length = 0
-      for (const [j, x] of [-1.45, .74, 1.39].entries()) {
-        cylinder(p, m.iron, [x, 9.7, 0], .077, .048, .22, 6)
-        const end = new Vector3(x, 9.72, 0).applyEuler(p.rotation).add(p.position)
-        const start = lines[j]
-        if (start) {
-          const mid = start.clone().lerp(end, .5)
-          mid.y -= 1.5 - x * .38
-          sweep(g, m.black, [[...start.toArray(), .023], [...mid.toArray(), .024], [...end.toArray(), .023]], 5, 10)
-        }
-        lines[j] = end
-      }
-    }
-  }
-  batch(shadows)
-  batch(g)
-  return engineView(root, m, hose.material, sky)
+ })
+ return H(h),H(g),engineView(r,m,q.material,k)
 }

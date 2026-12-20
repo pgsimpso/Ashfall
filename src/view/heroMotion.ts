@@ -1,349 +1,196 @@
-import { Quaternion, Vector3 } from 'three'
+import { Euler, Quaternion, Vector3 } from 'three'
 import type { Investigator } from '../art/investigator.ts'
-import { angleDelta, clamp, distance, lerp, ramp } from '../game/math.ts'
+import { angleDelta, clamp as C, distance, lerp as L, ramp as R } from '../game/math.ts'
 import { gestureDuration, type Parish } from '../game/parish.ts'
 import { actions, comboWindow } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
-import { crowding, lungeFor, recovery, shorten, swing } from './axeMotion.ts'
-import { footwork, liftAxe, stairContact, type Boot, type Lunge, type Recoil } from './heroFeet.ts'
-import { dodge, rollHeight, type Dodge } from './heroRoll.ts'
-import { blend, curve, Gait, upperBody, type Pose } from './motion.ts'
-
-function stance(t: number): Pose {
-  const breath = Math.sin(t * 2.3)
-  return {
-    height: 0.926 + 0.005 * breath, torso: [-0.115 + 0.016 * breath, 0.106, -0.029], head: [0.056, -0.115, 0.018],
-    left: [-.417, -.048 + .012 * breath, -.232], right: [0.34, -0.101 + 0.012 * breath, -0.168],
-    grip: [0.13, 1.075, -2.02 + breath * 0.032],
-  }
+import { attackStep, crowding, lungeFor, recovery, shorten, swing } from './axeMotion.ts'
+import { dodge, rollFoot, rollHeight as rh, type Dodge } from './heroRoll.ts'
+import { blend as B, curve as V, damp, flightAt, Gait, grade as fg, mix3 as M, pose as P, pulse as U, upperBody, zAxis, type Pose } from './motion.ts'
+type N = number; type X = [N,N,N]; type Bt = { x:N; y:N; z:N; p:N; w:N; s?:[N,N] }
+const { abs, cos, exp, floor, hypot, max, min, PI, sign, sin, sqrt } = Math, u=undefined,
+  bl:X[]=[[.29,.78,0],[.204,.462,0],[-.227,.67,0],[-.04,-.315,0]],
+  or=new Euler(), v=new Vector3(), ax=new Vector3(), nm=new Vector3(), tq=new Quaternion(),
+  gu=P(.853,-.242,-.307,-.068,.116,.283,.052,-.352,.171,-.527,.424,.157,-.163,.166,.927,-.831),
+  rd=P(.942,-.083,-.673,.036,.043,-.737,-.071,-.47,.144,-.49,.506,.148,.124,.018,1.49,-.795),
+  hu=P(.804,.45,-.44,.18,.23,0,.33,-.681,.115,.433,.576,-.021,.183,-.15,.84,-1.985),
+  dn=P(.499,-.456,-.228,-.084,-.213,.132,.095,-.516,.067,-.492,.505,-.091,-.421,.735,1.153,-1.798),
+  fl=P(.487,-1.414,.175,.191,-.485,-.189,-.216,-.483,-.294,-.723,.424,-.42,-.741,1.52,1.31,-1.572),
+  kp=P(.526,-.32,.06,.045,-.32,-.03,0,-.45,.048,-.37,.377,.167,-.42,.08,1.25,-2.14),
+  ep=P(.526,-.65,-.141,-.08,-.19,.16,-.05,-.29,.019,-.814,.421,.018,-.649,.04,1.48,-1.8),
+  bD=P(.766,-.379,.264,.117,.256,-.205,-.127,-.501,.542,-.228,.491,.157,-.207,.074,1.132,-1.799),
+  bR=P(.874,-.42,-.802,-.143,.294,.701,.084,-.249,.853,-.954,.578,.124,.333,.258,.29,-1.515),
+  hR=P(.844,-.174,.094,.066,-.17,.087,.056,-.474,.433,-.421,.444,.101,-.189,.117,.766,-1.918),
+  hS=P(.902,.089,-.216,-.092,.207,.138,.02,-.209,.678,-.318,.461,-.013,.041,.117,.766,-1.918)
+export const stairContact=({ x,z }:Duel['hero'],pa?:Parish)=>{
+  const flight=pa&&flightAt(x,z,0,2)
+  if (!flight) return
+  const ground=pa.height
+  return { flight,amount:R(-.55,.2,min(z-flight.z1,flight.z2-z)),ground,grade:(at:N)=>fg(flight,at)-ground }
 }
-
-const guard: Pose = {
-  height: .853, torso: [-.242, -.307, -.068], head: [.116, .283, .052],
-  left: [-.352, .171, -.527], right: [.424, .157, -.163], grip: [.166, .927, -.831],
-}
-const ready: Pose = {
-  height: 0.942, torso: [-0.083, -0.673, 0.036], head: [0.043, -0.737, -0.071],
-  left: [-0.47, 0.144, -0.49], right: [0.506, 0.148, 0.124], grip: [0.018, 1.49, -0.795],
-}
-const hurt: Pose = {
-  height: 0.804, torso: [0.45, -0.44, 0.18], head: [0.23, 0, 0.33],
-  left: [-0.681, 0.115, 0.433], right: [0.576, -0.021, 0.183], grip: [-0.15, 0.84, -1.985],
-}
-const down: Pose = {
-  height: .499, torso: [-.456, -.228, -.084], head: [-.213, .132, .095],
-  left: [-.516, .067, -.492], right: [.505, -.091, -.421], grip: [.735, 1.153, -1.798],
-}
-const fallen: Pose = {
-  height: .487, torso: [-1.414, .175, .191], head: [-.485, -.189, -.216],
-  left: [-.483, -.294, -.723], right: [.424, -.42, -.741], grip: [1.52, 1.31, -1.572],
-}
-const kneeling: Pose = {
-  height: 0.526, torso: [-0.32, 0.06, 0.045], head: [-0.32, -0.03, 0],
-  left: [-0.45, 0.048, -0.37], right: [0.377, 0.167, -0.42], grip: [0.08, 1.25, -2.14],
-}
-const examine: Pose = {
-  height: 0.526, torso: [-0.65, -0.141, -0.08], head: [-0.19, 0.16, -0.05],
-  left: [-0.29, 0.019, -0.814], right: [0.421, 0.018, -0.649], grip: [0.04, 1.48, -1.80],
-}
-
-export class HeroMotion {
-  readonly gait = new Gait()
-  private pressure = 0
-  private planted?: number
-  private engagement = 0
-  private readonly anchor = new Vector3()
-  private readonly axis = new Vector3()
-  private boots: Boot[] = []
-  private pushOff?: Boot[]
-  private readonly hips = new Vector3()
-  private previous?: Pose
-  private windup?: Pose
-  private readonly normal = new Vector3()
-  private rollAngle = 0
-  private landed = false
-  private rolling = false
-  private swingX = 0
-  private swingZ = 0
-  private readonly tilt = new Quaternion()
-  private readonly slope = new Quaternion()
-
-  private locomotion(duel: Duel, t: number, dt: number, onSteps: number) {
-    const h = duel.hero, gait = this.gait
-    // Raise the axe for the opening line. Any input blends straight into play.
-    const turn = duel.kind === 'roam' || duel.regular ? 0
-      : ramp(0.03, 0.32, duel.elapsed) * (1 - ramp(0.64, 1.07, duel.elapsed))
-    const threat = duel.locked && !duel.result ? 1 - ramp(3.5, 7.5, distance(h, duel.fiend)) : 0
-    this.engagement = lerp(this.engagement, threat, 1 - Math.exp(-dt * 8))
-    const balance = blend(stance(t), guard, this.engagement * (.917 - .59 * gait.amount))
-    balance.left[2] += .037 * Math.sin(t * 2.8) * this.engagement
-    balance.right[1] += .029 * Math.cos(t * 2.3) * this.engagement
-    const idle = blend(balance, ready, turn * (1 - gait.amount))
-    gait.walk(idle)
-    const { amount: w, sample: m, run, sprint } = gait
-    const drive = clamp((m.right[2] + .16) * 4.94, -1, 1)
-    idle.height -= sprint * .011
-    idle.torso[0] -= .146 * sprint * gait.forward
-    idle.torso[1] += .133 * gait.right * w + .42 * (m.torso[1] + .052) * sprint
-    idle.torso[2] -= .065 * gait.right * w
-    idle.head[0] += .17 * sprint * gait.forward
-    idle.head[1] -= .145 * gait.right * w + .34 * (m.torso[1] + .052) * sprint
-    // Route the bare-handed runner's arm swing outside the thigh armour.
-    // The lantern rides high on its bail, the longer axe trails the elbow.
-    const pump = run * w
-    idle.left[0] = lerp(idle.left[0], -.437 + .41 * (m.left[0] + .157), pump)
-    idle.left[0] -= (.084 + .086 * Math.abs(gait.right)) * w
-    idle.left[1] = lerp(idle.left[1], m.left[1] * .81 - .072 + .087 * sprint, pump) + .04 * onSteps
-    idle.left[2] = lerp(idle.left[2], m.left[2] * 1.62 + .124, pump)
-    idle.right[0] = lerp(idle.right[0], .404 + .63 * (m.right[0] - .235), pump)
-    idle.right[1] = lerp(idle.right[1], m.right[1] * 1.25 - .054 + .12 * sprint, pump) + .095 * onSteps
-    idle.right[2] = lerp(idle.right[2], m.right[2] * 1.47 + .031, pump)
-    idle.elbowL = [m.elbowL[0] - .104, m.elbowL[1], m.elbowL[2]]
-    idle.elbowR = [m.elbowR[0] + .093, m.elbowR[1], m.elbowR[2]]
-    idle.elbows = .88 * w
-    idle.grip[1] += .352 * sprint * drive
-    idle.grip[2] += .25 * onSteps + (.113 - .334 * drive) * sprint
-    return { idle, sprint }
-  }
-
-  update(model: Investigator, duel: Duel, t: number, dt: number, endTime: number, parish?: Parish) {
-    const h = duel.hero
-    const active = h.action
-    const gait = this.gait
-    gait.update(h, !active && !duel.result, dt, false, 24)
-    if (active || duel.result) gait.step = 0
-    const stairs = stairContact(h, parish)
-    const onSteps = stairs?.amount ?? 0
-    const { idle, sprint } = this.locomotion(duel, t, dt, onSteps)
-    const begins = duel.events.some(event => event.kind === 'action')
-    const damage = duel.events.some(event => event.kind === 'damage')
-    if (begins || damage) {
-      this.planted = undefined
-      this.landed = false
-      this.windup = this.previous
-      this.pushOff = this.previous ? this.boots : undefined
-      this.hips.copy(model.pelvis.position)
-      if (this.previous) this.anchor.copy(model.root.position)
-      else this.anchor.set(h.x, 0, h.z)
-    }
-    model.root.position.set(h.x, 0, h.z)
-    model.root.rotation.y = -h.yaw
-    if (active !== 'hurt') this.rolling = active === 'roll'
-    const interrupted = active === 'hurt' && this.rolling
-    const defeated = duel.result === 'lose'
-    const blendTime = defeated ? endTime : h.time
-    if (damage) {
-      this.tilt.copy(model.pelvis.quaternion)
-      // The tuck's supporting point may be the tank, lamp or either boot.
-      // Start the reaction at the actual supported height.
-      if (interrupted && this.previous) this.windup = { ...this.previous, height: this.hips.y }
-    }
-    // The hit freeze preserves an interrupted roll, including its foot
-    // plants and tilt. Resume the reaction when simulation time advances.
-    if (active === 'hurt' && !blendTime && this.previous) {
-      if (interrupted && stairs) model.pelvis.position.y = rollHeight(model, model.root.up, 0, stairs)
-      gait.step = 0
-      return
-    }
-    const lastHeight = model.pelvis.position.y
-    model.pelvis.quaternion.identity()
-    model.pelvis.position.set(0, 0, 0)
-    let lunge: Lunge | undefined, recoil: Recoil | undefined
-    let pose = idle, fold = 0, lead = 0, cast = 0, kneel = 0
-    let roll: Dodge | undefined
-    let stepLift = 0
-    this.normal.set(0, 1, 0)
-    // A buffered return or cleave starts in the last rendered follow-through.
-    // Keep the simulator's contact frame even when recovery is cancelled.
-    if (!active) {
-      this.windup = undefined
-      this.pushOff = undefined
-    }
-    const start = this.windup ?? idle
-    if (active && !defeated) {
-      const { contact, duration } = actions[active]
-      const time = h.time + (duel.result === 'win' ? endTime : 0)
-      const at = time - contact, end = duration - contact
-      const weight = ramp(0, clamp(contact, 0.1, 0.16), time) * (1 - ramp(duration - 0.19, duration, time))
-      switch (active) {
-        case 'light':
-        case 'return':
-        case 'heavy':
-        case 'cleave': {
-          pose = swing(active, time, start, idle)
-          if (begins || time < contact || duel.events.some(e => e.kind === 'strike')) this.pressure = crowding(duel)
-          shorten(pose, this.pressure, active, time)
-          const advance = (h.x - this.anchor.x) * Math.sin(h.yaw) - (h.z - this.anchor.z) * Math.cos(h.yaw)
-          lunge = lungeFor(active, time, advance, model.root.scale.z, this.planted)
-          if (lunge.planted != null && this.planted == null) gait.step = active === 'return' ? -1 : 1
-          this.planted = lunge.planted
-          const shift = ramp(.35 * contact, contact, time)
-          const recover = 1 - ramp(contact + .055, duration, time)
-          const transfer = (active === 'return' ? -1 : 1) * (1 - onSteps * .7)
-          model.pelvis.position.x = transfer * recover * (.122 * shift - .049 * ramp(0, .35 * contact, time))
-            + lunge.sway * (1 - onSteps * .7)
-          model.pelvis.position.z = (.053 * this.pressure - .067) * recover * shift
-          break
-        }
-        case 'roll': {
-          // Keep the same leading leg and axe side when lock-on resumes
-          // turning in the last part of a dodge.
-          if (begins || time < .29) this.rollAngle = angleDelta(h.yaw, h.rollYaw)
-          roll = dodge(time / duration, this.rollAngle, start, idle)
-          pose = roll.pose
-          fold = roll.fold
-          if (roll.phase >= .759 && !this.landed) {
-            gait.step = roll.lead
-            this.landed = true
-          }
-          model.pelvis.rotation.y = -roll.pivot
-          model.pelvis.quaternion.multiply(this.slope.setFromAxisAngle(this.axis.set(roll.forward, 0, roll.side), -roll.spin))
-          if (stairs) {
-            // Align the rolling body to the average grade under its full
-            // width. At the lower landing span both the flat and slope.
-            const near = stairs.grade(h.z - .85), far = stairs.grade(h.z + .85)
-            const slope = (far - near) / 1.7
-            const { scale } = model.root
-            const bank = ramp(0, .097, roll.phase) * (1 - ramp(.636, .748, roll.phase))
-            const reach = roll.brace * onSteps
-            pose.left[1] += .246 * reach
-            pose.height += .163 * reach
-            this.normal.set(-slope * scale.x * Math.sin(h.yaw), 1, -slope * scale.z * Math.cos(h.yaw))
-              .lerp(model.root.up, 1 - bank).normalize()
-            this.slope.setFromUnitVectors(model.root.up, this.normal)
-            model.pelvis.quaternion.premultiply(this.slope)
-            stepLift = bank * (Math.max(0, (near + far) / 2) + .078 * ramp(0, .2, Math.abs(slope)))
-          }
-          break
-        }
-        case 'burst': {
-          const draw: Pose = {
-            height: .766, torso: [-.379, .264, .117], head: [.256, -.205, -.127],
-            left: [-.501, .542, -.228], right: [.491, .157, -.207], grip: [.074, 1.132, -1.799],
-          }
-          const release: Pose = {
-            height: .874, torso: [-.42, -.802, -.143], head: [.294, .701, .084],
-            left: [-.249, .853, -.954], right: [.578, .124, .333], grip: [.258, .29, -1.515],
-          }
-          pose = curve(at, [-contact, start], [-.109, draw], [0, release],
-            [.074, { ...release, height: .764, torso: [-.49, -.96, -.24], left: [-.376, .949, -.782] }],
-            [.202, { ...release, height: .793, left: [-.465, .675, -.669], right: [.623, .097, .144] }], [end, idle])
-          cast = weight * (.693 + .54 * ramp(-.07, .024, at)) * (1 - ramp(.038, end, at))
-          lead = weight * .134
-          model.pelvis.position.x = -.081 * weight
-          model.pelvis.position.z = .086 * weight * (1 - 1.71 * ramp(-.106, .028, at))
-          break
-        }
-        case 'heal': {
-          const raise: Pose = { ...idle, height: .844, torso: [-.174, .094, .066], head: [-.17, .087, .056],
-            left: [-.474, .433, -.421], right: [.444, .101, -.189], grip: [.117, .766, -1.918] }
-          const sip: Pose = { ...raise, height: .902, torso: [.089, -.216, -.092], head: [.207, .138, .02],
-            left: [-.209, .678, -.318], right: [.461, -.013, .041] }
-          pose = curve(at, [-contact, start], [-.322, raise], [-.161, sip],
-            [0, { ...sip, torso: [.162, -.229, -.046], head: [.358, .155, .115], left: [-.17, .718, -.266] }],
-            [.158, raise], [end, idle])
-          break
-        }
-        case 'hurt': {
-          const sin = Math.sin(h.yaw), cos = Math.cos(h.yaw)
-          const strength = Math.max(.001, Math.hypot(h.pushX, h.pushZ))
-          const side = (h.pushX * cos + h.pushZ * sin) / strength
-          const back = (h.pushZ * cos - h.pushX * sin) / strength
-          const dx = h.x - this.anchor.x, dz = h.z - this.anchor.z
-          recoil = { time, side: Math.abs(side) > .5 ? Math.sign(side) : Math.sign(back) || 1,
-            x: (dx * cos + dz * sin) / model.root.scale.x, z: (dz * cos - dx * sin) / model.root.scale.z }
-          const flinch: Pose = { ...hurt, height: .804 - onSteps * .062, left: [-.681, .115 + .131 * onSteps, .433],
-            torso: [.497 * back - .063, -.4 * back + .27 * side, .133 * back - .472 * side],
-            head: [.374 * back, .112 * side, .147 - .325 * side] }
-          const brace: Pose = { ...idle, height: .713, torso: [-.455, .194 * back, -.13 * side],
-            head: [-.164, -.172 * back, .116 * side], right: [.525, .108, -.334], left: [-.556, .082, -.413] }
-          pose = curve(time, [0, start], [.086, flinch], [.187, brace], [duration, idle])
-          model.pelvis.position.x = .09 * side * weight
-          model.pelvis.position.z = .072 * back * weight
-          break
-        }
+const mk=(g:Gait,
+  pr=0, eg=0, ra=0, ln=0, rl=0, sx=0, sz=0, bs:Bt[]=[], an=new Vector3(), hp=new Vector3(), tl=new Quaternion(),
+  pl?:N, po?:Bt[], pv0?:Pose, wu?:Pose,
+)=>(m:Investigator,d:Duel,t:N,dt:N,et:N,pa?:Parish)=>{
+  const h=d.hero, ac=h.action, { pelvis:pv,root:r0,lamp:lp,axe:ae }=m, { position:pp,quaternion:pq }=pv, { position:rp,rotation:rr,scale:rs }=r0
+  g.update(h,!ac&&!d.result,dt,false,24)
+  if (ac||d.result) g.step=0
+  const { amount:A,forward:fw,right:rt,run,sprint:sp,sample:gm,phase:gp }=g, st=stairContact(h,pa), o=st?.amount??0, br=sin(t*2.3)
+  eg=L(eg,d.locked&&!d.result?1-R(3.5,7.5,distance(h,d.fiend)):0,damp(dt,8))
+  const bal=B(P(.926+.005*br,-.115+.016*br,.106,-.029,.056,-.115,.018,-.417,-.048+.012*br,-.232,.34,-.101+.012*br,-.168,.13,1.075,-2.02+br*.032),gu,eg*(.917-.59*A))
+  bal.left[2]+=.037*sin(t*2.8)*eg; bal.right[1]+=.029*cos(t*2.3)*eg
+  const I=B(bal,rd,(d.kind==='roam'||d.regular?0:U(.03,.32,.64,1.07,d.elapsed))*(1-A))
+  g.walk(I)
+  const { torso:it,head:ih,left:il,right:iq,grip:ig }=I, { left:ml,right:mr,elbowL:eL,elbowR:eR }=gm, dv=C((mr[2]+.16)*4.94,-1,1), pm=run*A
+  I.height-=sp*.011; it[0]-=.146*sp*fw; it[1]+=.133*rt*A+.42*(gm.torso[1]+.052)*sp; it[2]-=.065*rt*A; ih[0]+=.17*sp*fw; ih[1]-=.145*rt*A+.34*(gm.torso[1]+.052)*sp
+  il[0]=L(il[0],-.437+.41*(ml[0]+.157),pm)-(.084+.086*abs(rt))*A; il[1]=L(il[1],ml[1]*.81-.072+.087*sp,pm)+.04*o; il[2]=L(il[2],ml[2]*1.62+.124,pm)
+  iq[0]=L(iq[0],.404+.63*(mr[0]-.235),pm); iq[1]=L(iq[1],mr[1]*1.25-.054+.12*sp,pm)+.095*o; iq[2]=L(iq[2],mr[2]*1.47+.031,pm)
+  I.elbowL=[eL[0]-.104,eL[1],eL[2]]; I.elbowR=[eR[0]+.093,eR[1],eR[2]]; I.elbows=.88*A; ig[1]+=.352*sp*dv; ig[2]+=.25*o+(.113-.334*dv)*sp
+  const ev=(k:string)=>d.events.some(e=>e.kind===k), bg=ev('action'), dm=ev('damage')
+  if (bg||dm) { pl=u; ln=0; wu=pv0; po=pv0?bs:u; hp.copy(pp); if (pv0) an.copy(rp); else an.set(h.x,0,h.z) }
+  rp.set(h.x,0,h.z); rr.y=-h.yaw
+  const [zx,zz]=zAxis(r0)
+  if (ac!=='hurt') rl=ac==='roll'?1:0
+  const ir=ac==='hurt'&&rl, df=d.result==='lose', bt=df?et:h.time
+  if (dm) { tl.copy(pq); if (ir&&pv0) wu={ ...pv0,height:hp.y } }
+  if (ac==='hurt'&&!bt&&pv0) { if (ir&&st) pp.y=rh(m,r0.up,0,st); g.step=0; return }
+  const ly=pp.y
+  pq.identity(); pp.set(0,0,0); nm.set(0,1,0)
+  let lg:ReturnType<typeof lungeFor>|undefined, ro:Dodge|undefined, p=I, fo=0, ld=0, ca=0, kn=0, sl=0, rc=0, rS=0, rX=0, rZ=0, tm=0
+  if (!ac) wu=po=u
+  const s0=wu??I
+  if (ac&&!df) {
+    const { contact:ct,duration:du }=actions[ac], at=(tm=h.time+(d.result==='win'?et:0))-ct, en=du-ct, wt=U(0,C(ct,.1,.16),du-.19,du,tm)
+    if (ac==='roll') {
+      if (bg||tm<.29) ra=angleDelta(h.yaw,h.rollYaw)
+      ro=dodge(tm/du,ra,s0,I); p=ro.pose; fo=ro.fold
+      if (ro.phase>=.759&&!ln) { g.step=ro.lead; ln=1 }
+      pv.rotation.y=-ro.pivot; pq.multiply(tq.setFromAxisAngle(ax.set(ro.forward,0,ro.side),-ro.spin))
+      if (st) {
+        const nr=st.grade(h.z-.85), fr=st.grade(h.z+.85), gr=(fr-nr)/1.7, bk=U(0,.097,.636,.748,ro.phase), r2=ro.brace*o
+        p.left[1]+=.246*r2; p.height+=.163*r2
+        nm.set(-gr*zx,1,-gr*zz).lerp(r0.up,1-bk).normalize(); pq.premultiply(tq.setFromUnitVectors(r0.up,nm))
+        sl=bk*(max(0,(nr+fr)/2)+.078*R(0,.2,abs(gr)))
       }
-      if (duel.result === 'win') pose = blend(pose, idle, ramp(duration, duration + 0.2, time))
-    } else if (defeated) {
-      // Lose balance, buckle one knee at a time, then turn the axe flat
-      // and let the weight of the pack carry the shoulders forward.
-      pose = curve(endTime, [0, start], [.167, hurt], [.49, down],
-        [.628, { ...down, height: .532, torso: [-.286, -.053, .103] }],
-        [1.115, fallen], [1.34, { ...fallen, torso: [-1.536, .2, .214] }])
-      fold = ramp(.356, 1.023, endTime)
-      pose.left[1] += .26 * onSteps * ramp(.15, .65, endTime)
-      pose.height += onSteps * .186 * ramp(.188, .481, endTime)
-    } else if (parish?.gesture) {
-      const elapsed = gestureDuration - parish.gesture
-      kneel = ramp(0, 0.41, elapsed) * ramp(0, 0.37, parish.gesture)
-      const reach = parish.inspect ? ramp(0.23, 0.59, elapsed) * ramp(0.24, 0.59, parish.gesture) : 0
-      pose = blend(idle, blend(kneeling, examine, reach), kneel)
-    } else if (h.combo && h.comboTime > 0) {
-      pose = blend(idle, recovery(h.combo, idle), ramp(comboWindow / 2, comboWindow, h.comboTime))
+    } else if (ac==='burst') {
+      p=V(at,[-ct,s0],[-.109,bD],[0,bR],[.074,{ ...bR,height:.764,torso:[-.49,-.96,-.24],left:[-.376,.949,-.782] }],
+        [.202,{ ...bR,height:.793,left:[-.465,.675,-.669],right:[.623,.097,.144] }],[en,I])
+      ca=wt*(.693+.54*R(-.07,.024,at))*(1-R(.038,en,at)); ld=wt*.134; pp.x=-.081*wt; pp.z=.086*wt*(1-1.71*R(-.106,.028,at))
+    } else if (ac==='heal') {
+      const r1:Pose={ ...I,...hR }, s1:Pose={ ...I,...hS }
+      p=V(at,[-ct,s0],[-.322,r1],[-.161,s1],[0,{ ...s1,torso:[.162,-.229,-.046],head:[.358,.155,.115],left:[-.17,.718,-.266] }],[.158,r1],[en,I])
+    } else if (ac==='hurt') {
+      const sn=sin(h.yaw), cs=cos(h.yaw), sr=max(.001,hypot(h.pushX,h.pushZ)), sd=(h.pushX*cs+h.pushZ*sn)/sr, bk=(h.pushZ*cs-h.pushX*sn)/sr, dx=h.x-an.x, dz=h.z-an.z
+      rc=1; rS=abs(sd)>.5?sign(sd):sign(bk)||1; rX=(dx*cs+dz*sn)/rs.x; rZ=(dz*cs-dx*sn)/rs.z
+      p=V(tm,[0,s0],[.086,P(.804-o*.062,.497*bk-.063,-.4*bk+.27*sd,.133*bk-.472*sd,.374*bk,.112*sd,.147-.325*sd,-.681,.115+.131*o,.433,.576,-.021,.183,-.15,.84,-1.985)],
+        [.187,{ ...I,height:.713,torso:[-.455,.194*bk,-.13*sd],head:[-.164,-.172*bk,.116*sd],right:[.525,.108,-.334],left:[-.556,.082,-.413] }],[du,I])
+      pp.x=.09*sd*wt; pp.z=.072*bk*wt
+    } else {
+      p=swing(ac,tm,s0,I)
+      if (bg||tm<ct||ev('strike')) pr=crowding(d)
+      shorten(p,pr,ac,tm)
+      lg=lungeFor(ac,tm,(h.x-an.x)*sin(h.yaw)-(h.z-an.z)*cos(h.yaw),rs.z,pl)
+      if (lg.planted!=null&&pl==null) g.step=ac==='return'?-1:1
+      pl=lg.planted
+      const sh=R(.35*ct,ct,tm), rv=1-R(ct+.055,du,tm), ss=1-o*.7
+      pp.x=(ac==='return'?-1:1)*ss*rv*(.122*sh-.049*R(0,.35*ct,tm))+lg.sway*ss; pp.z=(.053*pr-.067)*rv*sh
     }
-
-    if (!active && !defeated) {
-      model.pelvis.position.x = gait.sample.sway * gait.amount * (1 - kneel)
+    if (d.result==='win') p=B(p,I,R(du,du+.2,tm))
+  } else if (df) {
+    p=V(et,[0,s0],[.167,hu],[.49,dn],[.628,{ ...dn,height:.532,torso:[-.286,-.053,.103] }],[1.115,fl],[1.34,{ ...fl,torso:[-1.536,.2,.214] }])
+    fo=R(.356,1.023,et); p.left[1]+=.26*o*R(.15,.65,et); p.height+=o*.186*R(.188,.481,et)
+  } else if (pa?.gesture) {
+    const el=gestureDuration-pa.gesture
+    kn=R(0,.41,el)*R(0,.37,pa.gesture); p=B(I,B(kp,ep,pa.inspect?R(.23,.59,el)*R(.24,.59,pa.gesture):0),kn)
+  } else if (h.combo&&h.comboTime>0) p=B(I,recovery(h.combo,I),R(comboWindow/2,comboWindow,h.comboTime))
+  if (!ac&&!df) pp.x=gm.sway*A*(1-kn)
+  if (wu&&ac==='hurt') pq.slerp(tl,1-R(0,.053,bt))
+  const tr=ac&&po?1-R(0,ac==='roll'?.033:.071,bt):-1
+  if (tr>=0) pp.lerp(hp,tr)
+  const tk=ro?R(0,.074,ro.phase):0, cr=1-R(.05,.34+.085*tk,abs(p.right[0]))
+  p.right[2]-=max(0,p.right[2]+.58+.07*tk)*cr; p.right[1]+=.15*cr*tk
+  const lag=pv0&&dt>=0&&dt<.15?exp(-dt*12):0, hd=pv0?.left??p.left
+  sx=C(lag*(sx+.92*(hd[0]-p.left[0])),-.282,.074); sz=C(lag*(sz+.97*(p.left[2]-hd[2])),-.329,.313); pv0=p
+  if (st&&(df||fo<1)) {
+    p={ ...p,height:p.height-o*(1-fo)*(.038+.033*A+max(0,p.height-.86)*(lg?1:R(0,.1,abs(ld)))) }
+    const { flight:f }=st, [rx,ry,rz]=p.right
+    or.set(...p.grip,'YXZ')
+    let lf=0
+    for (const c of bl) {
+      v.set(...c).applyEuler(or); v.x+=rx; v.y+=ry; v.z+=rz; v.applyQuaternion(pq)
+      const at=rp.z+(v.x+pp.x)*zx+(v.z+pp.z)*zz, mg=R(-.4,0,min(at-f.z1,f.z2-at))
+      lf=max(lf,st.grade(at)+mg*.5*abs(f.rise)+max(o,mg)*.045-p.height-v.y)
     }
-    if (this.windup && active === 'hurt') {
-      model.pelvis.quaternion.slerp(this.tilt, 1 - ramp(0, .053, blendTime))
+    if (lf>0) p.right=[rx,ry+lf*(1-R(.35,1,df?0:fo)),rz]
+    if (lg||(!ac&&h.comboTime>0)) { const [x,y,z]=p.left; p.left=[x,y+.065*o*(1-R(.1,.262,y)),z] }
+  }
+  upperBody(m,p,false)
+  const hw=A*(1-kn)*(1-o)*(ac?1-R(0,.072,bt):1)
+  m.shiftWeight(gm.yaw*hw,gm.bank*hw)
+  const nb:Bt[]=[], ht=pp.y, ff=ro?.fold??0, cl=df?et:0, wk=!ac&&!!st&&!kn, sx2=zx/(rs.x*rs.x), sz2=zz/(rs.z*rs.z),
+    he=o*.116*U(0,.125,.19,.76,ff), hf=(1.54-.61*run-.113*sp)*(1-.52*abs(rt))*(1-o*.32*abs(fw)),
+    lv=(k:X,yw:N,pt:N)=>{
+      or.set(pt,yw,0,'YXZ')
+      let lf=0
+      for (const x of [-.064,.064]) for (const z of [-.219,.085]) {
+        v.set(x,-.106,z).applyEuler(or); v.x+=k[0]; v.y+=k[1]; v.z+=k[2]; v.applyQuaternion(pq).add(pp)
+        lf=max(lf,(st?st.flight.height(rp.z+v.x*zx+v.z*zz)-st.ground:0)-v.y)
+      }
+      if (lf>0) { v.set(0,lf,0).applyQuaternion(tq.copy(pq).invert()); k[0]+=v.x; k[1]+=v.y; k[2]+=v.z }
     }
-    const transition = active && this.pushOff ? { feet: this.pushOff,
-      weight: 1 - ramp(0, active === 'roll' ? .033 : .071, blendTime) } : undefined
-    if (transition) model.pelvis.position.lerp(this.hips, transition.weight)
-    // Guide the pommel around the ribs on any return from a cross-body
-    // cut, including a flinch. In a dodge the knee is rising to meet it.
-    const tuck = roll ? ramp(0, .074, roll.phase) : 0
-    const crossing = 1 - ramp(.05, .34 + .085 * tuck, Math.abs(pose.right[0]))
-    pose.right[2] -= Math.max(0, pose.right[2] + .58 + .07 * tuck) * crossing
-    pose.right[1] += .15 * crossing * tuck
-    // A brass lamp on a swinging bail trails the wrist briefly. Limit
-    // its inward motion so the frame stays on the outside of the knee.
-    const lag = this.previous && dt >= 0 && dt < .15 ? Math.exp(-dt * 12) : 0
-    const hand = this.previous?.left ?? pose.left
-    this.swingX = clamp(lag * (this.swingX + .92 * (hand[0] - pose.left[0])), -.282, .074)
-    this.swingZ = clamp(lag * (this.swingZ + .97 * (pose.left[2] - hand[2])), -.329, .313)
-    this.previous = pose
-    if (stairs && (defeated || fold < 1)) {
-      // Keep the downhill foot within leg reach in the overhead wind-up.
-      const crouch = Math.max(0, pose.height - .86) * (lunge ? 1 : ramp(0, .1, Math.abs(lead)))
-      const bend = onSteps * (1 - fold) * (.038 + .033 * gait.amount + crouch)
-      pose = liftAxe(model, stairs, { ...pose, height: pose.height - bend }, defeated ? 0 : fold)
-      if (lunge || (!active && h.comboTime > 0)) {
-        const [x, y, z] = pose.left
-        pose.left = [x, y + .065 * onSteps * (1 - ramp(.1, .262, y)), z]
+  for (let i=0; i<2; i++) {
+    const S=i?1:-1, { stride:sr,up:sw,carry:cy,pitch:to,swing:ph }=g.footprint(i,hf,1-o), qs=lg&&attackStep(lg,o,S)
+    let up=qs?qs.lift*.83:sw
+    const x=S*(qs?.153+qs.width:.153+.087*A*R(.026,.33,-rt*fw))+(qs?0:sr*rt/rs.x),
+      z=qs?.z??(S*(.136*(1-A*abs(fw))+.04*A*abs(rt)+ld*(1-.52*o))-sr*fw/rs.z),
+      ft=qs||ro||rc?0:abs(fw)*(1-.64*o), lf=L(.191,.142+.168*run+.063*sp,ft), r1:X=[x,.106-ht+up*lf,z], la=ro&&rollFoot(ro,S,r1)
+    let k=la?.target??r1
+    const dr=i?R(.201,.467,cl):R(.328,.56,cl), ti=i*kn*1.17+1.38*dr
+    k[0]=L(k[0],S*.215,kn+dr); k[1]+=.106*cos(ti)+.216*sin(ti)-.106+(1-i)*.084*sin(PI*kn); k[2]=L(L(k[2],i?.287:-.434,kn),.364+S*.041,dr)
+    let yw=-S*(.28-(qs?.turn??A*.21)), pt=L(-.38*up,C(to,-up*lf*(2.1+1.73*R(.06,.58,up)),up*lf*3),ft)+(la?.pitch??-.7*ff)-ti
+    const fr=tr>=0?po?.[i]:u
+    if (fr) {
+      const fy=fr.y-.106
+      if (qs) { k[0]+=(fr.x-S*.153)*qs.keep; k[2]+=(fr.z-S*.136)*qs.keep; k[1]+=fy*tr; up+=max(0,fy)*5*tr; pt+=fr.p*tr }
+      else if (rc) {
+        const s=S===rS?R(0,.135,tm):R(.075,.273,tm), cu=(1-s)*(1-.55*o), l=sin(PI*s)
+        up=l+max(0,fy)*4*tr; pt=fr.p*tr-.492*l
+        k=[L(S*C(S*(fr.x-rX*cu),.069,.44),S*.153,s),.106-ht+max(0,fy)*tr+.151*l,L(C(fr.z-rZ*cu,-.435,.435),S*.136,s)]
+      } else { k=M(k,[fr.x,fr.y-ht,fr.z],tr); pt=L(pt,fr.p,tr) }
+      yw=L(yw,fr.w,tr)
+    }
+    nb.push({ x:k[0],y:k[1]+ht,z:k[2],p:pt,w:yw })
+    if (st&&o&&ff<.35) {
+      const { flight:f,ground:gr,grade:gd }=st, sn=sin(yw), cs=cos(yw), al=zx*sn+zz*cs, a2=zx*cs-zz*sn,
+        c2=cy*(-fw*cos(rr.y)-rt*sin(rr.y))*R(.65,1,A), ft2=wk?min(ph,1-ph)*R(0,.91,A):u,
+        ce=rp.z+k[0]*zx+k[2]*zz-.067*al, ex=.151*abs(al)+.063*abs(a2)+.014, uh=sign(f.rise), ct=ce+uh*max(0,ex-.07)-c2, td=f.height(ct), s2=ft2==null?R(.22,.65,up):R(.04,.29,ft2)
+      let hl=c2
+      if (td<max(f.y1,f.y2)) hl+=uh*max(0,ex+.03*R(0,.045,ff)-uh*(f.z1+C(floor((ct-f.z1)/f.run)+(uh>0?1:0),0,f.count)*f.run-ce+c2))
+      k=M(k,[k[0]-hl*(1-s2)*sx2,k[1]+L(td-gr,gd(ct+c2)+.106,ft2==null?R(0,.32,up):R(0,.18,ft2)),k[2]-hl*(1-s2)*sz2],(1-R(.13,.35,ff))*max(R(0,.6,o),1-R(0,.26,up)))
+      if (wk) {
+        const at=k[0]*zx+k[2]*zz+rp.z, lh=ht+k[1]+gr, lb=bs[i]?.s
+        if (lb&&g.step!==S&&abs(lb[0]-at)<.75) {
+          const q=dt*8, dz=lb[0]-at, dy=lb[1]-lh, d2=dy<-q&&up<.05?dz:dz-C(dz,-1.32*q,1.32*q)
+          k[0]+=d2*sx2; k[2]+=d2*sz2; k[1]+=dy-C(dy,-q,q)
+          if (d2||dy<-q) lv(k,yw,pt)
+        }
+        nb[i].s=[k[0]*zx+k[2]*zz+rp.z,ht+k[1]+gr]
       }
     }
-    upperBody(model, pose, false)
-    const hips = gait.amount * (1 - kneel) * (1 - onSteps) * (active ? 1 - ramp(0, .072, blendTime) : 1)
-    model.shiftWeight(gait.sample.yaw * hips, gait.sample.bank * hips)
-    this.boots = footwork(model, gait, { fold: roll?.fold ?? 0, lead, kneel, lunge, transition, roll, recoil,
-      walk: !active && stairs && !kneel ? { dt, last: this.boots } : undefined,
-      collapse: defeated ? endTime : 0 }, stairs)
-    model.tails.rotation.x = -0.071 - gait.amount * (0.23 + Math.sin(gait.phase * 2.1) * 0.092) - fold * 0.18 + kneel * 0.54
-    model.tails.rotation.z = gait.amount * Math.sin(gait.phase) * 0.09
-    const { lamp, axe } = model
-    const loose = (1 - fold) * (1 - kneel)
-    // The lantern cannot swing in past the lifting knee.
-    const swingLimit = .165 * gait.run * loose
-    lamp.hanger.rotation.set(-(defeated ? 1.48 : .66) * fold - .633 * cast - .189 * gait.amount * Math.cos(gait.phase) + this.swingZ * loose,
-      0, Math.sin(t * 1.9) * .059 + .137 * Math.sin(gait.phase) * gait.amount + this.swingX * loose - swingLimit - .104 * loose * (1 - ramp(.03, .32, pose.left[1])))
-    if (roll && fold > 0) {
-      const load = ramp(.088, .216, roll.phase) * (1 - ramp(.56, .719, roll.phase))
-      model.pelvis.position.y = rollHeight(model, this.normal, load) + stepLift
-    } else if (interrupted) {
-      // A stair can stop supporting the rolling body a whole riser at a
-      // time. Settle the weight over the next few frames of the flinch.
-      if (blendTime < .071) model.pelvis.position.y = rollHeight(model, this.normal, 0, stairs)
-      model.pelvis.position.y = Math.max(model.pelvis.position.y, lastHeight - 3.1 * dt)
-    }
-    model.mantle(h.yaw, dt, gait.amount, gait.right, fold, stairs)
-    const power = 0.23 + 0.76 * clamp(h.focus) + cast * 2.4
-    lamp.light.intensity = 1.67 * power
-    lamp.glass.opacity = 0.124 * power
-    lamp.aura.material.opacity = power
-    lamp.core.visible = h.focus > 0 || cast > 0
-    axe.light.intensity = 2.3 + 0.21 * Math.sin(12 * t) + 0.17 * Math.cos(21.5 * t)
-    for (const fire of axe.fires) fire.material.uniforms.drift.value = -.31 * gait.amount - .139 * sprint
+    k[0]-=pp.x; k[1]+=he; k[2]-=pp.z
+    if (o&&ff<.35) { const dx=k[0]-m.legs[i].upper.position.x; k[1]=max(k[1],-sqrt(max(0,.885**2-dx*dx-k[2]**2))) }
+    if (rc||cl>0||(ro&&ff<.35)||wk) { lv(k,yw,pt); if (rc&&tr>=0) k[1]+=.017*o*tr }
+    m.legs[i].pose(k,[L(S*.23,((i?gm.kneeR:gm.kneeL)[0]-S*.101)*3.5+S*.13,ft*A)-i*.38*kn,0,-1],[pt,yw,0])
   }
+  bs=nb
+  m.tails.rotation.x=-.071-A*(.23+sin(gp*2.1)*.092)-fo*.18+kn*.54; m.tails.rotation.z=A*sin(gp)*.09
+  const lo=(1-fo)*(1-kn), pw=.23+.76*C(h.focus)+ca*2.4
+  lp.hanger.rotation.set(-(df?1.48:.66)*fo-.633*ca-.189*A*cos(gp)+sz*lo,0,sin(t*1.9)*.059+.137*sin(gp)*A+sx*lo-.165*run*lo-.104*lo*(1-R(.03,.32,p.left[1])))
+  if (ro&&fo>0) pp.y=rh(m,nm,U(.088,.216,.56,.719,ro.phase))+sl
+  else if (ir) { if (bt<.071) pp.y=rh(m,nm,0,st); pp.y=max(pp.y,ly-3.1*dt) }
+  m.mantle(h.yaw,dt,A,rt,fo,st)
+  lp.light.intensity=1.67*pw; lp.glass.opacity=.124*pw; lp.aura.material.opacity=pw; lp.core.visible=h.focus>0||ca>0
+  ae.light.intensity=2.3+.21*sin(12*t)+.17*cos(21.5*t)
+  for (const f of ae.fires) f.material.uniforms.drift.value=-.31*A-.139*sp
 }
+export class HeroMotion { readonly gait=new Gait(); update=mk(this.gait) }

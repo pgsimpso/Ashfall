@@ -1,142 +1,45 @@
-import {
-  Color, Group, HalfFloatType, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
-  Texture, UnsignedByteType, Vector2, Vector3, WebGLRenderTarget, type Scene, type WebGLRenderer,
-} from 'three'
-import { mesh } from '../art/model.ts'
-import { hall } from '../game/moves.ts'
-import type { Maps } from '../art/materials.ts'
+import * as T from 'three'
+import{mesh}from '../art/model.ts'
+import{hall}from '../game/moves.ts'
+import type{Maps}from '../art/materials.ts'
 
-// The reflected pass sees the nave from beneath the floor. The wet material breaks
-// that reflection up with two scales of relief and the height of the individual slabs.
-export class WetFloor {
-  readonly ground = new Group()
-  readonly stone: MeshStandardMaterial
-  readonly slate: MeshStandardMaterial
-  private readonly mirror = new PerspectiveCamera()
-  private readonly target: WebGLRenderTarget
-  private readonly size = new Vector2()
-  private readonly enabled = { value: 1 }
-  private readonly direction = new Vector3()
-  private readonly time = { value: 0 }
-
-  constructor(scene: Scene, maps: Maps, hdr: boolean, chapel = true) {
-    this.target = new WebGLRenderTarget(1, 1, { type: hdr ? HalfFloatType : UnsignedByteType })
-    scene.add(this.ground)
-    this.stone = this.makeMaterial(maps('flagstone'), maps('flagstone-n'), maps)
-    this.slate = this.makeMaterial(maps('slate'), maps('slate-n'), maps)
-    if (!chapel) return
-    const strip = (material: MeshStandardMaterial, x: number, width: number, u: number, v: number) => {
-      const shape = new PlaneGeometry(width * hall.width, 27 * hall.length)
-      const uv = shape.getAttribute('uv')
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u * hall.width, uv.getY(i) * v * hall.length)
-      const slab = mesh(this.ground, shape, material, [x * hall.width, 0, 0])
-      slab.rotation.x = -Math.PI / 2
-      slab.castShadow = false
-    }
-    strip(this.stone, 0, 5.4, 2, 14)
-    for (const side of [-1, 1]) strip(this.slate, side * 6.7, 8, 1.9, 7)
+type M=T.MeshStandardMaterial;type N=number;type B=boolean
+const C=new T.PerspectiveCamera(),D=new T.Vector3(),U=(value:unknown)=>({value})
+export class WetFloor{
+ readonly ground=new T.Group()
+ readonly stone:M
+ readonly slate:M
+ #t:T.WebGLRenderTarget;#v=new T.Vector4(0,0,1,0)
+ constructor(s:T.Scene,m:Maps,h:B,c=!0){
+  const gr=this.ground,t=this.#t=new T.WebGLRenderTarget(1,1,{type:h?T.HalfFloatType:T.UnsignedByteType}),v=this.#v,mat=(k:string)=>{
+   const mt=new T.MeshStandardMaterial({map:m(k),normalMap:m(k+'-n'),color:0xa9b5c0,roughness:.34,metalness:.1,normalScale:new T.Vector2(.84,.84),envMapIntensity:.08})
+   mt.onBeforeCompile=sh=>{
+    Object.assign(sh.uniforms,{M:U(t.texture),K:U(m('flagstone-height')),Q:U(m('basalt-n')),U:U(v),O:U(k=='slate'?.055:0)})
+    sh.vertexShader='varying float H;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nH=(modelMatrix*vec4(position,1.)).y;')
+    sh.fragmentShader='varying float H;uniform sampler2D M,K,Q;uniform vec4 U;uniform float O;vec3 C(vec2 p){return texture2D(M,p).rgb;}\n'+sh.fragmentShader
+     .replace('#include <roughnessmap_fragment>','$&\nvec2 X=texture2D(Q,vMapUv*.38).xy-.5;float W=1.-smoothstep(.43,.72,texture2D(K,vMapUv).r+X.x*.48);roughnessFactor=mix(.44,.16,W);diffuseColor.rgb*=.86+.48*X.y-W*.31;')
+     .replace('#include <normal_fragment_maps>','$&\nnormal=normalize(normal-(tbn[0]+tbn[1])*O);')
+     .replace('#include <opaque_fragment>','outgoingLight-=reflectedLight.directSpecular*(.91-W*.28)+reflectedLight.indirectSpecular*.998;if(U.z>0.){vec2 p=gl_FragCoord.xy/U.xy,l=vec2(0.,roughnessFactor*.014);p.y=1.-p.y;vec3 v=geometryViewDir;p+=clamp((reflect(reflect(-v,normal),nonPerturbedNormal)+v).xy*vec2(.35*U.y/U.x,-.21)+.018*X+.008*(texture2D(Q,vMapUv*4.+vec2(-.009,.014)*U.w).xy-.5),-.065,.065)*(1.-W*.62)*smoothstep(0.,.08,min(p,1.-p));outgoingLight+=min(C(p)*.5+(C(p-l)+C(p+l))*.25,2.8)*(.038+.42*pow(1.-saturate(dot(v,normal)),2.4))*(.25+W*.86)*(1.-smoothstep(.02,.42,abs(H)));}\n$&')
+   }
+   return mt
   }
-
-  resize(width: number, height: number, reflect: boolean) {
-    this.size.set(width, height)
-    this.target.setSize(Math.ceil(width * 0.42), Math.ceil(height * 0.42))
-    this.enabled.value = reflect ? 1 : 0
+  s.add(gr)
+  const st=this.stone=mat('flagstone'),sl=this.slate=mat('slate'),{width:W,length:L}=hall
+  if(!c)return
+  for(const[mt,x,w,u,q]of[[st,0,5.4,2,14],[sl,-6.7,8,1.9,7],[sl,6.7,8,1.9,7]]as const){
+   const g=new T.PlaneGeometry(w*W,27*L),a=g.attributes.uv
+   for(let i=0;i<a.count;i++)a.setXY(i,a.getX(i)*u*W,a.getY(i)*q*L)
+   const b=mesh(gr,g,mt,[x*W,0,0]);b.rotation.x=-Math.PI/2;b.castShadow=!1
   }
-
-  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, time: number) {
-    this.time.value = time
-    if (!this.enabled.value) return
-    this.mirror.copy(camera)
-    this.mirror.position.y *= -1
-    camera.getWorldDirection(this.direction)
-    this.direction.y *= -1
-    this.mirror.lookAt(this.direction.add(this.mirror.position))
-    // Use the walkable surface as the mirror's near plane. Without this the
-    // reflected camera looks into the solid foundations beneath the parish.
-    this.mirror.updateMatrixWorld()
-    const world = this.mirror.matrixWorld.elements
-    const projection = this.mirror.projectionMatrix.elements
-    // Row two of the camera transform gives world height in view coordinates.
-    // Scale it to the far corner of the frustum (oblique near-plane clipping).
-    const span = Math.abs(world[1] / projection[0]) + Math.abs(world[5] / projection[5])
-      - world[9] + world[13] / camera.far
-    if (span <= 0) return // The entire floor is below the view.
-    const scale = 2 / span
-    projection[2] = world[1] * scale
-    projection[6] = world[5] * scale
-    projection[10] = world[9] * scale + 1
-    projection[14] = world[13] * scale
-    this.mirror.projectionMatrixInverse.copy(this.mirror.projectionMatrix).invert()
-    this.ground.visible = false
-    renderer.shadowMap.autoUpdate = false
-    renderer.setRenderTarget(this.target)
-    renderer.render(scene, this.mirror)
-    renderer.shadowMap.autoUpdate = true
-    this.ground.visible = true
-  }
-
-  private makeMaterial(map: Texture, normalMap: Texture, maps: Maps) {
-    const mat = new MeshStandardMaterial({
-      map, normalMap, color: new Color(0xa9b5c0), roughness: 0.34, metalness: 0.1,
-      normalScale: new Vector2(0.84, 0.84), envMapIntensity: 0.08,
-    })
-    mat.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, {
-        tMirror: { value: this.target.texture }, tRelief: { value: maps('flagstone-height') },
-        tNoise: { value: maps('basalt-n') }, uScreen: { value: this.size }, uReflection: this.enabled, uTime: this.time,
-        // The flat areas of the slate map are centred on 136/255, not 128/255.
-        uSlopeBias: { value: normalMap.name === 'slate-n' ? 0.055 : 0 },
-      })
-      shader.vertexShader = 'varying float vFloorHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
-        #include <begin_vertex>
-        vFloorHeight = (modelMatrix * vec4(position, 1.)).y;
-      `)
-      shader.fragmentShader = `
-        varying float vFloorHeight;
-        uniform sampler2D tMirror, tRelief, tNoise;
-        uniform vec2 uScreen;
-        uniform float uReflection, uTime, uSlopeBias;
-      ` + shader.fragmentShader
-        .replace('#include <roughnessmap_fragment>', `
-          #include <roughnessmap_fragment>
-          float low = texture2D(tRelief, vMapUv).r;
-          vec2 grain = texture2D(tNoise, vMapUv * 0.38).xy - 0.5;
-          float wet = 1.0 - smoothstep(0.43, 0.72, low + grain.x * 0.48);
-          roughnessFactor = mix(0.44, 0.16, wet);
-          diffuseColor.rgb *= 0.86 + 0.48 * grain.y - wet * 0.31;
-        `)
-        .replace('#include <normal_fragment_maps>', `
-          #include <normal_fragment_maps>
-          normal = normalize(normal - (tbn[0] + tbn[1]) * uSlopeBias);
-        `)
-        .replace('#include <opaque_fragment>', `
-          outgoingLight -= reflectedLight.directSpecular * (0.91 - wet * 0.28);
-          outgoingLight -= reflectedLight.indirectSpecular * 0.998;
-          // Avoid projecting the near deck onto a different storey across
-          // the stairwell or lift shaft.
-          float onDeck = 1. - smoothstep(.02, .42, abs(vFloorHeight));
-          if (uReflection > 0.) {
-            vec2 coords = gl_FragCoord.xy / uScreen;
-            coords.y = 1. - coords.y;
-            // Project the perturbed reflection back through the flat mirror.
-            // Highlights follow the slab normals as the camera turns.
-            vec3 view = normalize(vViewPosition);
-            vec3 bend = reflect(reflect(-view, normal), nonPerturbedNormal) + view;
-            vec2 ripple = texture2D(tNoise, vMapUv * 4. + vec2(-0.009, 0.014) * uTime).xy - 0.5;
-            vec2 offset = bend.xy * vec2(.35 * uScreen.y / uScreen.x, -.21) + .018 * grain + .008 * ripple;
-            offset = clamp(offset, -.065, .065) * (1. - wet * .62);
-            coords += offset * smoothstep(vec2(0.), vec2(.08), min(coords, 1. - coords));
-            // A short vertical lobe softens bright subpixel lights on rough stone.
-            vec2 blur = vec2(0., roughnessFactor * .014);
-            vec3 reflected = texture2D(tMirror, coords).rgb * .5
-              + (texture2D(tMirror, coords - blur).rgb + texture2D(tMirror, coords + blur).rgb) * .25;
-            float grazing = 1. - clamp(dot(view, normal), 0., 1.);
-            float weight = (.038 + .42 * pow(grazing, 2.4)) * (.25 + wet * .86);
-            outgoingLight += min(vec3(2.8), reflected) * weight * onDeck;
-          }
-          #include <opaque_fragment>
-        `)
-    }
-    return mat
-  }
+ }
+ resize(w:N,h:N,r:B){this.#v.set(w,h,+r,this.#v.w);this.#t.setSize(Math.ceil(w*.42),Math.ceil(h*.42))}
+ render(r:T.WebGLRenderer,s:T.Scene,c:T.PerspectiveCamera,t:N){
+  const o=this,v=o.#v;v.w=t;if(!v.z)return
+  C.copy(c);C.position.y*=-1;c.getWorldDirection(D).y*=-1;C.lookAt(D.add(C.position));C.updateMatrixWorld()
+  const P=C.projectionMatrix,w=C.matrixWorld.elements,p=P.elements,k=Math.abs(w[1]/p[0])+Math.abs(w[5]/p[5])-w[9]+w[13]/c.far
+  if(k<=0)return
+  const x=2/k,g=o.ground,u=r.shadowMap
+  p[2]=w[1]*x;p[6]=w[5]*x;p[10]=w[9]*x+1;p[14]=w[13]*x;C.projectionMatrixInverse.copy(P).invert()
+  g.visible=u.autoUpdate=!1;r.setRenderTarget(o.#t);r.render(s,C);g.visible=u.autoUpdate=!0
+ }
 }
