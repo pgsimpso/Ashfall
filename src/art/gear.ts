@@ -1,4 +1,4 @@
-import { Float32BufferAttribute, type Group } from 'three'
+import { Float32BufferAttribute, Quaternion, Vector3, type Group } from 'three'
 import { angleDelta, clamp, lerp, ramp, randomSource } from '../game/math.ts'
 import type { Materials } from './materials.ts'
 import { ball, batch, box, cylinder, grid, group, hoop, link, loft, mesh, plate, sweep, tau } from './model.ts'
@@ -110,7 +110,7 @@ export function mantle(root: Group, m: Pick<Materials, 'coat'>) {
   const rng = randomSource(70)
   const pleats = Array.from({ length: cols + 1 }, (_, i) => {
     const u = i / cols
-    const hem = .972 + .141 * Math.sin(u * 4.1) - .078 * Math.cos(u * 11.2) - .034 * rng()
+    const hem = .935 + .118 * Math.sin(u * 4.1) - .072 * Math.cos(u * 11.2) - .034 * rng()
     const notch = i === 7 || i === 30 || i === 37 ? .18 : .048 * rng()
     const fold = .018 * Math.sin(17 * u + .74) + .009 * Math.sin(29 * u)
     return { u, hem: hem - notch, fold }
@@ -131,15 +131,47 @@ export function mantle(root: Group, m: Pick<Materials, 'coat'>) {
   // would produce a second, flickering seam along the strap.
   cape.receiveShadow = false
   const vertices = shape.getAttribute('position')
-  let phase = 0, speed = 0, sway = 0, previousYaw: number | undefined
+  const up = new Vector3(), inverse = new Quaternion()
+  let phase = 0, speed = 0, swing = 0, trail = 0, hemSwing = 0, hemTrail = 0
+  let lastFacing: number | undefined, lastPitch = 0, lastX = 0, lastZ = 0
   return (yaw: number, dt: number, amount: number, right: number, tuck: number) => {
-    const turn = previousYaw == null || dt <= 0 ? 0 : angleDelta(previousYaw, yaw) / dt
-    previousYaw = yaw
-    speed = lerp(speed, amount, 1 - Math.exp(-dt * 5.8))
-    sway = lerp(sway, clamp(turn * .042 - right * amount * .23, -.32, .34), 1 - Math.exp(-dt * 4))
-    // Integrate speed into phase. Multiplying elapsed time by a changing
-    // frequency made the old strips jump wildly after long play sessions.
-    phase += dt * (2.34 + speed * 3.6)
+    const pelvis = root.parent, origin = pelvis?.parent?.position
+    const originX = origin?.x ?? 0, originZ = origin?.z ?? 0
+    const facing = yaw - root.rotation.y
+    const dx = originX - lastX, dz = originZ - lastZ
+    // Rebase after a pause or teleport. Never turn a position reset into a gust.
+    if (lastFacing != null && dt > 0 && dt <= .125 && Math.hypot(dx, dz) < Math.max(.36, 16 * dt)) {
+      const turn = angleDelta(lastFacing, facing) / dt
+      // Walking already drives the cloth through gait. During strikes, use
+      // the actual advance in shoulder space, including the torso's dip.
+      const forward = (dx * Math.sin(facing) - dz * Math.cos(facing)) / dt
+      const side = (dx * Math.cos(facing) + dz * Math.sin(facing)) / dt
+      const dip = (lastPitch - root.rotation.x) / dt
+      const lateral = .04 * turn - .19 * right * amount - .024 * side * (1 - amount)
+      const rearward = (.036 * forward + .016 * dip) * (1 - amount)
+      const step = Math.min(.05, dt)
+      const shoulder = 1 - Math.exp(-step * 21), hem = 1 - Math.exp(-step * 10)
+      // Two damped responses carry the bend down the wool, even after the
+      // chest has stopped turning. Average each step for slower render rates.
+      const nextSwing = lerp(swing, clamp(lateral, -.29, .29), shoulder)
+      const nextTrail = lerp(trail, clamp(rearward, -.06, .28), shoulder)
+      hemSwing = lerp(hemSwing, (swing + nextSwing) / 2, hem)
+      hemTrail = lerp(hemTrail, (trail + nextTrail) / 2, hem)
+      swing = nextSwing
+      trail = nextTrail
+      speed = lerp(speed, amount, 1 - Math.exp(-step * 5))
+      phase += step * (1.85 + speed * 3.1)
+    }
+    lastFacing = facing
+    lastPitch = root.rotation.x
+    lastX = originX
+    lastZ = originZ
+    // The local ground normal also works when the pelvis is rolling.
+    const height = pelvis?.position.y ?? Infinity
+    up.set(0, 1, 0)
+    if (pelvis) up.applyQuaternion(inverse.copy(pelvis.quaternion).invert())
+    up.applyQuaternion(inverse.copy(root.quaternion).invert())
+    const drape = 1 - tuck * .55, step = drape * 1.04 / rows
     for (let i = 0; i <= cols; i++) {
       const { u, hem, fold } = pleats[i]
       let z = .046 + .083 * u + fold * .35
@@ -148,24 +180,31 @@ export function mantle(root: Group, m: Pick<Materials, 'coat'>) {
       for (let row = 0; row <= rows; row++) {
         const t = row / rows
         const wave = phase - t * 5.3 + u * .78
-        const fall = (1 - tuck * .55) * (1.04 + (hem - 1.04) * ramp(.53, 1, t))
+        const lag = ramp(.12, .9, t)
         if (row > 0) {
-          const pitch = .135 + .88 * Math.exp(-9 * t) + speed * .64 * ramp(0, .36, t)
-            + (.113 + .09 * speed) * t * Math.sin(wave) + fold * 3.3
-          const step = (1 - tuck * .55) * 1.04 / rows
+          const drag = lerp(trail, hemTrail, lag) * (1 - tuck)
+          const pitch = .135 + .88 * Math.exp(-9 * t) + (speed * .61 + drag) * ramp(0, .36, t)
+            + (.079 + .046 * speed) * t * Math.sin(wave) + fold * 3.3
           y -= step * Math.cos(pitch)
           z += step * Math.sin(pitch)
         }
         const flutter = Math.sin(1.53 * wave + u * 8.7)
-        const drift = t * t * (sway + .04 * Math.sin(wave * .76) + (.009 + speed * .024) * flutter)
+        const sway = lerp(swing, hemSwing, lag) * (1 - tuck)
+        const drift = t * t * (sway + .03 * Math.sin(wave * .76) + (.006 + speed * .009) * flutter)
         const spread = (.201 * (1 - u) + .019) * ramp(0, .77, t)
-        const x = startX + (drift - spread) * (1 - tuck * .68)
-        const back = z + fold * .6 * t + .054 * ramp(0, .4, t) + .012 * t * flutter
-        // Only let the fabric swing across the centreline behind the pack.
-        const trim = (1 - tuck * .55) * 1.04 - fall
+        const back = z + fold * .6 * t + .054 * ramp(0, .4, t) + .007 * t * flutter
+        const trim = drape * (1.04 - hem) * ramp(.2, 1, t)
         const depth = back - trim * speed * .57
-        const limit = -.106 + .31 * ramp(.47, .68, depth)
-        vertices.setXYZ((rows - row) * (cols + 1) + i, Math.min(limit, x), y + trim * (1 - .21 * speed), depth)
+        // Ease the inner pleats around the pack instead of flattening them
+        // against its side. Check clearance again after lifting off the floor.
+        const free = ramp(.47, .68, depth)
+        const slide = drift - Math.max(0, drift) * u * (1 - free)
+        const left = startX + (slide - spread) * (1 - tuck * .68)
+        const level = y + trim * (1 - .21 * speed)
+        const lift = Math.max(0, .016 - (height + up.x * left + up.y * level + up.z * depth))
+        const rear = depth + up.z * lift
+        const limit = -.106 + .31 * ramp(.47, .68, rear)
+        vertices.setXYZ((rows - row) * (cols + 1) + i, Math.min(limit, left + up.x * lift), level + up.y * lift, rear)
       }
     }
     vertices.needsUpdate = true
