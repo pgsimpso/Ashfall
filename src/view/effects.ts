@@ -5,7 +5,7 @@ import type { Investigator } from '../art/investigator.ts'
 import type { XYZ } from '../art/model.ts'
 import type { Cue, Duel } from '../game/duel.ts'
 import { bearing, clamp, distance, lerp, offset, ramp, randomSource } from '../game/math.ts'
-import { actions, attacks, isRing, isSweep } from '../game/moves.ts'
+import { actions, attacks, isRing, isSweep, knellDelay } from '../game/moves.ts'
 import { floorAt } from '../game/layout.ts'
 import { clearFraction, visible } from '../game/navigation.ts'
 import type { Parish } from '../game/parish.ts'
@@ -131,15 +131,23 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     camera.kick(.095)
   }
 
-  function cue(event: Cue, duel: Duel) {
+  function cue(event: Cue, duel: Duel, actors: readonly (Actor | undefined)[]) {
     if (!('at' in event)) return
     const foe = event.foe ?? duel.fiend
     const at = point.set(event.at.x, 0, event.at.z)
-    // Impact cues describe the full weapon reach, even against a wall.
-    if (event.kind === 'impact' && duel.inWorld && parish) {
-      const t = clearFraction(foe, at, parish.gates)
-      at.x = lerp(foe.x, at.x, t)
-      at.z = lerp(foe.z, at.z, t)
+    if (event.kind === 'impact') {
+      // The wave expands from the caster. The stone chips, flash and water
+      // ripple come from where the mace or censer touches the ground.
+      if (isRing(event.attack)) {
+        const actor = actors[duel.foes.indexOf(foe)]
+        if (!actor) return
+        mapPosition(actor.model.weapon.tip, at)
+      }
+      if (duel.inWorld && parish) {
+        const t = clearFraction(foe, at, parish.gates)
+        at.x = lerp(foe.x, at.x, t)
+        at.z = lerp(foe.z, at.z, t)
+      }
     }
     const { x, z } = at
     const floor = duel.height(event.kind === 'strike' ? foe : at)
@@ -155,12 +163,10 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
           if (close) camera.kick(.044)
           return
         }
-        if (isRing(event.attack)) {
-          sparks.burst(at, 126, orange, 7.2, 13, .054, .69, floor)
-        } else {
-          direction.set(Math.sin(foe.yaw), .18, -Math.cos(foe.yaw))
-          sparks.impact(at, direction, floor, 'stone', true, camera.reducedMotion)
-        }
+        const radial = isRing(event.attack)
+        const yaw = radial ? bearing(foe, at) : foe.yaw
+        direction.set(Math.sin(yaw), .18, -Math.cos(yaw))
+        sparks.impact(at, direction, floor, 'stone', !radial, camera.reducedMotion)
         ripples.spawn(x, z, 1.43)
         if (close) {
           flash(at, 0xff6a27, 8)
@@ -294,7 +300,9 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     for (let i = 0; i < duel.foes.length; i++) {
       const foe = duel.foes[i], actor = actors[i]
       const active = actor && foe.health > 0 && !duel.result
-      const swinging = active && foe.attack && Math.abs(foe.time - attacks[foe.attack].contact) < .197
+      const sinceHit = foe.attack ? foe.time - attacks[foe.attack].contact : Infinity
+      const swinging = active && (Math.abs(sinceHit) < .197 ||
+        (foe.attack === 'knell' && foe.phase === 2 && Math.abs(sinceHit - knellDelay) < .197))
       if (swinging) {
         mapPosition(actor.model.weapon.tip, blade)
         for (let k = 0; k < embers; k++) sparks.cinder(blade, foe.kind === 'hound')
@@ -317,7 +325,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
       }
     }
     // Resolve hits against the weapon position sampled for this very frame.
-    for (const event of duel.events) cue(event, duel)
+    for (const event of duel.events) cue(event, duel, actors)
     drawFireRings(duel)
     blast.update(blue, burstScale)
     shatter.intensity = 19 * burstScale * (1 - ramp(.052, .58, blue)) ** 2
