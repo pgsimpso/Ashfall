@@ -1,6 +1,6 @@
 import { angleDelta, bearing, clamp, distance, offset, ramp, type Point } from './math.ts'
 import { watchAttack, watchBlocks, watchSpacing, watchStats } from './watch.ts'
-import { areaAt, constrain, enemies, floorAt, roadPack, type EnemyId, type GateState } from './layout.ts'
+import { areaAt, constrain, enemies, floorAt, houndRounds, patrolPeriod, roadPack, type EnemyId, type GateState } from './layout.ts'
 import { nextStep, visible } from './navigation.ts'
 import {
   actions, arena, attacks, knellDelay, comboWindow, flaskHealth, isRing, maxFlasks, maxFocus, rollEnd, rollStart, staggerDuration, tick,
@@ -116,6 +116,20 @@ function makeFoe(kind: Species, home: Spawn, slot: number, level: number, alerte
 }
 export type Foe = ReturnType<typeof makeFoe>
 
+function prowl(f: Foe, time: number) {
+  const route = houndRounds[f.slot]
+  const target = route.find(stop => time < stop.leave) ?? route[0]
+  const gap = distance(f, target)
+  const heading = gap > .0001 ? bearing(f, target) : target.yaw
+  const turn = angleDelta(f.yaw, heading)
+  f.yaw += clamp(turn, -2 * tick, 2 * tick)
+  if (gap <= .0001) return
+  // The schedule only changes the destination. Turn, then walk there
+  // from the current position, including after a chase.
+  const speed = Math.min(1.16, Math.hypot(f.vx, f.vz) + 3 * tick, Math.sqrt(6 * gap))
+  move(f, heading, Math.min(gap, speed * tick * ramp(.52, .06, Math.abs(turn))))
+}
+
 /** A fixed-step encounter. All presentation, input devices and wall time live outside this class. */
 export class Duel {
   readonly hero = {
@@ -126,6 +140,7 @@ export class Duel {
   }
   readonly foes: readonly Foe[]
   private selected = 0
+  private patrolTick = 0
   private nextPackContact = 0
   readonly waves: Wave[] = []
   readonly events: Cue[] = []
@@ -164,7 +179,7 @@ export class Duel {
     if (!this.gates) return
     for (const f of this.foes) Object.assign(f, makeFoe(f.kind, f.home, f.slot, 1, false))
     this.locked = false
-    this.selected = this.nextPackContact = this.hitStop = 0
+    this.selected = this.patrolTick = this.nextPackContact = this.hitStop = 0
     this.waves.length = this.events.length = 0
     this.buffered = this.result = null
   }
@@ -322,6 +337,7 @@ export class Duel {
     applyRecoil(h, h0, this.boundary)
     if (this.foes.length > 1) this.separatePack(interacting)
     this.foes.forEach((f, i) => velocity(f, starts[i]))
+    if (this.inWorld) this.patrolTick = (this.patrolTick + 1) % (patrolPeriod / tick)
     velocity(h, h0)
   }
 
@@ -586,6 +602,9 @@ export class Duel {
     const dist = distance(f, h)
     if (!f.attack) {
       if (this.gates) {
+        if (!f.alerted && f.kind === 'hound' && areaAt(f, this.gates) === 'quay') {
+          return prowl(f, this.patrolTick * tick)
+        }
         const goal = f.alerted ? h : f.home
         if (goal === f.home && distance(f, goal) < 0.08) {
           f.yaw += clamp(angleDelta(f.yaw, f.home.yaw), -4 * tick, 4 * tick)
@@ -616,8 +635,14 @@ export class Duel {
         move(f, f.yaw + direction, tick * speed)
       } else if (dist > 2.25) {
         const speed = f.phase === 2 ? 2.55 : profiles[f.kind].speed
+        // A hound surprised from behind must turn before it can give chase.
+        if (f.kind === 'hound' && Math.abs(angleDelta(f.yaw, bearing(f, h))) > 1.2) return
         const flank = f.slot === 0 || dist > 10 ? 0 : (f.slot === 1 ? -1 : 1) * (dist > 3.3 ? 0.46 : 1.09)
-        move(f, f.yaw + flank, tick * speed)
+        // Cut straight in if circling would put a stair corner or a rail
+        // between hunter and prey. Otherwise pathfinding fights the flank.
+        const yaw = f.yaw + flank
+        const blocked = flank && this.gates && !visible(offset(f, yaw, .5), h, this.gates)
+        move(f, blocked ? bearing(f, h) : yaw, tick * speed)
       }
       return
     }

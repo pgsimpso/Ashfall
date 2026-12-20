@@ -51,8 +51,29 @@ export type EnemyId = keyof typeof enemies
 export const enemyIds = Object.keys(enemies) as EnemyId[]
 export const roadPack = [
   enemies.road,
-  { x: 22.7, y: -3, z: 21.8, yaw: -1.27 },
+  { x: 22.7, y: -3, z: 21.8, yaw: 2.55 },
   { x: 23.4, y: -3, z: 15.65, yaw: -.74 },
+] as const
+
+// Departure times in seconds from the start of a circuit. Stagger the
+// turns so the player can learn the gaps and the long tails clear each other.
+export const patrolPeriod = 20
+export const houndRounds = [
+  [
+    { ...roadPack[0], leave: .65 },
+    { x: 17.9, z: 18.28, yaw: -1.29, leave: 4.9 },
+    { x: 22.5, z: 18.56, yaw: 1.5, leave: 14.35 },
+  ],
+  [
+    { ...roadPack[1], leave: 1.85 },
+    { x: 24.35, z: 21.6, yaw: 2.18, leave: 5.4 },
+    { x: 19.2, z: 21.9, yaw: -1.83, leave: 12.8 },
+  ],
+  [
+    { ...roadPack[2], leave: 4 },
+    { x: 19.6, z: 15.52, yaw: -1.87, leave: 9.6 },
+    { x: 24.66, z: 15.37, yaw: .16, leave: 16.9 },
+  ],
 ] as const
 
 export function inside(p: Point, x1: number, x2: number, z1: number, z2: number) {

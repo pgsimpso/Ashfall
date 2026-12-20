@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Parish } from '../src/game/parish.ts'
 import { still } from '../src/game/duel.ts'
-import { floorAt } from '../src/game/layout.ts'
-import { distance } from '../src/game/math.ts'
+import { areaAt, floorAt, patrolPeriod } from '../src/game/layout.ts'
+import { angleDelta, distance } from '../src/game/math.ts'
 import { tick } from '../src/game/moves.ts'
 
 function road() {
@@ -17,28 +17,91 @@ function road() {
   return game
 }
 
-test('each approach can draw a different hound away without alerting the others', () => {
-  for (const [slot, z] of [[0, 18.5], [1, 23], [2, 14]]) {
+test('the player can watch three distinct walks and learn the same openings on the next circuit', () => {
+  const game = new Parish(), pack = game.duel.foes.slice(0, 3)
+  Object.assign(game.hero, { x: 11, z: 18.5 })
+  const next = new Parish(), starts = new Set()
+  const furthest = pack.map(() => 0)
+  const period = patrolPeriod / tick
+  for (let i = 0; i < period; i++) next.step(still)
+  for (let i = 0; i < period; i++) {
+    const yaw = pack.map(f => f.yaw)
+    game.step(still)
+    next.step(still)
+    for (const [j, f] of pack.entries()) {
+      const later = next.duel.foes[j]
+      assert.equal(areaAt(f, game.gates), 'quay')
+      assert.ok(!f.alerted && !f.attack)
+      assert.ok(Math.hypot(f.vx, f.vz) <= 1.2)
+      assert.ok(Math.abs(angleDelta(yaw[j], f.yaw)) <= 2.01 * tick)
+      assert.ok(distance(f, later) < .001 && Math.abs(angleDelta(f.yaw, later.yaw)) < .001)
+      for (const other of pack.slice(j + 1)) assert.ok(distance(f, other) > 2.8)
+      const gap = distance(f, f.home)
+      if (furthest[j] <= .1 && gap > .1) starts.add(i)
+      furthest[j] = Math.max(furthest[j], gap)
+    }
+  }
+  assert.equal(starts.size, 3)
+  assert.ok(furthest.every(x => x > 2))
+})
+
+test('changing when you walk in can draw any one hound while the rest continue their routes', () => {
+  for (const [slot, delay, z] of [[0, 0, 18.5], [2, 6.5, 18.5], [1, 9.5, 18.5], [2, 6, 14], [1, 6, 23]]) {
     const game = new Parish(), d = game.duel
-    Object.assign(d.hero, { x: 11, z, yaw: Math.PI / 2 })
+    Object.assign(d.hero, { x: 10.5, z, yaw: Math.PI / 2 })
     d.viewYaw = Math.PI / 2
-    for (let i = 0; i < 3 / tick && !d.foes.some(f => f.alerted); i++) {
+    for (let i = 0; i < delay / tick; i++) game.step(still)
+    for (let i = 0; i < 4 / tick && !d.foes.some(f => f.alerted); i++) {
       game.step({ ...still, forward: 1 })
     }
     const hound = d.foes[slot]
     assert.ok(hound.alerted)
+    // Allow a quarter second to see the raised muzzle before retreating.
+    for (let i = 0; i < .25 / tick; i++) game.step({ ...still, forward: 1 })
     game.acquire()
-    assert.equal(d.fiend, hound, 'lock prioritizes the pursuer over a closer resting hound')
-    for (let i = 0; i < 3 / tick; i++) {
-      game.step({ ...still, forward: i < 1 / tick ? -1 : 0 })
-      assert.deepEqual(d.foes.filter(f => f.alerted), [hound])
+    assert.equal(d.fiend, hound, 'lock prioritizes the pursuer over a closer patrolling hound')
+    for (let i = 0; i < 6 / tick && hound.health; i++) {
+      const retreat = i < 1.5 / tick
+      if (!retreat && !d.hero.action && distance(d.hero, hound) < 2.35) game.command('light')
+      game.step({ ...still, forward: retreat ? -1 : 0 })
+      assert.ok(d.foes.every(f => f === hound || !f.alerted))
     }
     assert.ok(hound.sequence > 0)
-    for (const other of d.foes.filter(f => f !== hound)) {
-      assert.equal(distance(other, other.home), 0)
+    assert.equal(hound.health, 0)
+    assert.equal(d.locked, false)
+    const quiet = new Parish()
+    while (quiet.duel.elapsed < d.elapsed) quiet.step(still)
+    for (const [i, other] of d.foes.entries()) {
+      if (other === hound) continue
+      assert.equal(distance(other, quiet.duel.foes[i]), 0)
       assert.equal(other.sequence, 0)
     }
   }
+})
+
+test('a hound that lost the trail walks back up the stairs and rejoins the patrol', () => {
+  const game = new Parish(), f = game.duel.foes[2]
+  Object.assign(f, { x: 25, z: 4, yaw: 0, alerted: true, memory: .4 })
+  const quiet = new Parish()
+  for (let i = 0; i < 2 * patrolPeriod / tick; i++) {
+    const before = { x: f.x, z: f.z }
+    game.step(still)
+    quiet.step(still)
+    assert.ok(distance(f, before) < 3.4 * tick)
+    assert.ok(floorAt(f, game.gates) !== undefined)
+    if (i >= patrolPeriod / tick) {
+      assert.ok(!f.alerted)
+      assert.ok(distance(f, quiet.duel.foes[2]) < .001)
+    }
+  }
+})
+
+test('a flanking hound at the stair entrance closes for a bite instead of circling into the rail', () => {
+  const game = new Parish(), f = game.duel.foes[2]
+  Object.assign(game.hero, { x: 19.99, z: 13.56 })
+  Object.assign(f, { x: 22.81, z: 12.91, yaw: -1.98, cooldown: 0, alerted: true })
+  for (let i = 0; i < 2 / tick && !f.attack; i++) game.step(still)
+  assert.equal(f.attack, 'maul')
 })
 
 test('a ranged pull only wakes the hound that took damage and a solo kill releases lock', () => {

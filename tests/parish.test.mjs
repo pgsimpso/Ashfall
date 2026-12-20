@@ -43,6 +43,8 @@ function fight(game) {
   const id = d.inWorld ? d.fiend.id : 'bell'
   const h = d.hero
   for (let i = 0; i < 90 / tick && !d.result && game.alive(id); i++) {
+    // After an isolated kill the next patrol must be targeted manually.
+    if (d.inWorld && !d.locked) game.acquire()
     const f = d.fiend
     const range = distance(h, f)
     let hit = f.attack ? attacks[f.attack].contact - f.time : Infinity
