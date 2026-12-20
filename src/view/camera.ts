@@ -22,6 +22,7 @@ export class ChaseCamera {
   private transition = 0
   private readonly from = new Vector3()
   private readonly previous = new Vector3()
+  private previousYaw = 0
   private previousPitch = 0
   private fromYaw = 0
   private fromPitch = 0
@@ -55,7 +56,9 @@ export class ChaseCamera {
     if (this.locked !== duel.locked || (duel.locked && this.selected !== f)) {
       this.selected = f
       this.locked = duel.locked
-      this.fromYaw = camera.rotation.y
+      // Retargeting reapplies Sightline's rail correction. Releasing lock
+      // instead needs the final on-screen direction to avoid a jump.
+      this.fromYaw = duel.locked ? this.previousYaw : camera.rotation.y
       this.fromPitch = this.previousPitch
       this.fromFov = camera.fov
       this.turn = 0
@@ -92,6 +95,7 @@ export class ChaseCamera {
     // Save the requested orbit before Sightline pulls it in. Starting a
     // switch from the adjusted pose would apply that correction twice.
     this.previous.set(over.x - h.x, over.y, over.z - h.z)
+    this.previousYaw = camera.rotation.y
     this.previousPitch = camera.rotation.x
     camera.near = this.district ? 0.065 : Math.max(0.065, (Math.abs(over.x) - 8.3 * hall.width) * 1.4,
       (Math.abs(over.z) - 10.54 * hall.length) * 1.4)

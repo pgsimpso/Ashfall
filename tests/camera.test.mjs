@@ -297,6 +297,39 @@ test('a mixed chase can switch uphill and downhill without reapplying camera col
   }
 })
 
+test('portrait lock keeps both fighters in frame when the spillway rails slide the camera', () => {
+  for (const aspect of [9 / 20, 9 / 19.5]) for (const side of [-1, 1]) {
+    const duel = Duel.world(gates)
+    const camera = new PerspectiveCamera(61, aspect)
+    const chase = new ChaseCamera(), sight = new Sightline()
+    chase.district = true
+    const h = duel.hero, hound = duel.fiend, watch = duel.foes.find(f => f.kind === 'watch')
+    Object.assign(h, { x: 25 + 2 * side, z: side > 0 ? 2 : 7 })
+    // Two metres away at 230 degrees on the right rail, 50 on the left.
+    const position = { x: h.x - 1.532 * side, z: h.z + 1.286 * side, alerted: true }
+    Object.assign(hound, position)
+    assert.ok(duel.acquire())
+    for (const target of [hound, watch]) {
+      if (target === watch) {
+        Object.assign(watch, position)
+        duel.cycleTarget(1)
+        hound.health = 0
+      }
+      assert.equal(duel.fiend, target)
+      for (let frame = 0; frame < 150; frame++) {
+        const old = camera.quaternion.clone()
+        chase.update(camera, duel, 1 / 60, frame / 60, 0)
+        sight.adjust(camera, h, duel.height(h), gates, 1 / 60, duel.kind)
+        camera.updateMatrixWorld()
+        if (target === watch && !frame) assert.ok(old.angleTo(camera.quaternion) < .03)
+        onScreen(camera, h, .12)
+        onScreen(camera, h, 1.88)
+        onScreen(camera, target, duel.height(target) - duel.height(h) + 1.1)
+      }
+    }
+  }
+})
+
 test('running across the spillway landing eases the stair wall correction without delaying look', () => {
   const camera = new PerspectiveCamera(61, 16 / 9)
   const chase = new ChaseCamera(), sight = new Sightline()

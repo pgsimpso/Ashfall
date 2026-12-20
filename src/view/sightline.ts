@@ -1,7 +1,7 @@
 import { Box3, Ray, Vector3, type PerspectiveCamera } from 'three'
 import type { Opponent } from '../game/duel.ts'
 import { elevation, entryPier, floorAt, lanterns, veilPier, type GateState } from '../game/layout.ts'
-import { clamp, lerp, ramp, type Point } from '../game/math.ts'
+import { angleDelta, bearing, clamp, lerp, ramp, type Point } from '../game/math.ts'
 import { descent } from '../game/stairs.ts'
 
 // Coarse solids in parish coordinates, split at every walkable opening. Query
@@ -74,6 +74,7 @@ export class Sightline {
   private uphill?: number
   private pitchLimit?: number
   private lift?: number
+  private lockBlend = 0
 
   adjust(camera: PerspectiveCamera, hero: Point, y: number, gates: GateState, dt: number, locked?: Opponent) {
     const eye = camera.position
@@ -84,13 +85,21 @@ export class Sightline {
       * ramp(z1 - 3, z1, eye.z) * ramp(z2 + 4, z2 + 1.5, eye.z)
     const margin = width / 2 - .75
     const shiftX = clamp(eye.x, x - margin, x + margin) - eye.x
-    eye.x += clamp(shiftX, -.94, .94) * approach * ramp(1.6, 3.6, Math.abs(eye.z - hero.z))
+    const slide = clamp(shiftX, -.94, .94) * approach * ramp(1.6, 3.6, Math.abs(eye.z - hero.z))
+    const damp = 1 - Math.exp(-dt * 16)
+    this.lockBlend = locked ? lerp(this.lockBlend, 1, damp) : 0
+    if (slide) {
+      const before = bearing(eye, hero)
+      eye.x += slide
+      // On narrow screens, follow part of the change in bearing to keep
+      // the helmet in frame without pushing the opponent to the far edge.
+      camera.rotation.y += angleDelta(bearing(eye, hero), before) * .72 * this.lockBlend * ramp(.9, .54, camera.aspect)
+    }
     const floor = approach > 0 && eye.z >= z1 && eye.z <= z2 ? elevation('descent', eye.z, gates) : floorAt(eye, gates)
     // Ease terrain corrections, never look input. Limit lag on the uphill
     // side so an orbit cannot put the lens underneath the next tread.
     const supported = floor !== undefined && Math.abs(floor - y) < 2.56
     const uphill = supported ? Math.max(0, floor - y) : 0
-    const damp = 1 - Math.exp(-dt * 16)
     this.uphill = Math.max(uphill - .3, lerp(this.uphill ?? uphill, uphill, damp))
     const rise = this.uphill + .52 - eye.y
     if (rise > 0) {
