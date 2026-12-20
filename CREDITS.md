@@ -21,6 +21,8 @@ The following [Poly Haven materials are CC0](https://polyhaven.com/license). Loc
 
 ## Artwork
 
+The storm dome uses `src/assets/overcast.webp`, a procedural cloud field rendered from a three-dimensional noise volume and mapped over the upper hemisphere. The sky, vehicle and water share the moving cloud layers. The ground mist and shafts of light are computed at runtime.
+
 The five local WebP images below were created with the built-in imagegen tool. The Houston panorama also supplies the floodwater reflections, and the hound’s glass shards sample the stained-glass texture. These are the full generation prompts.
 
 ### `src/assets/sky.webp`
@@ -45,6 +47,8 @@ BOTTOM RIGHT: One blazing battle-worn firefighter pick-head axe with an orange h
 Unified painterly realism, highly legible iconic silhouettes at small size. Fine aged metal detail with deep shadows and very bright edge highlights, crisp hand painted gothic dark fantasy action RPG art. NO borders, no text or symbols outside the objects, no overlap.
 
 ### `src/assets/print.webp`
+
+Archived concept only. The current jacket uses a modeled insignia with no text. This image is excluded from the game.
 
 logo-brand
 square distressed print decal texture for back of a black jacket in a dark fantasy video game. An authentic vintage fire brigade turnout gear insignia. Pure flat art filling the square, isolated on solid pitch black. Strictly single-color warm cream ink screen printed on pure solid black field. No lighting, no cloth folds, no gradients. The design is centered, VERY bold, solemn, symmetrical and legible at small size. Scuffed weathered ink, clean outer edges and deep black negative spaces. Top third: the word "HOUSTON" in large arched, very bold slightly condensed block college lettering. The slightly smaller text "FIRE DEPT" just below, also arched. In the middle a glorious iconic wide spread eagle with wings outstretched behind two crossed firefighter pickhead axes and a small fire service Maltese cross with a five-pointed star in it. Engraved vintage tattoo style, clean woodcut lines, condensed, not too complex. Bottom third has the word "ARSON" in a very bold straight horizontal line and "INVESTIGATOR" in a slightly smaller bold block condensed sans serif line beneath filling the whole width. No additional words, no outer frame, no enclosing circle, no rounded badge shape, just the four lines of text and the center artwork. Spelling must be perfect.

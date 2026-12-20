@@ -8,7 +8,9 @@ A third-person action game built with Three.js and TypeScript. Play a Houston ar
 
 Open **`dist/Ashfall.html`** in a browser with WebGL 2 and hardware acceleration. The single file works offline and can be copied on its own. If you have a source checkout, follow the build steps below to create it.
 
-Press **Enter** or move to start. **G** opens the parish map. Use **E** at a prompt to collect evidence, rest or operate machinery. During combat the diamond marks your target. Left and right circle it, forward closes the gap, and back retreats. Use **T** or middle click to unlock. Then movement follows the camera and your attacks follow the investigator’s facing.
+Press **Enter** or move to start. **G** opens the parish map. Use **E** at a prompt to collect evidence, rest or operate machinery. Follow the hose, lights and brass fittings to find your way. Place names and directions appear on the map and HUD.
+
+Enemies can chase you across the parish and join another fight. You can run past them, double back or operate a gate under pressure. Only the Bell Keeper seals the exits. Movement follows the camera and attacks follow the investigator’s facing. Press **T**, middle click or click the right stick to lock onto a nearby enemy. The diamond marks your target. Move sideways to circle it, or toggle lock again to regain free look.
 
 The campaign opens by default (`?parish`). For an arena fight against the Ash Fiend, choose **Practice duel** in the pause menu or open `?duel`.
 
@@ -19,8 +21,9 @@ The campaign opens by default (`?parish`). For an arena fight against the Ash Fi
 | Parish map | G | View |
 | Move | WASD or arrows while locked | Left stick |
 | Toggle lock | T or middle click | Right stick click |
+| Change target while locked | Tab, Shift+Tab or mouse wheel | Flick right stick left or right |
 | Look around while unlocked | Drag or arrows | Right stick |
-| Sprint | Hold Shift | Hold left stick button |
+| Sprint | Hold Shift | Click left stick once |
 | Dodge | Space | B |
 | Light attack | Left click or J | RB |
 | Heavy attack | Right click or K | RT |
@@ -29,21 +32,23 @@ The campaign opens by default (`?parish`). For an arena fight against the Ash Fi
 | Pause or resume | Esc or P | Menu |
 | Navigate menus | Arrows, Tab, Enter | D-pad, A |
 
-**H** opens the guide, **M** toggles sound and **R** retries from a pause or result screen. The top-right buttons include fullscreen where supported. If a browser requires interaction for gamepad audio, click or press a key once.
+Click the left stick before or during movement to run. Click it again, let the stick center or exhaust your stamina to stop. Running is free while exploring unlocked. It costs stamina when locked on, in practice and during the final fight.
+
+**H** opens the guide, **M** toggles sound and **R** retries from a pause or result screen. After **LIFE EXTINGUISHED**, retry to return to the last lantern. The top-right buttons include fullscreen where supported. If a browser requires interaction for gamepad audio, click or press a key once.
 
 Prompts follow the last keyboard, mouse, touchscreen or controller input, including while paused. Standard controllers use [physical button positions](https://www.w3.org/TR/gamepad/#remapping). The game recognizes common PlayStation and Nintendo identifiers and uses Xbox labels by default. On Nintendo pads, the bottom button **B** confirms and the right button **A** dodges.
 
-On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint. Tap the crosshair to toggle lock and drag the screen to look around. Tap the axe for a light attack, use **Heavy** and **Dodge** on the right, and tap the flask or lantern on the left. Landscape gives the widest view of incoming swings.
+On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint. Tap the crosshair to toggle lock. Drag the screen to look around or swipe sideways while locked to switch targets. Tap the axe for a light attack, use **Heavy** and **Dodge** on the right, and tap the flask or lantern on the left. Landscape gives the widest view of incoming swings.
 
 ## Through the parish
 
-1. Follow the hose east. The Glassback Hound crouches before a pounce. Sidestep once it commits and watch for a glowing tail when you get close.
-2. Descend the spillway to the blue Intake lantern. Rest to save your checkpoint and replenish supplies. The hound and watchmen return when you rest or respawn. Defeated bosses stay down.
-3. Take the optional Forebay loop past the Sluice Watchman or cross Chainwalk directly to the Ash Fiend. After the fight, turn the brass wheel to raise the gate and ride the lift up.
-4. Follow the west cloister past the Choir Watchman. His sweep can lead into a return strike. Enter from the side, unbar the front doors for a shortcut and rest at the Narthex lantern.
-5. Cross the veil. Give the Bell Keeper’s long chain room to swing. After half health, listen for a second toll and dodge the second wave.
+1. Follow the hose east. Three Glassback Hounds hunt together. Watch for a crouch before each pounce and a glowing tail at close range. Keep moving to avoid being surrounded.
+2. Descend the spillway to the blue Intake lantern. Rest to save your checkpoint and replenish supplies. Resting or respawning brings back the hounds and watchmen. A defeated Ash Fiend or Bell Keeper stays down.
+3. Take the optional Forebay loop past the Sluice Watchman or cross Chainwalk to the Ash Fiend. Sidestep the watchman’s harpoon charge. You can fight the Fiend or slip past it to turn the brass wheel. Run through the raised gate and ride the lift up.
+4. Follow the west cloister past the Choir Watchman. His hook leads into a return strike. Both watchmen can block a frontal lantern burst. Hit them from behind or while their weapons are committed. Enter the church from the side, unbar the front doors for a shortcut and rest at the Narthex lantern.
+5. Cross the veil. The camera locks onto the Bell Keeper as the way back seals. Give his long chain room to swing. After half health, listen for a second toll and dodge the second wave.
 
-The numbered evidence markers grant an extra flask by Engine 7, 20% more axe damage in the Forebay and 35% more lantern damage in the cloister. After victory, choose **Explore** to return for missing evidence and pray at the altar.
+Look for folded yellow markers with one, two or three black studs. They grant an extra flask by Engine 7, 20% more axe damage in the Forebay and 35% more lantern damage in the cloister. After victory, choose **Explore** to return for missing evidence and pray at the altar.
 
 ## Fighting the Ash Fiend
 
