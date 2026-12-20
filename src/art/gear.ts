@@ -1,5 +1,6 @@
-import { Float32BufferAttribute, Quaternion, Vector3, type Group } from 'three'
+import { Float32BufferAttribute, Vector3, type Group } from 'three'
 import { angleDelta, clamp, lerp, ramp, randomSource } from '../game/math.ts'
+import type { Flight } from '../game/stairs.ts'
 import type { Materials } from './materials.ts'
 import { ball, batch, box, cylinder, grid, group, hoop, link, loft, mesh, plate, sweep, tau } from './model.ts'
 import { garment } from './turnout.ts'
@@ -131,10 +132,11 @@ export function mantle(root: Group, m: Pick<Materials, 'coat'>) {
   // would produce a second, flickering seam along the strap.
   cape.receiveShadow = false
   const vertices = shape.getAttribute('position')
-  const up = new Vector3(), inverse = new Quaternion()
+  const up = new Vector3()
   let phase = 0, speed = 0, swing = 0, trail = 0, hemSwing = 0, hemTrail = 0
   let lastFacing: number | undefined, lastPitch = 0, lastX = 0, lastZ = 0
-  return (yaw: number, dt: number, amount: number, right: number, tuck: number) => {
+  return (yaw: number, dt: number, amount: number, right: number, tuck: number,
+    stairs?: { flight: Flight; grade: (z: number) => number }) => {
     const pelvis = root.parent, origin = pelvis?.parent?.position
     const originX = origin?.x ?? 0, originZ = origin?.z ?? 0
     const facing = yaw - root.rotation.y
@@ -166,12 +168,16 @@ export function mantle(root: Group, m: Pick<Materials, 'coat'>) {
     lastPitch = root.rotation.x
     lastX = originX
     lastZ = originZ
-    // The local ground normal also works when the pelvis is rolling.
-    const height = pelvis?.position.y ?? Infinity
-    up.set(0, 1, 0)
-    if (pelvis) up.applyQuaternion(inverse.copy(pelvis.quaternion).invert())
-    up.applyQuaternion(inverse.copy(root.quaternion).invert())
+    // The chest transform includes both the tumble and the bank into a
+    // hillside. Its second row projects cloth points onto world up.
+    root.updateWorldMatrix(true, false)
+    const world = root.matrixWorld.elements
+    const height = pelvis ? world[13] : Infinity
+    up.set(world[1], world[5], world[9])
     const drape = 1 - tuck * .55, step = drape * 1.04 / rows
+    // Trap the hem against the coat on a running dive. Residual sprint
+    // speed would otherwise pull it under the air pack during the tumble.
+    const wind = speed * (1 - tuck)
     for (let i = 0; i <= cols; i++) {
       const { u, hem, fold } = pleats[i]
       let z = .046 + .083 * u + fold * .35
@@ -183,25 +189,33 @@ export function mantle(root: Group, m: Pick<Materials, 'coat'>) {
         const lag = ramp(.12, .9, t)
         if (row > 0) {
           const drag = lerp(trail, hemTrail, lag) * (1 - tuck)
-          const pitch = .135 + .88 * Math.exp(-9 * t) + (speed * .61 + drag) * ramp(0, .36, t)
-            + (.079 + .046 * speed) * t * Math.sin(wave) + fold * 3.3
+          const pitch = .135 + .88 * Math.exp(-9 * t) + (wind * .61 + drag) * ramp(0, .36, t)
+            + (.079 + .046 * wind) * t * Math.sin(wave) + fold * 3.3
           y -= step * Math.cos(pitch)
           z += step * Math.sin(pitch)
         }
         const flutter = Math.sin(1.53 * wave + u * 8.7)
         const sway = lerp(swing, hemSwing, lag) * (1 - tuck)
-        const drift = t * t * (sway + .03 * Math.sin(wave * .76) + (.006 + speed * .009) * flutter)
+        const drift = t * t * (sway + .03 * Math.sin(wave * .76) + (.006 + wind * .009) * flutter)
         const spread = (.201 * (1 - u) + .019) * ramp(0, .77, t)
         const back = z + fold * .6 * t + .054 * ramp(0, .4, t) + .007 * t * flutter
         const trim = drape * (1.04 - hem) * ramp(.2, 1, t)
-        const depth = back - trim * speed * .57
+        const depth = back - trim * wind * .57
         // Ease the inner pleats around the pack instead of flattening them
         // against its side. Check clearance again after lifting off the floor.
         const free = ramp(.47, .68, depth)
         const slide = drift - Math.max(0, drift) * u * (1 - free)
         const left = startX + (slide - spread) * (1 - tuck * .68)
-        const level = y + trim * (1 - .21 * speed)
-        const lift = Math.max(0, .016 - (height + up.x * left + up.y * level + up.z * depth))
+        const level = y + trim * (1 - .21 * wind)
+        let floor = 0
+        if (stairs) {
+          // Follow the line over the nosings so the wool slides across
+          // consecutive treads without jumping the height of a riser.
+          const at = world[14] + world[2] * left + world[6] * level + world[10] * depth
+          const { z1, z2, rise } = stairs.flight
+          floor = stairs.grade(at) + .5 * Math.abs(rise) * ramp(-.4, 0, Math.min(at - z1, z2 - at))
+        }
+        const lift = Math.max(0, floor + .016 - (height + up.x * left + up.y * level + up.z * depth))
         const rear = depth + up.z * lift
         const limit = -.106 + .31 * ramp(.47, .68, rear)
         vertices.setXYZ((rows - row) * (cols + 1) + i, Math.min(limit, left + up.x * lift), level + up.y * lift, rear)

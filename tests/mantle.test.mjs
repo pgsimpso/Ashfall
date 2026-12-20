@@ -2,6 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group, MeshStandardMaterial, Vector3 } from 'three'
 import { mantle } from '../src/art/gear.ts'
+import { investigator } from '../src/art/investigator.ts'
+import { Duel } from '../src/game/duel.ts'
+import { tick } from '../src/game/moves.ts'
+import { Parish } from '../src/game/parish.ts'
+import { descent, steps } from '../src/game/stairs.ts'
+import { HeroMotion } from '../src/view/heroMotion.ts'
 
 test('cloth stays outside the air pack and has bounded motion late in a session', () => {
   const root = new Group()
@@ -87,5 +93,56 @@ test('the hanging edge stays above ground through a fall and remains clear of th
       assert.ok(points.getX(j) < -.1 || points.getZ(j) >= .47)
       assert.ok(vertex.fromBufferAttribute(points, j).applyMatrix4(chest.matrixWorld).y >= 0)
     }
+  }
+})
+
+function dressedActor() {
+  const material = new MeshStandardMaterial()
+  const materials = new Proxy({ map: () => null }, { get: (obj, key) => obj[key] ?? material })
+  const actor = investigator(new Group(), materials, { value: 0 })
+  const cape = actor.chest.children.find(child => child.isMesh && child.material.vertexColors)
+  const points = cape.geometry.getAttribute('position'), vertex = new Vector3()
+  function check(flight, ground = 0) {
+    cape.updateWorldMatrix(true, false)
+    for (let j = 0; j < points.count; j++) {
+      vertex.fromBufferAttribute(points, j).applyMatrix4(cape.matrixWorld)
+      assert.ok(vertex.y + ground >= (flight?.height(vertex.z) ?? 0), 'mantle cut through the ground')
+      assert.ok(points.getX(j) < -.1 || points.getZ(j) >= .47)
+    }
+  }
+  return { actor, check }
+}
+
+test('a banked roll keeps the mantle above the uphill treads on both stairways', () => {
+  const { actor, check } = dressedActor()
+  for (const [flight, yaw] of [[steps, 3 * Math.PI / 8], [descent, -3 * Math.PI / 8]]) {
+    const game = new Parish(), motion = new HeroMotion()
+    game.duel.viewYaw = yaw
+    Object.assign(game.hero, { x: flight.x, z: (flight.z1 + flight.z2) / 2, yaw })
+    game.command('roll')
+    for (let i = 0; i < 48; i++) {
+      game.step({ right: 0, forward: 1, sprint: false })
+      if (i === 21) assert.equal(game.hero.action, 'roll')
+      motion.update(actor, game.duel, i * tick, tick, 0, game)
+      game.duel.events.length = 0
+      check(flight, game.height)
+    }
+  }
+})
+
+test('sprinting backwards into a locked roll tucks the mantle out of the way', () => {
+  const { actor, check } = dressedActor()
+  const duel = new Duel(1, 'roam', () => {}), motion = new HeroMotion()
+  duel.locked = true
+  Object.assign(duel.hero, { x: 0, z: 0, yaw: 0 })
+  Object.assign(duel.fiend, { x: 0, z: -3, yaw: Math.PI })
+  const angle = Math.PI + .123
+  for (let i = 0; i < 90; i++) {
+    if (i === 42) duel.command('roll')
+    duel.step({ right: Math.sin(angle), forward: Math.cos(angle), sprint: true })
+    if (i === 56) assert.equal(duel.hero.action, 'roll')
+    motion.update(actor, duel, i * tick, tick, 0)
+    duel.events.length = 0
+    check()
   }
 })
