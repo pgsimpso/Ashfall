@@ -15,7 +15,7 @@ const J=(p:O,m:Mt,...d:N[])=>{const[y,z,r,t]=D(d);return M.hoop(p,m,[0,y,z],r,t,
 const Y=(p:O,m:Mt,...d:N[])=>{const[x,y,z,a,b,h]=D(d);M.cylinder(p,m,[x,y,z],a,b,h,d[6])}
 
 export function keeper(sc:O,m:Materials,ck:M.Clock){
- const{ash:A,brass:B,bronze:Z,horn:H,heart:E}=m,bd=rig(sc,[.71,1.15,-.045],[1.05,1.095],.238,[1.05,.985],[0,1.28,-.245])
+ const{ash:A,brass:B,bronze:Z,horn:H}=m,E=m.heart.clone(),eye=m.eye.clone(),bd=rig(sc,[.71,1.15,-.045],[1.05,1.095],.238,[1.05,.985],[0,1.28,-.245])
  const{root:rt,pelvis:pv,chest:ct,head:hd,right:rg,legs:lg}=bd,wl=(v:X)=>rt.worldToLocal(v)
  K(hd,g=>{
   const cg=F(g,tint(Z,0xffffff,{metalness:.59,roughness:.47,vertexColors:true}),[-53,606,-39,643,-7,650,36,645,85,577,164,522,285,465,450,412,690,370,780,352,824,347,892,326,956,246,989,141,995,0],80).geometry
@@ -43,7 +43,7 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
    R(4,i=>{const y=170-i*51;W(g,m.hide,[0,y,190,43,379,y-30,0,56,203,y-97,-237,57,0,y-165,-253,35],8,11,s)})
   })
   M.link(g,Z,[0,.32,-.231],[0,1.09,-.355],.032,.059);R(6,j=>Q(g,H,0,190+j*109,177+j*14,124,70,69,8))
-  J(g,B,356,-310,123,27);Q(g,E,0,356,-310,85,104,78);Q(g,m.eye,0,356,-356,61,75,59)
+  J(g,B,356,-310,123,27);Q(g,E,0,356,-310,85,104,78);Q(g,eye,0,356,-356,61,75,59)
  })
  const cl=halo(hd,[0,-.16,-.158],0xff9c36,.87,.93),hr=halo(ct,[0,.356,-.443],0xff9126,1.26,.92)
  const wx=new Mat({color:0xffdfb7,roughness:.68,emissive:0x642308,normalMap:m.coat.normalMap}),wk:M.XYZ[]=[]
@@ -114,22 +114,34 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
    p.lerpVectors(qs[j-1],qs[j],clamp((d-ar[j-1])/max(1e-4,ar[j]-ar[j-1])))
   }
   const L=ar[48]-.474,k=19*h-L
-  R(19,i=>{f((i+.5)*h-k,o.position);f((i+1)*h-k,ax);o.quaternion.setFromUnitVectors(up,ax.sub(o.position).normalize());i%2&&o.rotateY(P);o.updateMatrix();ch.setMatrixAt(i,o.matrix)})
+  R(19,i=>{
+   f((i+.5)*h-k,o.position);f((i+1)*h-k,ax);o.quaternion.setFromUnitVectors(up,ax.sub(o.position).normalize());i%2&&o.rotateY(P);o.updateMatrix()
+   // The ring and its wire both need clearance when a slack link falls on its side.
+   if(o.position.y<.13){
+    const m=o.matrix.elements, radius=Math.hypot(m[1],m[5])
+    m[13]=max(m[13],.052*radius+.021*Math.hypot(radius,m[9]))
+   }
+   ch.setMatrixAt(i,o.matrix)
+  })
   f(L,ax);tip.quaternion.setFromUnitVectors(up,ax.sub(e).normalize());cm.needsUpdate=true;ch.computeBoundingSphere()
  }
- const target=G(ct,0,.612,-.32),animate=(t:N,p:N,q:N)=>{
-  cl.material.opacity=.39+.61*q;hr.material.opacity=.65+.21*S(t*4)+.14*q;wx.emissiveIntensity=.73+q*1.7;gl.map(l=>l.material.opacity=.65+.35*q)
-  wk.map((w,i)=>{const a=ck.value*14+i*4.32;fp.position.set(...w);fp.rotation.z=.145*S(a);fp.scale.setScalar(1+.213*S(a*1.32)+q*.72);fp.updateMatrix();fl.setMatrixAt(i,fp.matrix)})
-  fm.needsUpdate=true
+ const target=G(ct,0,.612,-.32),animate=(t:N,p:N,q:N,life=1)=>{
+  E.color.copy(m.heart.color).multiplyScalar(life);eye.color.copy(m.eye.color).multiplyScalar(life)
+  cl.material.opacity=life*(.39+.61*q);hr.material.opacity=life*(.65+.21*S(t*4)+.14*q);wx.emissiveIntensity=life*(.73+q*1.7);gl.map(l=>l.material.opacity=life*(.65+.35*q))
+  fl.visible=life>0
+  if(fl.visible){
+   wk.map((w,i)=>{const a=ck.value*14+i*4.32;fp.position.set(...w);fp.rotation.z=.145*S(a);fp.scale.setScalar(life*(1+.213*S(a*1.32)+q*.72));fp.updateMatrix();fl.setMatrixAt(i,fp.matrix)})
+   fm.needsUpdate=true
+  }
   pn.map(([s,g])=>{
    const o=g.attributes.position,b=s?-1:1,z=s?min(-.328,wl(lg[s<0?0:1].lower.getWorldPosition(kn)).z-.22):.435+p*.58
    wl(ct.localToWorld(an.set(.446*s,1.243,.305*b)))
    R(31,j=>{
-    const v=j/30,f=(s?2.793:3.613)*v,y=an.y-f,w=ramp(.108,.6,v),d=max(0,.05-y),x=.342*s+(.091+p*.209)*S(t*3.7-v*5+s)*v
+    const v=j/30,f=(s?2.793:3.613)*v,y=an.y-f,w=ramp(.108,.6,v),d=max(0,.05-y),x=.342*s+life*(.091+p*.209)*S(t*3.7-v*5+s)*v
     R(15,i=>{
      const k=i/14-.5,a=k*(s?.273:.618),c=.024*S(k*17+v*11)+.023*C(k*8-v*8)
      pt.set(.446*s+a,1.243-f,b*(.305+.195*ramp(0,.31,v)+c)).applyQuaternion(ct.quaternion).add(ct.position).applyQuaternion(pv.quaternion).add(pv.position)
-     o.setXYZ(j*15+i,lerp(pt.x,x+a+.32*s*d,w),max(.046,lerp(pt.y,y+.04*C(i*7)*v**4,w)),lerp(pt.z,z+b*(c+d)+v*.034*S(t*4-v*9),w))
+     o.setXYZ(j*15+i,lerp(pt.x,x+a+.32*s*d,w),max(.046,lerp(pt.y,y+.04*C(i*7)*v**4,w)),lerp(pt.z,z+b*(c+d)+life*v*.034*S(t*4-v*9),w))
     })
    })
    o.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere()

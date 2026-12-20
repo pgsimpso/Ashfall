@@ -46,23 +46,29 @@ test('a Fiend kill saves once, stays dead after rest and reload, and never ends 
   })
   const world = game.duel
   const fiend = world.foes.find(f => f.id === 'fiend')
-  fiend.health = 1
+  Object.assign(fiend, { x: 24.4, z: -40.8, yaw: 2.9, health: 1 })
   Object.assign(game.hero, { x: fiend.x, z: fiend.z + 2 })
   game.acquire()
   game.command('light')
   for (let i = 0; i < 120; i++) game.step(still)
   assert.equal(writes.length, 1)
   assert.equal(writes[0].fiend, true)
+  const fall = { x: fiend.x, z: fiend.z, yaw: fiend.yaw }
+  assert.deepEqual(writes[0].fallen, { fiend: fall })
   assert.equal(writes[0].sluice, false)
   assert.equal(game.duel, world)
   assert.equal(world.result, null)
   assert.ok(!game.signals.includes('victory'))
   const restored = new Parish(loadCase())
   assert.equal(restored.alive('fiend'), false)
+  const body = restored.duel.foes.find(f => f.id === 'fiend')
+  const location = () => ({ x: body.x, z: body.z, yaw: body.yaw })
+  assert.deepEqual(location(), fall)
   Object.assign(restored.hero, { x: 22, z: -8.5 })
   restored.interact()
   assert.equal(restored.file.rest, 1)
   assert.equal(restored.alive('fiend'), false)
+  assert.deepEqual(location(), fall)
 })
 
 test('the Bell Keeper alone suspends the world, and winning preserves living pursuers', () => {
@@ -76,7 +82,9 @@ test('the Bell Keeper alone suspends the world, and winning preserves living pur
   game.step(still)
   assert.equal(game.enemy, 'bell')
   assert.equal(game.duel.locked, true)
-  game.duel.fiend.health = 1
+  const keeper = game.duel.fiend
+  Object.assign(keeper, { x: 1.55, z: -21, health: 1 })
+  game.hero.x = keeper.x
   game.hero.z = game.duel.fiend.z + 2
   game.command('light')
   for (let i = 0; i < 120; i++) game.step(still)
@@ -89,8 +97,35 @@ test('the Bell Keeper alone suspends the world, and winning preserves living pur
   assert.equal(guard.x, -8)
   const restored = new Parish(loadCase())
   assert.equal(restored.alive('bell'), false)
+  assert.deepEqual(restored.file.fallen.bell, { x: keeper.x, z: keeper.z, yaw: keeper.yaw })
   assert.equal(restored.gates.veil, true)
   assert.equal(restored.alive('fiend'), true)
+  assert.ok(restored.newGamePlus())
+  assert.deepEqual(restored.file.fallen, {})
+})
+
+test('old or malformed locations never invent a body or undo a victory', () => {
+  const good = { x: 24, z: -40, yaw: .27 }
+  for (const fallen of [undefined, null, { fiend: { ...good, z: 900 }, bell: good },
+    { fiend: { ...good, x: null }, bell: { x: 0, z: -22, yaw: '0' } }]) {
+    saved.set('ashfall.case.1', JSON.stringify({ fiend: true, bell: true, sluice: true, fallen }))
+    const file = loadCase()
+    assert.ok(file.bell && file.fiend)
+    assert.deepEqual(file.fallen, {})
+  }
+  saved.set('ashfall.case.1', JSON.stringify({ fallen: { fiend: good, bell: { x: 0, z: -18, yaw: 2 } } }))
+  assert.deepEqual(loadCase(), newCase())
+})
+
+test('reclosing the veil leaves a fallen pursuer in the threshold', () => {
+  const fiend = { x: 0, z: -8.33, yaw: 1 }
+  saveCase({ ...newCase(), sluice: true, rest: 2, fiend: true, fallen: { fiend } })
+  const game = new Parish(loadCase())
+  assert.equal(game.gates.veil, false)
+  assert.deepEqual(game.file.fallen.fiend, fiend)
+  const body = game.duel.foes.find(f => f.id === 'fiend')
+  assert.equal(body.z, fiend.z)
+  assert.equal(body.health, 0)
 })
 
 test('only victories unlock the next vigil and improve that vigil’s best time', () => {

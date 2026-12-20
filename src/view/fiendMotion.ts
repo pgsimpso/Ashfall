@@ -20,6 +20,7 @@ const { abs, atan2: T, cos, hypot: H, max, min, PI, sin } = Math,
   rr=P(1.372,.228,.015,0,.437,.041,-.012,-1.354,1.031,.261,1.274,1.12,.17,.15,.046,-1.092),
   pl=P(1.006,-.633,.042,0,.142,-.015,.013,-.433,-.419,-1.245,.406,.651,-1.218,-.29,1.66,-2.903),
   bk=P(.932,-.687,.203,-.177,-.326,-.031,.132,-.652,-.484,-.967,.845,-.175,-.765,-.048,.207,-1.881),
+  fallen:Q={...bk,height:.51,torso:[-1.611,.19,.085],left:[-.652,-.169,-.967],grip:[-.048,.207,-1.58]},
   arc=(p:Q,{right:[x,,z]}:Q,w:N)=>{ const a=L(T(x,-z),.015,w), r=L(H(x,z),1.73,w); p.right[0]=r*sin(a); p.right[2]=-r*cos(a) },
   ml=(a:string,k:N,c:N,e:N,I:Q,sr:N,G:V[]):[Q,N,N,N,N]=>{
     const j=a==='leap', b=a==='return', l=b||a==='sweep', r=(x:N,y:N)=>R(x,y,k)
@@ -69,9 +70,9 @@ export class FiendMotion {
     m.root.position.set(f.x,0,f.z); m.root.rotation.y=-f.yaw
     g.update(f,!K&&!a&&!u&&!d.result,dt,true,21); g.walk(I,true)
     const v=g.amount; I.grip[1]-=.27*v+q[2]-z; q[2]-=.114*v
-    let p=I, h=0, W=0, J=0, X=0, Z=0, Y=0, G:V[]=[-1,1].map((s,i)=>{ const {stride:n,up}=g.foeFoot(i,true); return [s*.261+n*g.right,.18*up,s*.184*(1-v)-n*g.forward] })
+    let p=I, h=0, W=0, J=0, X=0, Z=0, Y=0, G:V[]=[-1,1].map((s,i)=>{ if (K) return [s*.261,0,s*.184]; const {stride:n,up}=g.foeFoot(i,true); return [s*.261+n*g.right,.18*up,s*.184*(1-v)-n*g.forward] })
     if (pinned&&(K||u>0)) p=fiendBackstabReaction(d.hero.time,this.c?.[0]??I)
-    else if (K) { p=S(E,[0,I],[.227,rr],[.72,bk],[1.53,{...bk,height:.51,torso:[-1.12,.19,.085]}]); J=R(.41,1.28,E); Z=.14*R(0,.18,E)-.26*J }
+    else if (K) { p=S(E,[0,I],[.227,rr],[.72,bk],[1.53,fallen]); J=R(.41,1.28,E); Z=.14*R(0,.18,E)-.26*J }
     else if (u>0) { const q=D-u, w=U(.079,.37,1.08,D,q); p=B(I,bk,w); p.torso[0]+=.34*sin(PI*R(0,.276,q)); Z=.17*sin(PI*R(0,.38,q))-.082*w; J=w*.44 }
     else if (a) {
       const {contact:c,duration:o}=attacks[a], k=f.time+(d.result==='lose'?E:0)-c, e=o-c
@@ -86,8 +87,13 @@ export class FiendMotion {
       else delete this.c
     }
     this.p=[p,h,[X,Z,Y],J,G]; upperBody(m,p,true); m.pelvis.position.set(X,p.height+h,Z); m.pelvis.rotation.y=Y
-    const c=cos(Y), n=sin(Y), w=m.weapon
-    G.forEach(([x,y,z],i)=>{ const s=i*2-1; x-=X; z+=J*.44-Z; m.legs[i].pose([c*x-n*z,.151-p.height+y,n*x+c*z],[s*.32,0,-1],[-1.13*y-.69*J-h*(i?.58:-.22),-s*.19-Y,0]) })
-    m.blaze.visible=f.phase===2||K; m.furnace.intensity=.28+.06*sin(7*t)+.62*W+.38*(f.phase-1); w.power.visible=W>.08; w.aura.material.opacity=W; w.light.intensity=W*11
+    const c=cos(Y), n=sin(Y), w=m.weapon, settle=K?J:0, heat=K?1-R(.42,1.42,E):1
+    // As the chest folds over the knees, splay them outward and leave both feet flat.
+    G.forEach(([x,y,z],i)=>{
+      const s=i*2-1; x-=X; z+=J*.44-Z
+      m.legs[i].pose([c*x-n*z,.151-p.height+y,n*x+c*z],[s*.32,(i?.3:.57)*settle,-1],[-1.13*y-.69*(K?0:J)-h*(i?.58:-.22),-s*.19-Y,0])
+    })
+    m.heat(heat); m.blaze.visible=heat>0&&(f.phase===2||K)
+    m.furnace.intensity=heat*(.28+.06*sin(7*t)+.62*W+.38*(f.phase-1)); w.power.visible=W>.08; w.aura.material.opacity=W; w.light.intensity=W*11
   }
 }

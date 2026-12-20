@@ -3,10 +3,12 @@ import * as L from './layout.ts'
 import * as M from './math.ts'
 import * as V from './moves.ts'
 type N=number;type S=string
+type Fall=M.Point&{yaw:N}
+const fall=({x,z,yaw}:Fall)=>({x,z,yaw})
 export type CaseFile=ReturnType<typeof newCase>
 export type Signal='rest'|'clue'|'lift'|'gate'|'door'|'veil'|'victory'|'denied'|'arrival'
 export type Parish=ReturnType<typeof create>
-export const gestureDuration=1.24,newCase=(level=1)=>({level,rest:0,clues:0,fiend:false,sluice:false,doors:false,bell:false,deaths:0,elapsed:0}),
+export const gestureDuration=1.24,newCase=(level=1)=>({level,rest:0,clues:0,fiend:false,sluice:false,doors:false,bell:false,deaths:0,elapsed:0,fallen:{} as Partial<Record<'fiend'|'bell',Fall>>}),
   Parish=create as unknown as new(f?:CaseFile,s?:(f:CaseFile)=>void)=>Parish
 const Z=Object.assign,H=Math.hypot,T=V.tick,{evidence:I,lanterns:W}=L,{lerp:J,angleDelta:X,bearing:G}=M,
   D=(v:N)=>v>T?v-T:0,P=<U extends S>(use:U,text:S,index=0)=>({use,text,index})
@@ -19,7 +21,10 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
     U=()=>d.locked&&Z(d,{viewYaw:G(h(),d.fiend),viewPitch:.19,locked:false}),
     S=(x:S,n=2.8)=>{m=x;t=n},K=(p:M.Point,x:S,n?:N)=>{U();y=G(h(),p);q=1.24;S(x,n)},
     alive=(id:L.EnemyId)=>id==='bell'?!f.bell:w.foes.some(e=>e.id===id&&e.health>0),
-  F=()=>{if(f.fiend)Z(w.foes.find(e=>e.id==='fiend')!,{health:0,deathTime:10});Z(h(),{health:100,stamina:100,focus:V.maxFocus,flasks:V.maxFlasks+(f.clues&1)})},
+  F=()=>{
+    if(f.fiend)Z(w.foes.find(e=>e.id==='fiend')!,f.fallen.fiend,{health:0,deathTime:10})
+    Z(h(),{health:100,stamina:100,focus:V.maxFocus,flasks:V.maxFlasks+(f.clues&1)})
+  },
   respawn=()=>{
     const [x,z,yaw]=W[f.rest].spawn;r=q=t=u=v=0;k=null;m='';s.length=0
     Z(g,{doors:f.doors,sluice:f.sluice,lift:f.rest-2?-9:0,veil:f.bell})
@@ -68,8 +73,11 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
     if(q)h().yaw+=M.clamp(X(h().yaw,y),-14*T,14*T),(q=D(q))||(k=null)
     if(d.inWorld&&!f.bell&&A()==='nave'&&h().z<-10.1)U(),g.veil=false,w.events.length=0,d=new Duel(f.level,'bell',L.bellBoundary,[L.enemies.bell]),d.enterFrom(w),d.locked=true,t=0,Q()
     d.step(o,B())
-    const c=d.inWorld&&!f.fiend&&!alive('fiend'),z=d.result
-    if(c)f.fiend=true;z==='lose'?f.deaths++:z&&E()&&(f.bell=g.veil=true,s.push('victory'));if(c||z)b(f)
+    const c=d.inWorld&&!f.fiend&&w.foes.find(e=>e.id==='fiend'&&!e.health),z=d.result
+    if(c){f.fiend=true;f.fallen.fiend=fall(c)}
+    if(z==='lose')f.deaths++
+    else if(z&&E()){f.bell=g.veil=true;f.fallen.bell=fall(d.fiend);s.push('victory')}
+    if(c||z)b(f)
   }
   respawn()
   return{

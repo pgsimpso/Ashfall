@@ -28,6 +28,44 @@ function checkToes(foot, flight, height) {
   assert.ok(depth < .012, 'toe penetrated a riser by ' + depth)
 }
 
+test('fallen enemies rest on the steps or landing and stand upright again after a reset', () => {
+  const parish = new Parish(), duel = parish.duel
+  const draw = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, parish)
+  for (const flight of [steps, descent]) {
+    for (const z of [flight.z1, (flight.z1 + flight.z2) / 2, flight.z2]) {
+      const x = flight.x
+      Object.assign(duel.hero, { x, z })
+      for (const yaw of [0, Math.PI / 2, Math.PI]) {
+        duel.resetWorld()
+        for (const f of duel.foes) Object.assign(f, { x, z, yaw })
+        const cast = [...draw(duel, 0, tick, 0).actors]
+        for (const actor of cast) assert.equal(actor.model.root.rotation.x, 0)
+        for (const f of duel.foes) Object.assign(f, { health: 0, deathTime: 8 })
+        const { steps: sounds } = draw(duel, 8, tick, 0)
+        assert.ok(sounds.every(step => step === 0))
+        for (const [i, { model }] of cast.entries()) {
+          const foe = duel.foes[i]
+          if (foe.slot > 0) continue
+          const { root } = model
+          assert.ok(root.visible)
+          root.updateMatrixWorld(true)
+          let bottom = Infinity
+          root.traverseVisible(mesh => {
+            if (!mesh.isMesh || mesh.material.transparent || mesh.isInstancedMesh) return
+            // A weapon touching a stair should not disguise a floating body.
+            if (foe.kind !== 'hound' && model.right.end.getObjectById(mesh.id)) return
+            for (let j = 0; j < mesh.geometry.attributes.position.count; j++) {
+              mesh.getVertexPosition(j, vertex).applyMatrix4(mesh.matrixWorld)
+              bottom = Math.min(bottom, vertex.y + parish.height - flight.height(vertex.z))
+            }
+          })
+          assert.ok(Math.abs(bottom) < .08, foe.kind + ' gap ' + bottom + ' at z=' + z)
+        }
+      }
+    }
+  }
+})
+
 test('roaming enemies plant each boot or paw on both flights, then return to level ground', () => {
   const parish = new Parish()
   const duel = parish.duel = Duel.world(parish.gates)

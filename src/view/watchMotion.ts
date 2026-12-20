@@ -14,8 +14,11 @@ const {PI,abs:A,atan2:T,cos:O,hypot:Y,max:X,min:Z,sin:S}=Math,H=PI/2,bc=actions.
   bp=W(.846,-.183,-.106,-.023,-.074,.098,.15,-.28,.59,-.548,.353,.368,-.532,-1.551,.366),
   py=W(.913,-.208,.516,-.142,.077,-.497,.231,-.411,.457,-.482,.176,.276,-.674,-1.21,.94),
   sg=W(.633,-.774,.228,.183,-.194,-.132,-.19,-.412,-.199,-.802,.456,-.047,-.668,1.15,-.289),
-  fl=W(.34,-1.369,.272,.23,-.351,-.244,.12,-.561,-.21,-.642,.382,-.202,-.853,1.287,-.032),
-  ls:Pose={...sg,grip:[-.209-H,.56,0]},lf:Pose={...fl,grip:[-.032-H,1.287,0]},
+  ls:Pose={...sg,grip:[-.209-H,.56,0]},drop:Pose={...sg,grip:[-.209-H,-.19,0]},
+  // Turn the mask to one side and plant both palms, keeping the shaft clear of the ribs.
+  fallen:Pose={...W(.19,-1.499,.16,.13,-.078,-1.23,.066,-.57,-.116,-.716,.457,-.108,-.752,.2,-.023),
+    elbowL:[-.84,-.096,-.51],elbowR:[.61,-.089,-.47]},
+  fallenLow:Pose={...fallen,grip:[-.016-H,.43,0]},
   ag=([x,,z]:N[])=>T(x,-z),[op,cu,bi,ba,fi]=[140,223,276,366,456].map(n=>[n,ag(K('sword',n).right)] as const),
   j0=K('jab',1392).right[2],j1=K('jab',1410).right[2]
 export function createWatch(scene: Object3D, m: Materials, clock: { value: number }, choir: boolean) {
@@ -50,7 +53,9 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       it=!pr||pr[0]!==f?0:wasPinned||dd!==pr[1]||st!==pr[2]?pr:it
       const a0=dd?et:SD-su,dr=R(0,.205,a0),rc=dd?0:R(1.11,SD,a0); br*=rc
       if (it) { const [,,,ip,il,a,u,c,j,k,is]=it,w=1-dr; lo=il; p=ip; if (w>0) { sl=a*w; sh=u*w; ln=c*w; jp=j*w; br+=k*w; if (is) sp=[is[0],is[1],is[2]*w] } }
-      p=B(p,lo?ls:sg,dr); p=dd?B(p,lo?lf:fl,R(.26,.91,a0)):B(p,id,rc); fd=dd?R(.21,.79,a0):0
+      p=B(p,lo?ls:dd?drop:sg,dr)
+      fd=dd?R(.24,.91,a0):0
+      p=dd?B(p,lo?fallenLow:fallen,R(.26,.91,a0)):B(p,id,rc)
     } else if (ak) {
       const {contact:ct,duration:du}=attacks[ak],tm=f.time+(re==='lose'?et:0),at=tm-ct,rv=ak==='return',jb=ak==='jab',l=ak==='harpoon',th=l||jb,
         pl=(rv?1:R(0,jb?.25:.398,tm))*(1-(f.followUp?0:R(th?.148:.229,du-ct,at))),mp=rv?pl:pl*R(.128,.283,tm),
@@ -79,11 +84,18 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     pr=[f,dd,st,p,lo,sl,sh,ln,jp,br,sp]; upperBody(V,p,false)
     if (br) { const u=p.grip,[x,b0,z]=p.right; v.set(0,.662,0).applyEuler(o.set(...u,'YXZ')); V.left.pose(M(p.left,[x+v.x,b0+v.y,z+v.z],br),[-.49,-.65,.91],M([0,.43,0],u,br)) }
     const hy=p.height+.204*jp; pv.position.set(sh,hy,ln)
-    if (sp) {
+    if (fd) {
+      // Knees buckle outward as the boots slide back and roll onto their sides.
+      for (let i=0;i<2;i++) {
+        const s=i*2-1
+        lg[i].pose([s*L(.185,i?.31:.238,fd),.106-hy-.022*fd+.031*S(PI*fd),L(s*.153,i?.82:.89,fd)],
+          [s*(.23+fd),-.125*fd,-1],[-.05*fd,-s*(.28+fd),1.49*s*fd])
+      }
+    } else if (sp) {
       const [u,sr,w]=sp,tr=R(0,1,u),sw=.48+.25*R(.3,1.38,sr),rc=R(.05,.5,sr)
       for (let i=0;i<2;i++) { const s=i*2-1,q=C((u-i*(1-sw))/sw),h=S(PI*q)*rc*w; lg[i].pose([s*.185-sh,.106-hy+.136*h+.265*jp,s*.153+sr*(tr-R(0,1,q))*w-ln],[s*.23,0,-1],[-.316*h,-s*.28,0]) }
     } else {
-      g.legs(V,p.height,false,fd)
+      g.legs(V,p.height,false)
       const rt=watchRounds[f.kind as 'watch'],s0=Y(vx,vz),on=rt&&rt.floor(f)&&s0<=rt.pace+.01,tr=al&&ft.length&&!ak&&!st&&s0<.1&&A(tn)>.11
       pw+=C((on?(tr?1:rs):0)-pw,-8*dt,4*dt)
       if (!pw) { ft.length=0; ri=-1; sx=sz=0 } else {
@@ -102,8 +114,12 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
         }
       }
     }
-    adjust(sl,wn); hem.rotation.x=-.08-ga*(.19+.082*O(2*g.phase))+ln-.37*jp; hem.rotation.z=.057*ga*S(g.phase)+.014*S(clock.value*1.7)
-    for (let i=0;i<tabs.length;i++) { const {lower,upper}=lg[i],{y:a,z:b0}=v.copy(lower.position).applyQuaternion(upper.quaternion); tabs[i].rotation.x=X(.09,T(-b0-.025,-a))*(1-fd) }
+    adjust(sl,wn,dd?1-R(0,.25,et):1)
+    const tuck=dd?R(.01,.19,et):0
+    hem.scale.z=1-.36*fd
+    hem.rotation.x=L(-.08-ga*(.19+.082*O(2*g.phase))+ln-.37*jp,-H,tuck*.72+fd*.28)
+    hem.rotation.z=(1-fd)*(.057*ga*S(g.phase)+.014*S(clock.value*1.7))
+    for (let i=0;i<tabs.length;i++) { const {lower,upper}=lg[i],{y:a,z:b0}=v.copy(lower.position).applyQuaternion(upper.quaternion); tabs[i].rotation.x=L(X(.09,T(-b0-.025,-a)),-1.49,tuck) }
     return g.step
   }
   return { model:V, target, update, get gait() { return g } }

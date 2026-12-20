@@ -20,6 +20,8 @@ Walk up behind an unaware Glassback Hound, Watchman or Ash Fiend. When the axe i
 
 A backstab deals 200 damage and staggers a survivor. On the first run this kills a hound outright. Votive glass raises the damage to 240, enough to kill either Watchman too. A longer rear hit still gets a 20% bonus against an unsuspecting guard, and a heavy opener staggers him.
 
+Defeated enemies stay where they fall. You can walk over them. Hounds and Watchmen return when you rest or respawn. The Ash Fiend and Bell Keeper remain where you defeated them, even after reloading the save, until you start New Game Plus.
+
 The campaign opens by default (`?parish`). For an arena fight against the Ash Fiend, choose **Practice duel** in the pause menu or open `?duel`.
 
 | Action | Keyboard and mouse | Standard gamepad |

@@ -22,7 +22,8 @@ const B=(p:O3,f:(g:Gr)=>void,s?:X)=>F.batched(p,f,0,0,0,0,s)
 const R=(n:N,f:(i:N)=>void)=>{for(let i=0;i<n;i++)f(i)}
 
 export function fiend(scene: O3, m: Materials, clock: F.Clock) {
-  const { armor: A, ash: C, black: K, eye: E, heart: H, hide: D, horn: N, hot: O, iron: I, steel: T } = m
+  const { armor: A, ash: C, black: K, hide: D, horn: N, iron: I, steel: T } = m
+  const E=m.eye.clone(), H=m.heart.clone(), O=m.hot.clone()
   const body = rig(scene,[.356,.76,-.012],[.545,.592],.155,[.655,.632],[0,.922,-.143]), { head, chest: ch, pelvis, left, right, legs } = body
   head.scale.set(.77, .91, .87)
   B(head, g => {
@@ -45,7 +46,8 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
     })
     w(g,A,']=U6<d]?=7Q<)]A88;<B]CL:4|]D[<,^',1,8,18,2)
   })
-  S.map(s=>halo(head,[s*.078,.212,-.224],0xff3c00,.29,1.28)); halo(head,[0,.073,-.244],0xff5505,.29,.47)
+  const glow=S.map(s=>halo(head,[s*.078,.212,-.224],0xff3c00,.29,1.28))
+  glow.push(halo(head,[0,.073,-.244],0xff5505,.29,.47))
   const chest = G(ch,0,0,0,0,[.82,1,.85]), hips = G(pelvis,0,0,0,0,[.8,.86,.82])
   B(chest, g => {
     lf(g,C,'9@?7>L]=+?N>Z]@9?X?)]B7@P?1]DJAR?A]FZBJ?R]HLCG@(]J4C4?=]KVAA>U]LS?Z>Q:[PD>.>;9:',32,4)
@@ -64,7 +66,7 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
     bl(g,H,']FJ5Co<Cl',9)
     R(9,i=>{const b=G(g,0,227+84*i,196);w(b,A,[0,-52,0,81,0,0,74,57,0,84,132+i*18,3],1,8,6,1);bl(b,O,']v<E<Am{',8)})
   })
-  halo(chest,[0,.604,-.317],0xff3d02,.62,.23)
+  glow.push(halo(chest,[0,.604,-.317],0xff3d02,.62,.23))
   B(hips, g => {
     bl(g,C,']:0]@Q?O?:'); lf(g,I,':4A9?T<)A*?L=G@5?.',28); const rand = randomSource(317)
     R(11, i => {
@@ -117,7 +119,14 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
   const tip = G(right.end,0,1360), power = G(tip), aura = halo(power,Z,0xff1802,1.44,1.92), light = F.ptLight(tip,Z,0xff3811,0,4)
   const furnace = F.ptLight(ch,[0,.633,-.445],0xff4915,1.1,2.7,1.7), blaze = G(ch)
   S.map(s=>{flame(power,[s*.183,0,.043],.49,.8,clock,s*67);flame(blaze,[s*.36,.853,.069],.49,.82,clock,349+s)})
-  return { ...body, weapon: { tip, power, aura, light }, furnace, blaze }
+  function heat(value:N) {
+    E.color.copy(m.eye.color).multiplyScalar(value)
+    H.color.copy(m.heart.color).multiplyScalar(value)
+    O.color.copy(m.hot.color).multiplyScalar(value)
+    for (const sprite of glow) sprite.material.opacity=value
+    for (const fire of blaze.children) fire.scale.setScalar(value)
+  }
+  return { ...body, weapon: { tip, power, aura, light }, furnace, blaze, heat }
 }
 
 export type Fiend = ReturnType<typeof fiend>

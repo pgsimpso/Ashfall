@@ -1,4 +1,5 @@
 import{newCase,type CaseFile}from'../game/parish.ts'
+import{areaAt}from'../game/layout.ts'
 const S:any={},{isInteger:I,isFinite:F}=Number,P='ashfall.',
 rd=(k:any)=>{try{return k in S?S[k]:localStorage.getItem(P+k)}catch{return null}},
 wr=(k:any,v:any)=>{const s=''+v;try{localStorage.setItem(P+k,s);delete S[k]}catch{S[k]=s}}
@@ -17,6 +18,13 @@ if(d&&typeof d=='object'){
 if(I(d.level)&&d.level>0&&Number.isSafeInteger(d.level*1000))r.level=d.level
 const q=r.sluice=d.sluice===!0
 r.fiend=d.fiend===!0;r.bell=q&&d.bell===!0;r.doors=q&&d.doors===!0
+for(const id of ['fiend','bell'] as const){
+  const p=d.fallen?.[id]
+  if(!r[id]||!p||!F(p.x)||!F(p.z)||!F(p.yaw))continue
+  // The veil can close again after a pursuer dies in the threshold.
+  const area=areaAt(p,{doors:r.doors,sluice:q,veil:q,lift:0})
+  if(id==='bell'?area==='nave':area&&area!=='lift')r.fallen[id]={x:p.x,z:p.z,yaw:p.yaw}
+}
 if(d.rest===1||q&&d.rest===2)r.rest=d.rest
 if(I(d.clues))r.clues=d.clues&7
 if(I(d.deaths)&&d.deaths>=0)r.deaths=d.deaths

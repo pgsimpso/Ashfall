@@ -5,7 +5,7 @@ import { materials } from '../src/art/materials.ts'
 import { Duel } from '../src/game/duel.ts'
 import { enemies, roadPack } from '../src/game/layout.ts'
 import { attacks, knellDelay, tick } from '../src/game/moves.ts'
-import { Parish } from '../src/game/parish.ts'
+import { newCase, Parish } from '../src/game/parish.ts'
 import { createEnemies } from '../src/view/enemies.ts'
 import { createHound } from '../src/view/houndMotion.ts'
 
@@ -41,9 +41,16 @@ test('the road pack keeps three independent bodies across target changes and dea
   Object.assign(a, { health: 0, deathTime: .6 })
   assert.equal(update(duel, 1, tick, 0).active, actors.get(duel.fiend))
   assert.ok(world(actors.get(a).model.pelvis).y < .55)
-  a.deathTime = 1.7
-  update(duel, 2, tick, 0)
-  assert.deepEqual([a, b, c].map(foe => actors.get(foe).model.root.visible), [false, true, true])
+  a.deathTime = 3
+  update(duel, 4, tick, 0)
+  const body = actors.get(a).model, head = world(body.head)
+  assert.deepEqual([a, b, c].map(foe => actors.get(foe).model.root.visible), [true, true, true])
+  assert.ok(head.y > 0 && head.y < .6)
+  a.deathTime = 180
+  const later = update(duel, 181, tick, 0)
+  assert.equal(later.steps[0], 0)
+  assert.deepEqual(world(body.head), head)
+  assert.equal(duel.targetable(a), false)
 
   const solo = parish.duel = new Duel(1, 'hound')
   Object.assign(solo.hero, { x: 14, z: 18.5 })
@@ -102,8 +109,24 @@ test('a mixed pursuit keeps each body, weapon, elevation and death tied to its o
   assert.ok(falling.actors[5].model.pelvis.position.y < 1)
   fiend.deathTime = east.deathTime = 2
   const { actors } = update(duel, 3, tick, 0)
-  assert.deepEqual(actors.map(Boolean), [true, true, true, false, true, false])
+  assert.deepEqual(actors.map(Boolean), [true, true, true, true, true, true])
+  for (const i of [3, 5]) {
+    const { root } = cast[i].model, foe = duel.foes[i]
+    assert.ok(root.visible)
+    assert.deepEqual(root.position.toArray(), [foe.x, -9 - parish.height, foe.z])
+  }
+  fiend.deathTime = east.deathTime = 6
+  update(duel, 7, tick, 0)
+  Object.assign(duel.hero, { x: -23, z: -32 })
+  update(duel, 20, tick, 0)
   assert.ok(!cast[3].model.root.visible && !cast[5].model.root.visible)
+  Object.assign(duel.hero, { x: 25, z: -11 })
+  update(duel, 40, tick, 0)
+  for (const i of [3, 5]) {
+    const { root } = cast[i].model, foe = duel.foes[i]
+    assert.ok(root.visible)
+    assert.deepEqual(root.position.toArray(), [foe.x, 0, foe.z])
+  }
   parish.respawn()
   Object.assign(parish.hero, { x: 25, z: -15 })
   const reset = update(parish.duel, 4, tick, 0).actors
@@ -167,6 +190,49 @@ test('the Keeper remains visible through the shortcut and culling keeps the ligh
   assert.ok(!keeper.visible)
   assert.deepEqual(new Set(lights()), new Set(dim))
   assert.ok(dim.some(light => light.intensity > 0))
+})
+
+test('the Keeper stays where he fell during Explore and returns to the altar in a new cycle', () => {
+  const game = new Parish({ ...newCase(), sluice: true, rest: 2 })
+  const draw = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, game)
+  Object.assign(game.hero, { x: 0, z: -6.9 })
+  game.interact()
+  game.hero.z = -10.2
+  game.step()
+  const fight = game.duel, keeper = fight.fiend
+  const model = draw(fight, 0, tick, 0).active.model
+  Object.assign(keeper, { x: 3, z: -19, yaw: 2.9, health: 1 })
+  Object.assign(game.hero, { x: 3, z: -17 })
+  game.command('light')
+  for (let i = 0; i < 120; i++) game.step()
+  assert.equal(fight.result, 'win')
+  draw(fight, 3, tick, 2.41)
+  const head = world(model.head)
+  assert.ok(head.y > 0 && head.y < .8)
+  game.leaveBattle()
+  const { actors } = draw(game.duel, 4, tick, 0)
+  assert.ok(model.root.visible)
+  assert.ok(!actors.some(actor => actor?.model === model))
+  assert.ok(world(model.head).distanceTo(head) < 1e-5)
+  game.respawn()
+  draw(game.duel, 5, tick, 0)
+  assert.ok(world(model.head).distanceTo(head) < 1e-5)
+  assert.ok(game.newGamePlus())
+  Object.assign(game.hero, { x: 0, z: -6.9 })
+  draw(game.duel, 6, tick, 0)
+  assert.deepEqual(model.root.position.toArray(), [enemies.bell.x, 0, enemies.bell.z])
+  assert.ok(world(model.head).y > 2)
+})
+
+test('legacy victories with no saved positions leave the original spawns empty', () => {
+  const game = new Parish({ ...newCase(), sluice: true, fiend: true, bell: true, rest: 2 })
+  const draw = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, game)
+  const keeper = draw(new Duel(1, 'bell'), 0, tick, 0).active.model.root
+  draw(game.duel, 1, tick, 0)
+  assert.equal(keeper.visible, false)
+  Object.assign(game.hero, { x: 25, z: -40 })
+  const { actors } = draw(game.duel, 2, tick, 0)
+  assert.equal(actors[game.duel.foes.findIndex(f => f.id === 'fiend')], undefined)
 })
 
 test('practice still renders just the Ash Fiend with no world offset', () => {

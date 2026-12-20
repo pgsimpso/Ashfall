@@ -9,7 +9,8 @@ import { damp as D, flightAt, pulse } from './motion.ts'
 type N=number; const { PI:P, abs:A, cos:C, hypot:H, min, sin:S }=Math, Z=(x:N)=>S(P*x)
 const { contact, duration } = actions.backstab
 export function createHound(scene: Object3D, m: Materials, clock: { value: number }, slot = 0) {
-  const { model:M, target, jaw, glass, flare:f0, tip, tail:{ flare:f1, tip:tt, bones:bn } }=hound(scene,m,slot),
+  const eye=m.eye.clone()
+  const { model:M, target, jaw, glass, flare:f0, tip, tail:{ flare:f1, tip:tt, bones:bn } }=hound(scene,{...m,eye},slot),
     cl=new Color([0xffffff,0x98d5ff,0xff955e][slot]),pw=[M.left,M.right,...M.legs],
     pl=pw.map(()=>({x:0,z:0,y:0,s:0,p:0})),l=slot-1?1:-1,tm=[1,1.14,.87][slot],sq=tm**.5
   let pr:Duel|undefined,j:Attack|null=null,rz=0,V=0,r=0,T=0,fw=1,g=0,yc=0,k=0,v=0,an=0
@@ -31,6 +32,8 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
       Q=wk?H(vx,vz,.84*sv):0,st=d.inWorld&&flightAt(x,z,.65,2.9),
       ov=st?R(.65,0,A(x-st.x)-st.width/2):0,sr=st?ov*R(-1.75,-.44,min(z-st.z1,st.z2-z)):0,
       la=st?ov*R(2.9,.72,A(z-(st.rise>0?st.z1:st.z2))):0,O=L(wk?rs:0,1,plant)*(1-R(0,.2,sr)),cy=C(y),sy=S(y)
+    // A fall may finish offscreen while the last rendered pose is still mid-stride.
+    if (!nc) r=k=0
     yc=y; k=L(k,sv/5.7,D(dt,10))
     if (Q>.1) { const b=r?D(dt,22):1; fw=L(fw,(vx*sy-vz*cy)/Q,b); g=L(g,(vx*cy+vz*sy)/Q,b); v=L(v,sv/Q,b) }
     const sl=(.77-.26*A(g)-(.17+.11*O)*A(v))/sq*(1-.14*O),am=K(Q/1.8)**.5,lt=V|0
@@ -51,6 +54,7 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     }
     const wn=j&&!I?p(-.42,-.21,.012,.17):0
     f0.visible=(f0.material.opacity=tl?0:wn)>0; f1.visible=(f1.material.opacity=tl?wn:0)>0; M.weapon.tip=tl?tt:tip
+    eye.color.copy(m.eye.color).multiplyScalar(nc)
     glass.color.copy(cl).multiplyScalar((1.58-.68*rs+.15*S(clock.value*4.9+slot)+wn*3+shock*1.5)*nc)
     const lf=.588*sp+hp,cw=R(2.55,1.85,G(f,d.hero))*R(.44,.94,C(y-bearing(f,d.hero))),
       tk=cw*(j?1-p(-.34,-.15,.09,.38):1)*nc*(1-c),sf=rs*(1-R(0,.12,I?ag:j?f.time:0))*(1-.48*r)*(1-cw)*(1-sr),
@@ -66,6 +70,13 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
       M.head.rotation.x+=.15*sink+.177*shock
       M.head.rotation.z+=l*.27*sink
       jaw.rotation.x-=.24*sink+.24*shock
+    }
+    // Let the muzzle and tail touch down, leaving clearance for the next stair tread.
+    const rest=co*(1-.5*sr*(1+la))
+    if (rest) {
+      M.chest.rotation.x-=.035*rest
+      M.head.rotation.x-=.4*rest
+      M.head.rotation.y-=.4*rest
     }
     let ss=0; pw.forEach((m,i)=>{
       const J=i<2,s=i&1?1:-1,n=i%3?1:0,c=(V+n)%2
@@ -94,7 +105,7 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     })
     const ta=.78*k+.17*wv+l*(.82*tw-.6*e+1.12*pulse(0,.28,backstabRelease,duration,pin))
     let a=0,b=0; bn.forEach((o,i)=>{
-      const u=i/(bn.length-1),e=L((.15+.76*Z(u)-.53*R(.62,1,u))*(h-.21-.21*sr)-.47*(po?p(-.5+u*.22,-.362+u*.22,-.24+u*.2,.15+u*.2):0)-.2*c,.254,W)-.235*la,
+      const u=i/(bn.length-1),e=L((.15+.76*Z(u)-.53*R(.62,1,u))*(h-.21-.21*sr+.13*rest)-.47*(po?p(-.5+u*.22,-.362+u*.22,-.24+u*.2,.15+u*.2):0)-.2*c,.254,W)-.235*la,
         g=((.26+.55*u)*S(t*3.6-u*4.5)*nf+ta*(1-u*.68))*(1-W)+.65*u*W*S(tn)
       o.rotation.set(e-a,g-b,0,'YXZ'); a=e; b=g
     })

@@ -21,7 +21,14 @@ export interface Actor {gait?:Gait;model:Rig&{weapon:{tip:G}};target:G;visibilit
 const {abs:A,cos,hypot:H,max:X,min:I,PI,sin}=Math, PS=new WeakMap<M,{x:N;z:N;f:{y:N;z:N}[]}>(),
   [v0,v1,v2,...fp]=[...Array(7)].map(()=>new V()), [q0,...fq]=[...Array(5)].map(()=>new Q()), e0=new Euler(),
   wp=(o:G,v:V)=>o.getWorldPosition(v), wq=(o:G,q:Q)=>o.getWorldQuaternion(q), aq=(v:V,q:Q)=>v.applyQuaternion(q)
-function SP(m:M,f:Foe,g:N,t:N,J?:Gait) {
+function aimWeapon(j:G,tip:V,weight:N,floor:(z:N)=>N,extra=0) {
+  const p=wp(j,v1), d=v2.copy(tip).sub(p), s=H(d.x,d.z), l=d.length()
+  if (s<1e-4) return
+  let a=-PI/2, c=-a, o:N, i=12
+  while (i--) p.y+l*sin(o=(a+c)/2)<floor(p.z+l*cos(o)*d.z/s)+extra?a=o:c=o
+  j.rotateOnAxis(aq(v1.set(-d.z,0,d.x).normalize(),wq(j,q0).invert()),(c-Math.atan2(d.y,s))*weight)
+}
+function SP(m:M,f:Foe,g:N,t:N,J?:Gait,fall=0) {
   const {pelvis:B,root:rt}=m, pp=B.position, fk=f.kind[0], h=fk==='h', F=fk==='f', S=J?.stairFeet, fl:Flight|undefined=flightAt(f.x,f.z,h?.65:0,3.9)
   h&&B.quaternion.identity()
   if (!fl||fk==='b') return h&&PS.delete(m),S&&(S.length=0)
@@ -47,43 +54,87 @@ function SP(m:M,f:Foe,g:N,t:N,J?:Gait) {
         if ((o=S[i])&&(!K||f.time<.29)&&A(z-o.z)<.96) { const d=(K?4.8:10.2)*t, b=I(d,7*t), v=y-o.y, j=z-o.z; z=o.z+(v>b?0:C(j,-d,d)); y=o.y+(v<0&&A(j)>d?0:C(v,-b,b)) }
         S[i]={y,z}
       }
-      p.z=z; p.y=y-g; sp=X(sp,1-v)
+      p.z=L(z,fz,fall); p.y=L(y-g,fy,fall); sp=X(sp,1-v)
       F&&T>r-.05&&q.multiply(q0.setFromAxisAngle(v1.set(1,0,0),.45*R(r-.05,r-.018,T)*(1-v)))
     }
     if (h) { const b=w*houndSlope(fl,f.z); B.quaternion.setFromAxisAngle(aq(v0.set(1,0,0),q0.copy(rt.quaternion).invert()),-Math.atan(b)); pp.y+=b*pp.z*cos(rt.rotation.y) }
     for (i=n;i--;) { const l=ls[i], p=fp[i], j=wp(l.upper,v0), b=-l.lower.position.y-l.end.position.y-.001; dr=X(dr,j.y-p.y-X(0,b*b-H(j.x-p.x,j.z-p.z)**2)**.5) }
-    pp.y-=w*I(h?.17:F?.32:.259,X(enemyStairDrop(O)*sp,dr))
+    pp.y-=(1-fall)*w*I(h?.17:F?.32:.259,X(enemyStairDrop(O)*sp,dr))
     const iv=wq(B,q0).invert()
     for (i=n;i--;) { const p=B.worldToLocal(fp[i]), a=e0.setFromQuaternion(fq[i].premultiply(iv),'YXZ'); ls[i].pose([p.x,p.y,p.z],[(i%2*2-1)*(F?.32:h?.19:.23),0,i<2?-1:1],[a.x,a.y,a.z]) }
   }
   if (h) return
-  const q=m.weapon.tip, T=wp(q,v0), w=R(-.64,-.21,X(I(T.z-z1,z2-T.z),O))
+  const q=m.weapon.tip, T=wp(q,v0), w=(1-fall)*R(-.64,-.21,X(I(T.z-z1,z2-T.z),O))
   if (!w) return
   const rd=(F?.348:.13)*H(1,rs/r)-g, uh=u*r/2, e=(z:N)=>Y(fl,z+uh)+rd,
-    k=(j:G,W:N,b:N)=>{
-      const p=wp(j,v1), d=v2.copy(T).sub(p), s=H(d.x,d.z), l=d.length()
-      if (s<1e-4) return
-      let a=-PI/2, c=-a, o:N, i=12; while (i--) p.y+l*sin(o=(a+c)/2)<e(p.z+l*cos(o)*d.z/s)+b?a=o:c=o
-      j.rotateOnAxis(aq(v1.set(-d.z,0,d.x).normalize(),wq(j,q0).invert()),(c-Math.atan2(d.y,s))*W); wp(q,T)
-    },
     p=F&&K&&/slam|leap|nova|rage/.test(K)?pulse(-.19,-.012,.37,.79,f.time-attacks[K].contact)*R(3.1,1.34,T.y):0
-  p&&k(m.right.upper,w*p,X(0,T.y-.39)); T.y<e(T.z)&&k(m.right.end,w,0)
+  if(p){aimWeapon(m.right.upper,T,w*p,e,X(0,T.y-.39));wp(q,T)}
+  if(T.y<e(T.z))aimWeapon(m.right.end,T,w,e)
+}
+// Ground contacts in the final pose, in local X/Z. Keep the weapon independent of the torso.
+const guardContacts=[[-.56,-.70],[.48,-.76],[-.35,.96],[.42,.89],[0,0]]
+const fiendContacts=[[-.34,-1.70],[-1.07,-.71],[-.61,-.11],[.58,.23],[.27,.58]]
+// As a biped falls, transfer support from its planted boots to the steps under its body.
+function ground(m:M,f:Foe,y:N,dt:N,e:N,gait?:Gait) {
+  const fiend=f.kind==='fiend', fall=f.health||f.kind==='hound'?0:R(0,fiend?.39:.24,e)
+  if(fall<1)SP(m,f,y,dt,gait,fall)
+  const fl=fall&&flightAt(f.x,f.z,0,2.8)
+  if(!fl)return 0
+  const s=sin(f.yaw), c=cos(f.yaw), contacts=fiend?fiendContacts:guardContacts
+  let lo=0,hi=0
+  for(const [x,z] of contacts){
+    const dz=x*s+z*c
+    lo=I(lo,dz);hi=X(hi,dz)
+  }
+  const slope=(Y(fl,f.z+hi)-Y(fl,f.z+lo))/(hi-lo), angle=-Math.atan(slope), up=Math.sign(fl.rise)
+  m.root.rotation.x=angle*fall
+  let lift=0
+  for(const [x,z] of contacts){
+    const dz=x*s+z*c, at=f.z+dz*cos(angle)
+    // A palm or boot straddling a riser can touch both treads.
+    lift=X(lift,L(fl.height(at),fl.height(at+up*.1),.6)-y+dz*sin(angle))
+  }
+  lift*=fall
+  const tip=wp(m.weapon.tip,v0), floor=(z:N)=>Y(fl,z+up*fl.run/2)-y-lift+(fiend?.35:.057)
+  const weight=tip.y<floor(tip.z)?fall:fiend?R(1.2,1.53,e):0
+  if(weight)aimWeapon(m.right.end,tip,weight,floor)
+  return lift
 }
 export function createEnemies(S:Scene,g:G,M:Materials,K:{value:N},P?:Parish) {
   const mk=():Actor=>{ const m=fiend(S,M,K), o=new FiendMotion(), ls=[m.furnace,m.weapon.light].map(l=>[l,l.parent!]as const); return {model:m,gait:o.gait,target:group(m.chest,0,.48,-.24),visibilityChanged:v=>ls.map(([l,j])=>(v||(l.intensity=0),(v?j:S).add(l))),update:(d,t,u,e,f)=>(o.update(m,d,t,u,e,f),o.gait.step)} },
-    cs=(P?enemyIds:['fiend']as const).flatMap(id=>(id==='road'?roadPack:[E[id]]).map((_,l)=>{ const k=E[id].kind[0], a:Actor=k==='h'?createHound(S,M,K,l):k==='b'?createKeeper(S,M,K):k==='f'?mk():createWatch(S,M,K,k==='c'); return {id,l,a,c:contactShadows(g,a.model,k==='b'?1.8:k==='f'?1.48:1,k==='h',P)} })),
-    q=new Duel(1,'bell',void 0,[E.bell]), U:(Actor|undefined)[]=[], Z:N[]=[], O=P&&new SpotLight(0x6adaff,0,6.8,.39,.96,1.85)
+    cs=(P?enemyIds:['fiend']as const).flatMap(id=>(id==='road'?roadPack:[E[id]]).map((_,l)=>{
+      const k=E[id].kind[0], a:Actor=k==='h'?createHound(S,M,K,l):k==='b'?createKeeper(S,M,K):k==='f'?mk():createWatch(S,M,K,k==='c')
+      return {id,l,a,c:contactShadows(g,a.model,k==='b'?1.8:k==='f'?1.48:1,k==='h',P),settled:null as Foe|null,offset:0}
+    })),
+    U:(Actor|undefined)[]=[], Z:N[]=[], O=P&&new SpotLight(0x6adaff,0,6.8,.39,.96,1.85)
+  let q=new Duel(1,'bell',void 0,[E.bell])
   O&&S.add(O,O.target)
   return (d:Duel,t:N,u:N,z:N)=>{
-    const h=d.hero, b=d.height(h), n=A(h.x)<15.5&&h.z>-38&&(h.z<0||!!P?.gates.doors), W=d.inWorld&&!P?.file.bell
+    const h=d.hero, b=d.height(h), n=A(h.x)<15.5&&h.z>-38&&(h.z<0||!!P?.gates.doors)
+    // Outside the fight the Keeper is scenery, never an extra combat target.
+    const bell=P?.file.fallen.bell
+    if(q.fiend.home!==(bell??E.bell)){
+      q=new Duel(1,'bell',void 0,[bell??E.bell])
+      if(bell)Object.assign(q.fiend,{health:0,deathTime:10})
+    }
     U.length=Z.length=d.foes.length; U.fill(void 0); Z.fill(0); O&&(O.intensity=0)
-    for (const {id,l,a,c} of cs) {
-      const w=id==='bell'&&W, s=w?q:d, i=s.foes.findIndex(f=>f.id===id&&f.slot===l), f=s.foes[i], m=a.model, r=m.root,
-        e=w?0:(f?.deathTime??0)+z, v=!!f&&(f.health>0||e<1.58)&&(w?n:D(h,f)<44)
+    for (const entry of cs) {
+      const {id,l,a,c}=entry, w=id==='bell'&&d.inWorld, s=w?q:d, i=s.foes.findIndex(f=>f.id===id&&f.slot===l), f=s.foes[i], m=a.model, r=m.root,
+        legacy=d.inWorld&&(id==='bell'||id==='fiend')&&P?.file[id]&&!P.file.fallen[id],
+        v=!!f&&!legacy&&(w?n:D(h,f)<44)
       v!==r.visible&&a.visibilityChanged?.(v)
       if (r.visible=v) {
-        const k=a.update(s,t,u,e,f), y=s.height(f), j=s.inWorld; j&&SP(m,f,y,u,a.gait)
-        r.position.y=y-b-(!f.health&&j?1.5*R(.7,1.43,e):0); w||(U[i]=a,Z[i]=k)
+        const e=f.deathTime+(w?0:z), y=s.height(f), settled=!f.health&&e>=2.4
+        // Freeze the finished pose. Its elevation still follows the player's moving origin.
+        if(!settled||entry.settled!==f){
+          r.rotation.x=0
+          const k=a.update(s,t,u,e,f)
+          entry.offset=s.inWorld?ground(m,f,y,u,e,a.gait):0
+          entry.settled=settled?f:null
+          if(!w&&f.health)Z[i]=k
+        }
+        r.position.y=y-b+entry.offset
+        if(!w)U[i]=a
         O&&id==='east'&&([O,O.target].map((o,j)=>m.head.localToWorld(o.position.set(0,j?-1.59:.124,j?-3.12:-.215))),O.intensity=46*(f.health?1:1-R(0,.25,e)))
       }
       c()

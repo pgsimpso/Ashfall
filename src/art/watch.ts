@@ -22,11 +22,13 @@ const{abs,cos:C,max,PI,sin:S}=Math,H=PI/2,U=[-1,1],q=1e3,T=V.tau,
  R=(n:N,f:(i:N)=>void,a=0)=>{for(let i=a;i<n;i++)f(i)}
 
 export function watch(scene:F,m:Materials,choir:boolean){
+ // Helmet and reliquary lights fade separately from the shared district materials.
+ const source=choir?m.eye:m.aqua,lamp=source.clone(),medal=choir?m.candle.clone():null,halos:ReturnType<typeof halo>[]=[]
  let{black:J,brass:E,bronze:Z,hide:X,iron:I,rubber:Q}=m,c=choir,
   o=rig(scene,[c?.185:.195,.531,-.012],[.365,.375],.1,[.462,.463],[0,.636,-.044]),{chest:ch,pelvis:pv}=o,
   F=tint(m.coat,c?0x246469:0xac7336,{roughness:c?1.71:.94}),
   pt=(p:O,r:N)=>{
-   let k=r*.87;Y(p,Z,[0,r,85,28,r,22,1]);P(p,E,[0,0,-24,k,11]);A(p,m.glass,[0,0,-22,r*.78,r*.78,17]);A(p,m.aqua,[0,0,-32,r*.59,r*.59,10])
+   let k=r*.87;Y(p,Z,[0,r,85,28,r,22,1]);P(p,E,[0,0,-24,k,11]);A(p,m.glass,[0,0,-22,r*.78,r*.78,17]);A(p,lamp,[0,0,-32,r*.59,r*.59,10])
    R(12,i=>{let a=i*T/12;A(p,I,[k*C(a),k*S(a),-35,8,8,5,8])})
    U.map(s=>{let gr=G(p,0,0,0,[0,0,.58*s]);R(2,i=>Y(gr,Z,[0,7,r*(1.65-.24*abs(i)),7,7,-45,0,i*r*.405]),-1)})
   }
@@ -37,22 +39,22 @@ export function watch(scene:F,m:Materials,choir:boolean){
     L(h,F,".G5)402(0<453U{2D4.3[}5$4'42g6C3?3Mo8$1U292*8A_b2:",36,4,(p,a,v)=>{p.x+=.013*S(8*a+v);p.z+=.021*S(9*a-2*v)+.074*max(0,-C(a))**4})
     A(h,J,"]3</%3L4-2Xu");let mk=G(h,0,120,-170);L(mk,E,".0r}0=/,232&0G0G3)2+0F1U3,2F]3$352B]3D2)2+]4.`b]",14,4,(p,a)=>{p.z-=.023*max(0,-C(a))**7})
     U.map(s=>{
-     let e=G(mk,54*s,36,-91,[0,-s*.4,s*.21]);A(e,J,"]]]1Zxsk");A(e,m.eye,"]]0Kveeg");K(e,E,"0.l0S2(~0Tke",s)
+     let e=G(mk,54*s,36,-91,[0,-s*.4,s*.21]);A(e,J,"]]]1Zxsk");A(e,lamp,"]]0Kveeg");K(e,E,"0.l0S2(~0Tke",s)
      R(3,i=>{let x=(12+i*19)*s;K(mk,I,[x,-43,-112+i*8,x*.72,-112+i*10,-101+i*4,5])});W(h,Z,"]7+.Tn365:.Lo3F2E/%i3-07.8r4'.M.6_",s)
     })
     K(mk,E,"]2</2]0R.@hpb");R(5,i=>{let a=i*.348,x=S(a),y=C(a),t=i%2?288:366;K(h,Z,[x*212,134+212*y,110,t*x,134+y*t,154,25,1,5])},-4)
     P(h,E,"]392Z4Xm");P(h,Z,"]392Z5;f")
    },[.623,.682,.686],0,27)
-   U.map(s=>halo(hd,[.055*s,.157,-.29],0xff9434,.18,.61))
+   U.map(s=>halos.push(halo(hd,[.055*s,.157,-.29],0xff9434,.18,.61)))
    R(3,i=>{let y=451+i*42;L(g,F,[y,312-i*54,219,y+44,282-i*54,199,y+142,111,126],42,3,(p,a,v)=>{p.y+=(.065*C(a)-.044*C(a*2)+.018*S(7*a+i*.66))*(1-v);p.z+=.011*S(11*a+i)})})
    R(23,i=>{let t=i/22,s=S(t*PI);P(g,E,[430*t-215,461-s*204,-180-60*s,18,3.8,8]).rotation.y=i%2?1.03:0})
-   let ic=G(g,0,224,-244);P(ic,E,"]]]1Uf");R(8,i=>Y(G(ic,0,0,0,[0,0,T*i/8]),E,[44,15,i%2?37:88,4,1]));A(ic,m.candle,"]]]tyng")
+   let ic=G(g,0,224,-244);P(ic,E,"]]]1Uf");R(8,i=>Y(G(ic,0,0,0,[0,0,T*i/8]),E,[44,15,i%2?37:88,4,1]));A(ic,medal!,"]]]tyng")
   }else{
    let cp=tint(I,0xf19550,{metalness:.43}),hl=B(o.head,h=>{
     A(h,cp,"]]]4Z525%}");pt(G(h,0,0,-204),147);U.map(s=>{pt(G(h,196*s,0,0,-s*H),85);P(h,Z,"2D]]5&i",s).rotation.y=H;A(h,E,"224A.Numsg",s)})
     let v=G(h,-134,117,148,[.79,0,0]);Y(v,I,"u1V2Fm1N");Y(v,E,"2<1Wzc1P");W(h,Q,"3+294$1H58376@1I6I058#1I5/-%8P1I2&.$671H|/S4A1I",1,9,88,(_,u)=>1+.12*C(T*u*36))
    },[.675,.701,.688],0,124,-18)
-   halo(hl,[0,0,-.269],0x53ebff,.54,.4);L(g,cp,"8/514U9)5R5':A5P4D;K4C4'<24+3Y",36,3,(p,a)=>{p.y-=.056*C(a)**2})
+   halos.push(halo(hl,[0,0,-.269],0x53ebff,.54,.4));L(g,cp,"8/514U9)5R5':A5P4D;K4C4'<24+3Y",36,3,(p,a)=>{p.y-=.056*C(a)**2})
    ;[581,608,626].map(y=>Y(g,E,[y,190,9,28,188,-22]));R(14,i=>{let a=T*i/14;A(g,E,[272*S(a),460-56*C(a)**2,230*C(a),10,10,10,8])})
    U.map(s=>{D(g,X,"3,4G.;1U8.1Hf",s).rotation.z=-s*.14;D(g,E,"3,4H.%2%1Ooc",s)})
    let d=G(g,74,313,-195,0,.77);Y(d,Z,"]2;1Xu28]^");Y(d,m.tape,"]2%bu2%0D^");K(d,I,"]]0?1G1H0?b_")
@@ -99,5 +101,10 @@ export function watch(scene:F,m:Materials,choir:boolean){
   else{Y(b,I,"341V5Te1G");Y(b,ed,"7T2$6(b_");U.map(s=>{V.plate(G(b,0,0,0,s>0?0:PI),ed,M("qq3K2R3L5<2S4%2V3/s2X"),.024);K(b,ed,"o6[]2V4O]|^b",s)});R(7,i=>Y(g,m.trim,[921+i*22,38,23,8]))}
  })
  let tip=G(sh,0,1692),fl=halo(sh,[0,1.43,0],0xff4916,1.09,2.1)
- return{model:{...o,weapon:{tip}},target:G(ch,0,399,-148),hem,tabs,adjust(y:N,w:N){sh.position.y=y;ed.emissiveIntensity=4.2*w;fl.material.opacity=w;fl.visible=w>.01}}
+ return{model:{...o,weapon:{tip}},target:G(ch,0,399,-148),hem,tabs,adjust(y:N,w:N,light:N){
+  sh.position.y=y;ed.emissiveIntensity=4.2*w;fl.material.opacity=w;fl.visible=w>.01
+  lamp.color.copy(source.color).multiplyScalar(light)
+  if(medal)medal.color.copy(m.candle.color).multiplyScalar(light)
+  for(const h of halos){h.material.opacity=light;h.visible=light>0}
+ }}
 }

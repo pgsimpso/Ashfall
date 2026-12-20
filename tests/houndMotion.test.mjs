@@ -49,6 +49,49 @@ test('a resting hound lifts its muzzle and brightens its glass without stepping 
   }
 })
 
+test('a fallen Glassback stays dark and still when its last visible stride was a turn', () => {
+  const duel = Duel.world(new Parish().gates), foe = duel.foes[0]
+  const m = materials(() => new Texture()), bright = m.eye.color.clone()
+  const { model, update } = createHound(new Scene(), m, { value: 0 })
+  let eye, glass, tail
+  model.root.traverse(node => {
+    if (node.isSkinnedMesh) tail = node
+    if (node.material?.isMeshBasicMaterial) {
+      if (node.material.vertexColors) glass = node.material.color
+      else eye = node.material.color
+    }
+  })
+  foe.vx = 2.4
+  for (let i = 0; i < 30; i++) {
+    foe.yaw += .04
+    update(duel, i * tick, tick, 0)
+  }
+  Object.assign(foe, { vx: 0, health: 0 })
+  update(duel, 1, tick, .51)
+  assert.ok(eye.r > 0 && eye.r < bright.r)
+  update(duel, 10, tick, 9)
+  assert.equal(eye.r + glass.r, 0)
+  assert.ok(m.eye.color.equals(bright), 'the rest of the pack lost its eye glow')
+  model.root.updateMatrixWorld(true)
+  const vertex = new Vector3()
+  for (const part of [model.head, tail]) {
+    let gap = Infinity
+    part.traverse(mesh => {
+      if (!mesh.isMesh) return
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        gap = Math.min(gap, mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld).y)
+      }
+    })
+    assert.ok(gap > -.005 && gap < .03, 'head or tail missed the road by ' + gap)
+  }
+  const joints = [model.weapon.tip, model.pelvis, ...tail.skeleton.bones], still = joints.map(position)
+  update(duel, 25, tick, 24)
+  joints.forEach((joint, i) => assert.ok(position(joint).distanceTo(still[i]) < .0001))
+  duel.resetWorld()
+  update(duel, 26, tick, 0)
+  assert.ok(eye.equals(bright) && glass.r > 0)
+})
+
 test('patrolling hounds scent the road and keep supporting paws planted through turns and stops', () => {
   const duel = Duel.world(new Parish().gates)
   const scene = new Scene(), m = materials(() => new Texture())

@@ -21,6 +21,7 @@ const { atan2:T, cos:O, max:X, PI, sin:S } = Math,
   ga=fm(1.88,-.13,-.21,.093,.03,.18,.19,-1.93,1.204,-.82,2.1,1.92,-.035,.86,-.67,.98,1.59,1.54,3.132),
   tl=fm(1.12,-.92,-.06,.11,-.15,.21,-.43,-1.17,-.23,-1.47,1.26,-.18,-1.07,.34,.19,-.22,.25,.36,2.14),
   bk=fm(.98,-.7,-.25,-.23,-.24,.17,.17,-1.17,-.24,-1.1,1.69,-.52,-.73,.33,0,.32,1.06,.36,2.8),
+  fallen:F={...bk,height:.69,torso:[-1.39,-.26,-.32],left:[-1.36,-.064,-1.44],right:[1.69,-.35,-.73]},
   fl=(t:N)=>U(-.57,-.23,.01,.23,t), bl=(t:N)=>U(-.24,.045,.12,.67,t),
   cr=(n:N,x=K('sword',n).right[0])=>n+2*x/(x-K('sword',n+2).right[0]),
   fo=cr(228), ba=cr(364), fg=K('chop',128).right[1]
@@ -51,14 +52,14 @@ function chop(p:F,t:N):F {
 export function createKeeper(scene: Object3D, m: Materials, clock: { value: number }) {
   const k=keeper(scene,m,clock), g=new Gait(), pt=new Vector3()
   let pr:Q|undefined, od:Q|undefined
-  function update(d:Duel,t:N,dt:N,et:N) {
-    const f=d.fiend, rs=d.result, ak=f.attack, b=S(t*1.76), s=S(t*2.07),
+  function update(d:Duel,t:N,dt:N,et:N,f=d.fiend) {
+    const dead=f.health<=0, settle=dead?R(.60,1.22,et):0, rs=d.result, ak=f.attack, b=S(t*1.76), s=S(t*2.07),
       I=fm(1.945+.018*b,-.19+.038*b,-.14+.051*s,.071,-.1,.11-.04*s,-.31+.064*S(1.78*t),-1.18+.101*s,-.879+.067*b,-.68-.113*s,1.31,-.43+.08*b,-.56+.065*s,.04,.11*s,.16,1.12,.36,1.58)
-    k.root.position.set(f.x,0,f.z); k.root.rotation.y=-f.yaw; g.update(f,!ak&&!f.stun&&!rs,dt,true,20); g.walk(I,true)
-    const {phase:ph,amount:am}=g, cp=O(ph)
+    k.root.position.set(f.x,0,f.z); k.root.rotation.y=-f.yaw; g.update(f,!dead&&!ak&&!f.stun&&!rs,dt,true,20); g.walk(I,true)
+    const ph=g.phase, am=dead?0:g.amount, cp=O(ph)
     I.left[2]-=cp*.24*am; I.left[1]+=am*(.155+.155*cp); I.orbit[0]+=am*(.46+.1*S(ph))
     let p=I, jp=0, wn=0, tr=0, rc=1, st:N|undefined
-    if (rs==='win') p=pl(et,[0,I],[.33,sm],[.87,bk],[1.44,{...bk,height:.69,torso:[-1.29,-.26,-.32],left:[-1.36,0,-1.44]}])
+    if (dead) p=pl(et,[0,I],[.33,sm],[.87,bk],[1.44,fallen])
     else if (f.stun) p=pl(SD-f.stun,[0,I],[.29,bk],[1.13,bk],[SD,I])
     else if (ak) {
       const {contact:c,duration:du,step,reach:rh}=A[ak], at=f.time-c+(rs==='lose'?et:0), en=du-c
@@ -79,28 +80,28 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
         p=pl(e,[-.9,tl],[-.535,ga],[-.221,{...sm,torso:[.17,-.183,.128],head:[.415,.042,-.34]}],[0,tl],[en-KD,I])
       } else if (ak==='knell'||ak==='rage') p=pl(at,[-c,I],[-c+.36,bk],[-.776,ga],[-.443,sm],[-.224,sm],[0,tl],[.17,tl],[.48,bk],[en-.12,I])
     }
-    if (d.events.some(e=>/^(stagger|rage|win)$/.test(e.kind))) od=pr
+    if (d.events.some(e=>e.foe===f&&/^(stagger|rage|win|down)$/.test(e.kind))) od=pr
     if (od) {
-      const a=rs==='win'?et:f.stun?SD-f.stun:ak==='rage'?f.time:1
+      const a=dead?et:f.stun?SD-f.stun:ak==='rage'?f.time:1
       if (a<.38) { rc=R(0,.24,a); p=mx(od[0],p,rc); jp=X(0,od[1]-9*a*a); tr=L(od[3],tr,rc) } else od=undefined
     }
-    if (f.flinch>0&&!rs) { const r=S(PI*f.flinch/.24); p.torso[0]+=.11*r; p.head[2]+=.19*r }
+    if (f.flinch>0&&!rs&&!dead) { const r=S(PI*f.flinch/.24); p.torso[0]+=.11*r; p.head[2]+=.19*r }
     const T0=p.torso, tw=S(T0[1]), hx=-.238*tw+(p.sway??0), hz=.24*S(T0[0])-.137*tw, r=R(-.62,2.72,p.left[1]), ft:V[]=[]
     k.pelvis.position.set(hx,p.height+jp,hz); k.chest.rotation.set(...T0,'YXZ'); k.head.rotation.set(...p.head,'YXZ')
-    k.left.pose(p.left,[-.691,-.38,1],[.27+r*.73,.16-T0[1]*.33,.08-.85*r+.08*S(t*2.6)])
+    k.left.pose(p.left,[-.691,-.38,1],[.27+r*.73,.16-T0[1]*.33,.08-.85*r+.08*S(t*2.6)*(1-settle)])
     k.right.pose(p.right,[.49,-.5,1-.36*R(.18,1.61,p.right[1])-.79*R(.57,1.41,T0[1])],p.grip)
     for (let i=0;i<2;i++) {
-      const s=i*2-1, fp=g.footprint(i); let z=s*.21*(1-am)-fp.stride, up=.23*fp.up
+      const s=i*2-1, fp=g.footprint(i); let z=dead?s*.21:s*.21*(1-am)-fp.stride, up=dead?0:.23*fp.up
       if (st!==undefined) {
         const rv=ak==='return', fr=rv?i===1:i===0, ps=R(fr?-.414:-.074,fr?-.074:.218,st), rt=f.followUp?0:R(fr?.37:.613,fr?.613:.881,st)
         if (ak!=='leap') z+=f.stride*(R(-.33,0,st)-ps)
         z+=.327*((rv?s*(1-ps):0)+(fr?-1:1)*ps*(1-rt)); up+=.195*S(PI*ps)+.115*S(PI*rt)
       }
       const q=ft[i]=od?M(od[2][i],[s*.39,up,z],rc):[s*.39,up,z], h=q[1]+(i?.35:.58)*jp
-      k.legs[i].pose([q[0]-hx,.16+h-p.height,q[2]-hz],[s*.47+tw*.23,0,-1],[-.88*h,-s*(.26-.14*am)+tw*.32,0])
+      k.legs[i].pose([q[0]-hx,.16+h-p.height,q[2]-hz],[s*.47+tw*.23,i?.88*settle:0,-1],[-.88*h,-s*(.26-.14*am)+tw*.32,0])
     }
     pr=[p,jp,ft,tr]; const [a,h,rd]=p.orbit
-    k.weapon.swing(pt.set(S(a)*rd,h+jp,-O(a)*rd)); k.animate(t,X(am,tr),X(wn,f.phase===2?.4:0))
+    k.weapon.swing(pt.set(S(a)*rd,h+jp,-O(a)*rd)); k.animate(t,X(am,tr),X(wn,f.phase===2?.4:0),1-settle)
     return g.step
   }
   return { model: k, target: k.target, update }
