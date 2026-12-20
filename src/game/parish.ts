@@ -5,6 +5,8 @@ import * as V from './moves.ts'
 type N=number;type S=string
 type Fall=M.Point&{yaw:N}
 const fall=({x,z,yaw}:Fall)=>({x,z,yaw})
+// The first campaign uses the old NG+2 combat stats. Save and display the actual run number.
+const campaignOffset=2
 export type CaseFile=ReturnType<typeof newCase>
 export type Signal='rest'|'clue'|'lift'|'gate'|'door'|'veil'|'victory'|'denied'|'arrival'
 export type Parish=ReturnType<typeof create>
@@ -28,7 +30,7 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
   respawn=()=>{
     const [x,z,yaw]=W[f.rest].spawn;r=q=t=u=v=0;k=null;m='';s.length=0
     Z(g,{doors:f.doors,sluice:f.sluice,lift:f.rest-2?-9:0,veil:f.bell})
-    d=w=Duel.world(g,f.level);Q();Z(h(),{x,z,yaw});d.viewYaw=yaw;d.viewPitch=(a=!f.rest)?-.32:.1;F()
+    d=w=Duel.world(g,f.level+campaignOffset);Q();Z(h(),{x,z,yaw});d.viewYaw=yaw;d.viewPitch=(a=!f.rest)?-.32:.1;F()
   },
   newGamePlus=()=>{
     if(!f.bell)return false
@@ -71,7 +73,7 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
     if(u&&!(u=D(u),g.doors)&&u<=.1728){g.doors=true;for(const e of w.foes)if(e.health>0)L.clearDoor(e,g)}
     if(v)v=D(v),g.sluice=v<=.345
     if(q)h().yaw+=M.clamp(X(h().yaw,y),-14*T,14*T),(q=D(q))||(k=null)
-    if(d.inWorld&&!f.bell&&A()==='nave'&&h().z<-10.1)U(),g.veil=false,w.events.length=0,d=new Duel(f.level,'bell',L.bellBoundary,[L.enemies.bell]),d.enterFrom(w),d.locked=true,t=0,Q()
+    if(d.inWorld&&!f.bell&&A()==='nave'&&h().z<-10.1)U(),g.veil=false,w.events.length=0,d=new Duel(w.level,'bell',L.bellBoundary,[L.enemies.bell]),d.enterFrom(w),d.locked=true,t=0,Q()
     d.step(o,B())
     const c=d.inWorld&&!f.fiend&&w.foes.find(e=>e.id==='fiend'&&!e.health),z=d.result
     if(c){f.fiend=true;f.fallen.fiend=fall(c)}

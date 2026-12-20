@@ -4,7 +4,7 @@ import { Parish } from '../src/game/parish.ts'
 import { still } from '../src/game/duel.ts'
 import { areaAt, floorAt, patrolPeriod } from '../src/game/layout.ts'
 import { angleDelta, distance } from '../src/game/math.ts'
-import { tick } from '../src/game/moves.ts'
+import { actions, tick } from '../src/game/moves.ts'
 
 function road() {
   const game = new Parish()
@@ -109,6 +109,8 @@ test('a ranged pull only wakes the hound that took damage and a solo kill releas
   Object.assign(d.hero, { x: 13, z: 18.5, yaw: Math.PI / 2 })
   game.acquire()
   const [lead, right, left] = d.foes
+  // A wounded hound can still be finished at range with the two available charges.
+  lead.health = 2 * actions.burst.damage
   for (let i = 0; i < 2; i++) {
     game.command('burst')
     for (let j = 0; j < .75 / tick; j++) game.step(still)
@@ -180,6 +182,10 @@ test('target cycling follows bearings, skips fallen hounds and stays on a living
     for (let j = 0; j < .75 / tick; j++) d.step()
     if (!i) assert.ok(d.foes.slice(0, 3).every(f => f.stun > 0))
   }
+  assert.equal(front.health, 44)
+  assert.equal(d.fiend, front)
+  d.command('heavy')
+  for (let j = 0; j < .5 / tick; j++) d.step()
   assert.equal(d.result, null)
   assert.equal(front.health, 0)
   assert.ok(front.deathTime > 0 && right.health > 0 && left.health > 0)

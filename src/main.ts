@@ -20,7 +20,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
    else p.respawn()
    play(p.duel)
   },
-  ps=(v:'pause'|'help')=>{if(ok()){io.clear();ui.releaseStick();ui.pause(on,v,d.level);off=!0;au.sync(!0)}}
+  ps=(v:'pause'|'help')=>{if(ok()){io.clear();ui.releaseStick();ui.pause(on,v,p?.file.level??d.level);off=!0;au.sync(!0)}}
  function fn(a:Request){
   const lv=ok()
   if(a=='next'||a=='previous')sw()&&d.cycleTarget(a=='next'?1:-1)

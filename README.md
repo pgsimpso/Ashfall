@@ -18,7 +18,7 @@ Use **lantern burst** (**Q**, **Y** or **LB**) to draw a distant enemy into a fi
 
 Walk up behind an unaware Glassback Hound, Watchman or Ash Fiend. When the axe icon glows gold, **tap light attack** (left click, **J** or **RB**) to backstab. You can keep walking or stop. Lock-on is optional. Sprinting or rolling nearby gives you away. The Bell Keeper is immune, and practice duels start in open combat.
 
-A backstab deals 200 damage and staggers a survivor. On the first run this kills a hound outright. Votive glass raises the damage to 240, enough to kill either Watchman too. A longer rear hit still gets a 20% bonus against an unsuspecting guard, and a heavy opener staggers him.
+A backstab deals 200 damage and staggers a survivor. On the first run this kills a hound outright. Votive glass raises the damage to 240. Follow up against either Watchman while he staggers. A longer rear hit still gets a 20% bonus against an unsuspecting guard, and a heavy opener staggers him.
 
 Defeated enemies stay where they fall. You can walk over them. Hounds and Watchmen return when you rest or respawn. The Ash Fiend and Bell Keeper remain where you defeated them, even after reloading the save, until you start New Game Plus.
 
@@ -55,7 +55,9 @@ Defeating the Bell Keeper saves your victory. **Game Complete** appears over the
 
 Confirming New Game Plus replaces the campaign save. You return to Engine 7 with fresh supplies. Evidence, upgrades, checkpoints, shortcuts, defeats and the timer reset. Practice records and settings carry over.
 
-There is no final New Game Plus cycle. Each clear adds about 20% of base health to hounds and watchmen, 145 health to the Ash Fiend and Bell Keeper, and 10% of base damage to all enemies. Attack speed rises by 3.5% of base speed per cycle through NG+5, then keeps rising more gradually. Practice duels use the same difficulty curve.
+The first campaign starts at the former NG+2 difficulty, with 152 health per hound and 1,150 for the Bell Keeper. Practice duels still start at Vigil 1. Your save keeps its run number, and the first clear unlocks NG+1.
+
+There is no final New Game Plus cycle. Each clear adds 22 health to each hound, 47 to the Sluice Watchman, 44 to the Choir Watchman and 145 to each boss. Enemy damage rises by 10% of the original base damage per cycle. Attack speed rises by 3.5% of base speed per cycle through NG+3, then keeps rising more gradually.
 
 <details>
 <summary>Optional walkthrough and evidence locations (spoilers)</summary>

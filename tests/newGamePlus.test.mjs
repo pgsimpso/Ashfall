@@ -22,6 +22,21 @@ function enterNave(game) {
   assert.equal(game.enemy, 'bell')
 }
 
+test('a fresh campaign starts at the former NG+2 strength while practice starts at Vigil 1', () => {
+  const game = new Parish()
+  assert.equal(game.file.level, 1)
+  assert.deepEqual(game.duel.foes.map(f => f.maxHealth), [152, 152, 152, 329, 308, 970])
+  assert.equal(game.duel.attackSpeed, 1.07)
+  enterNave(game)
+  assert.equal(game.duel.fiend.maxHealth, 1150)
+  assert.equal(game.duel.attackSpeed, 1.07)
+  assert.equal(game.file.level, 1)
+  const practice = new Duel()
+  assert.equal(practice.level, 1)
+  assert.equal(practice.fiend.maxHealth, 680)
+  assert.equal(practice.attackSpeed, 1)
+})
+
 test('only defeating the Keeper unlocks one fresh campaign per victory, even after a reload', () => {
   const file = { ...newCase(), rest: 2, clues: 7, sluice: true, doors: true, fiend: true, deaths: 4, elapsed: 176 }
   const game = new Parish(file, saveCase)
@@ -36,8 +51,8 @@ test('only defeating the Keeper unlocks one fresh campaign per victory, even aft
       assert.ok(game.file.sluice)
     }
     enterNave(game)
-    assert.equal(game.duel.level, level)
-    assert.equal(game.duel.fiend.health, 860 + 145 * (level - 1))
+    assert.equal(game.file.level, level)
+    assert.equal(game.duel.fiend.health, 1150 + 145 * (level - 1))
     game.duel.fiend.health = 1
     game.hero.z = game.duel.fiend.z + 2
     game.command('light')
@@ -58,7 +73,8 @@ test('only defeating the Keeper unlocks one fresh campaign per victory, even aft
     assert.equal(game.duel.axePower, 1)
     assert.equal(game.duel.burstPower, 1)
     assert.equal(game.defeated.size, 0)
-    assert.equal(game.duel.level, level + 1)
+    assert.equal(game.notice, 'NG+' + level)
+    assert.equal(game.duel.foes[0].maxHealth, 152 + 22 * level)
     assert.equal(game.duel.result, null)
     assert.deepEqual(game.signals, [])
     assert.equal(progress.unlocked, 1)
@@ -69,10 +85,12 @@ test('legacy victories unlock the next run and bad levels do not corrupt progres
   for (const level of [undefined, null, 0, -5, 1.5, '3', 1e80, Number.MAX_SAFE_INTEGER]) {
     saved.set('ashfall.case.1', JSON.stringify({ sluice: true, bell: true, rest: 2, level }))
     const game = new Parish(loadCase())
-    assert.equal(game.duel.level, 1)
+    assert.equal(game.file.level, 1)
+    assert.equal(game.duel.foes[0].maxHealth, 152)
     assert.equal(game.file.rest, 2)
     assert.equal(game.newGamePlus(), true)
-    assert.equal(game.duel.level, 2)
+    assert.equal(game.file.level, 2)
+    assert.equal(game.duel.foes[0].maxHealth, 174)
   }
 })
 
@@ -82,7 +100,7 @@ test('victories saved at NG+3, NG+99, NG+100 and beyond unlock the next numbered
     const previous = game.duel.foes.map(f => f.maxHealth)
     enterNave(game)
     const keeper = game.duel.fiend
-    assert.equal(keeper.maxHealth, 860 + 145 * cycle)
+    assert.equal(keeper.maxHealth, 1150 + 145 * cycle)
     keeper.health = 1
     game.hero.z = keeper.z + 2
     game.command('light')
@@ -103,9 +121,9 @@ test('victories saved at NG+3, NG+99, NG+100 and beyond unlock the next numbered
 
 test('rest, death and reload preserve the scaled health of every enemy', () => {
   const game = new Parish(newCase(3), saveCase)
-  const expected = [152, 152, 152, 329, 308, new Duel(3).fiend.maxHealth]
+  const expected = [196, 196, 196, 423, 396, 1260]
   const check = d => {
-    assert.equal(d.level, 3)
+    assert.equal(d.level, 5)
     assert.deepEqual(d.foes.map(f => f.maxHealth), expected)
     assert.deepEqual(d.foes.map(f => f.health), expected)
   }
@@ -126,22 +144,23 @@ test('rest, death and reload preserve the scaled health of every enemy', () => {
   check(game.duel)
 })
 
-test('campaign foes hit harder and faster on the same curve as practice', () => {
+test('campaign foes hit harder and faster, two levels ahead of practice', () => {
   for (const [kind, attack] of Object.entries({ hound: 'maul', watch: 'jab', choir: 'hook', fiend: 'slam', bell: 'lash' })) {
     let speed = 0
-    for (const level of [1, 2, 6, 7, 100, 101, 102]) {
+    for (const level of [1, 2, 4, 5, 100, 101, 102]) {
       const game = new Parish(newCase(level))
+      const strength = level + 2
       if (kind === 'bell') enterNave(game)
       const d = game.duel, f = d.foes.find(foe => foe.kind === kind)
       Object.assign(game.hero, offset(f, f.yaw, 2))
       Object.assign(f, { attack, alerted: true })
       const start = d.elapsed, move = attacks[attack]
       for (let i = 0; i < 2 / tick && game.hero.health === 100; i++) game.step(still)
-      assert.equal(100 - game.hero.health, Math.min(100, Math.round(move.damage * (1 + .1 * (level - 1)))), kind)
+      assert.equal(100 - game.hero.health, Math.min(100, Math.round(move.damage * (1 + .1 * (strength - 1)))), kind)
       assert.ok(d.attackSpeed > speed)
       speed = d.attackSpeed
-      assert.equal(speed, new Duel(level).attackSpeed)
-      if (level <= 6) assert.equal(speed, 1 + .035 * (level - 1))
+      assert.equal(speed, new Duel(strength).attackSpeed)
+      if (strength <= 6) assert.equal(speed, 1 + .035 * (strength - 1))
       const contact = move.contact / speed
       assert.ok(Math.abs(d.elapsed - start - contact) <= tick, kind)
     }
