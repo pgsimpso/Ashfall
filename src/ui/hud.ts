@@ -67,7 +67,7 @@ Sc('id=credits hidden',`<div style="--roll:${creditTime}ms">
 <p><span>Typeface</span>Cinzel</p>
 </div>`,'Credits')+
 Sc('id=restart hidden',`Every enemy and boss grows stronger. Restarting at Engine&nbsp;7 replaces this save and resets your evidence, upgrades and checkpoints.`)+
-Sc('id=r hidden','<div class=C></div>')+`<div class=D>${B('start','','','',' id=p')}${B('retry','','','',' id=rs')}</div>`+
+Sc('id=r hidden','<div class=C></div>')+`<div class=D>${B('start','','','',' id=p autofocus')}${B('retry','','','',' id=rs')}</div>`+
 `<div class=N>${Sv(P('M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z'))}${K('start')} Select <span>${K('roll')} Back</span></div></div>`
 const BD=D.body,[ui,hd,rs,op,gd,re,fl,cg,bh,nt,dm,tg,md,sk,us,vg,fc,sw]='h hd rs op g r fl cg bh n d t md s u v f sw'.split(' ').map(E),
 pl:any=E('panel'),pm:any=E('p'),H=(e:any,v:any)=>(e.hidden=v),
@@ -112,7 +112,7 @@ if(v==='help'){
  tx(hd,'Game Complete');bt(pm,'Skip credits','pause');H(rs,true)
  creditTimer=window.setTimeout(()=>page('result'),creditTime)
 }else if(complete){
- tx(hd,'Game Complete');bt(pm,nextRun(),'plus');bt(rs,'Explore','start')
+ tx(hd,'Game Complete');bt(pm,nextRun(),'plus');bt(rs,'Explore','explore')
 }else{
  tx(hd,wn?'Fiend slain':EP)
  bt(pm,wn?'Vigil '+nl:pa?'Respawn':'Retry','start')
@@ -128,12 +128,12 @@ H(ui,!0);if(!pl.open)pl.showModal();pm.focus({preventScroll:!0});pl.scrollTop=0
 },
 back=()=>sc==='credits'?(page('result'),true):og?(page(og),true):false,
 pause=(a:boolean,v:'pause'|'help',l:number)=>{ic=a;cu=ch=l;og=null;page(v)},
-finish=(d:Duel)=>{
-wn=d.result=='win';nl=d.level+1;const{best:b0,improved:im}=rt??{best:0,improved:!1},f=pa?.file,s=d.stats
+finish=(d:Duel,restored=false)=>{
+wn=restored||d.result=='win';nl=d.level+1;const{best:b0,improved:im}=rt??{best:0,improved:!1},f=pa?.file,s=d.stats
 const ss=f?[['Time',dr(f.elapsed)],['Deaths',f.deaths],wn?['Evidence',pa!.clueCount+'/3']:['Lantern',pa!.rested]]
 :[['Time',dr(d.elapsed)],['Dodges',s.dodges],b0?[im?'Record':'Best',dr(b0)]:['Hits',s.hits]]
 rc.innerHTML=ss.map(([k,v])=>`<div><strong>${v}</strong><span>${k}</span></div>`).join('')
-page(pa&&wn?'credits':'result')
+page(pa&&wn&&!restored?'credits':'result')
 },
 update=(d:Duel,t:number,a:boolean,aim:Pt,mks:Pt[],cs:boolean,move:Move)=>{
 const{hero:h,fiend:fi,inWorld:iw0,locked:lo,result:r0,level:lv}=d

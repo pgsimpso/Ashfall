@@ -35,6 +35,20 @@ test('prompts follow the last deliberate input through idle, drift, held buttons
   assert.equal(devices.current, 'touch')
 })
 
+test('a held A across a hidden gamepad cannot confirm the next screen on refocus', () => {
+  const devices = new Devices(), xbox = pad('Xbox')
+  xbox.buttons[0].pressed = true
+  assert.ok(devices.sample([xbox], true).hit(0))
+  devices.sample([null], false)
+  devices.sample([], false)
+  devices.sample([null], true)
+  assert.ok(!devices.sample([xbox], true)?.hit(0))
+  xbox.buttons[0].pressed = false
+  devices.sample([xbox], true)
+  xbox.buttons[0].pressed = true
+  assert.ok(devices.sample([xbox], true).hit(0))
+})
+
 test('a second controller can take over and its face buttons use the corresponding layout', () => {
   const devices = new Devices()
   const ps = pad('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')

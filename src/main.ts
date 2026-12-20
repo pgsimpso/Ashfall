@@ -10,19 +10,19 @@ import{sound}from'./audio/sound.ts'
 const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as const
 ;(async()=>{
  const cv=D.querySelector('canvas')!,au=sound(),p=new URLSearchParams(L.search).has('duel')?undefined:new Parish(loadCase(),saveCase),st=await createStage(cv,p)
- let d=p?.duel??new Duel(progress.selected),on=!1,off=!1,dn=!1,dr=!0,t=0,end=0,acc=0,pr=0
- const ok=()=>!off&&!d.result,won=()=>d.result=='win',sw=()=>on&&ok()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
+ let d=p?.duel??new Duel(progress.selected),on=!1,off=!1,dn=!!p?.file.bell,dr=!0,t=0,end=0,acc=0,pr=0
+ const ok=()=>!off&&!dn&&!d.result,won=()=>d.result=='win'||(dn&&!d.result&&!!p?.file.bell),sw=()=>on&&ok()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
   io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p),rm=()=>{off=!1;io.clear();ui.close()},
   play=(next:Duel)=>{d=next;end=acc=0;dn=false;on=true;rm();ui.releaseStick()},
   rs=(lv:number)=>{
    if(!p)return play(new Duel(progress.selected=lv))
-   if(won())p.leaveBattle()
-   else p.respawn()
+   p.respawn()
    play(p.duel)
   },
   ps=(v:'pause'|'help')=>{if(ok()){io.clear();ui.releaseStick();ui.pause(on,v,p?.file.level??d.level);off=!0;au.sync(!0)}}
  function fn(a:Request){
   const lv=ok()
+  if(a==='start'&&p&&won()&&ui.screen==='result')a='plus'
   if(a=='next'||a=='previous')sw()&&d.cycleTarget(a=='next'?1:-1)
   else if(a=='mode')L.search=p?'?duel':'?parish'
   else if(a=='use')p&&lv&&(on=!0,p.interact())
@@ -36,6 +36,9 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
   else if(ui.screen==='plus'){
    if(a==='pause')ui.back()
    else if(a==='beginPlus'&&p?.newGamePlus())play(p.duel)
+  }
+  else if(a==='explore'){
+   if(p&&dn&&won()&&ui.screen==='result'){p.leaveBattle();play(p.duel)}
   }
   else if(a==='plus'||a==='beginPlus'){
    if(a==='plus'&&p?.file.bell&&(dn||off))ui.page('plus')
@@ -64,5 +67,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
   }
   requestAnimationFrame(fr)
  }
- fr(performance.now());ui.ready()
+ ui.ready()
+ if(dn)ui.finish(d,true)
+ fr(performance.now())
 })().catch(e=>{console.error(e);D.getElementById('loading')!.textContent='Enable WebGL 2 and reload.'})

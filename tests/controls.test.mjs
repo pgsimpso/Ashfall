@@ -23,6 +23,74 @@ function setup(canSwitch) {
   return { pad, pads, panel, input, d, requests, canvas }
 }
 
+function menu() {
+  const state = setup()
+  const { panel, pad, input } = state
+  const clicks = []
+  function button(name, attrs = {}) {
+    return {
+      offsetWidth: 100, ...attrs,
+      focus() { document.activeElement = this },
+      click() { clicks.push(name) },
+    }
+  }
+  const primary = button('primary', { autofocus: true }), secondary = button('secondary')
+  const hidden = button('hidden', { offsetWidth: 0 }), disabled = button('disabled', { disabled: true })
+  panel.open = true
+  panel.querySelectorAll = () => [button('settings'), primary, hidden, disabled, secondary]
+  function press(index) {
+    pad.buttons[index].pressed = true
+    input.poll(false)
+    pad.buttons[index].pressed = false
+    input.poll(false)
+  }
+  return { ...state, clicks, primary, secondary, hidden, disabled, press }
+}
+
+test('refocusing and clicking the pause backdrop select Resume and the first A activates it', () => {
+  const { panel, primary, clicks, press } = menu()
+  for (const event of ['focus', 'click']) {
+    document.activeElement = panel
+    window.dispatchEvent(new Event(event))
+    assert.equal(document.activeElement, primary)
+  }
+  assert.deepEqual(clicks, [])
+  press(0)
+  assert.deepEqual(clicks, ['primary'])
+})
+
+test('A falls back to the primary action, while D-pad and focus preserve a deliberate choice', () => {
+  const { panel, hidden, disabled, secondary, clicks, press } = menu()
+  for (const target of [hidden, disabled, panel, { offsetWidth: 100 }]) {
+    document.activeElement = target
+    press(0)
+  }
+  assert.deepEqual(clicks, Array(4).fill('primary'))
+  press(15)
+  assert.equal(document.activeElement, secondary)
+  window.dispatchEvent(new Event('focus'))
+  press(0)
+  assert.equal(clicks.at(-1), 'secondary')
+  press(14)
+  press(0)
+  assert.equal(clicks.at(-1), 'primary')
+})
+
+test('a transient gamepad error while away or just after return does not disable A or Menu', () => {
+  const { clicks, input, press, pads, requests } = menu()
+  document.hasFocus = () => false
+  navigator.getGamepads = () => { throw new Error('unavailable') }
+  input.poll(false)
+  document.hasFocus = () => true
+  window.dispatchEvent(new Event('focus'))
+  input.poll(false)
+  navigator.getGamepads = () => pads
+  press(0)
+  press(9)
+  assert.deepEqual(clicks, ['primary'])
+  assert.deepEqual(requests, ['pause'])
+})
+
 test('G and View are unbound in play and menus while Menu still pauses and resumes', () => {
   const { requests, input, pad, panel } = setup()
   for (const open of [false, true]) {

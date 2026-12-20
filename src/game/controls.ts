@@ -1,30 +1,40 @@
 import {still} from './duel.ts'
 import type {Command} from './moves.ts'
 import {Devices} from './devices.ts'
-export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'next'|'previous'
+export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'next'|'previous'
 const A:any='start,roll,heal,burst,burst,light,,heavy,,pause,,lock,use,mute,help,retry,pause'.split(','),
  C='Enter Space F Q - J - K - Escape - T E M H R P D A W S ARight ALeft AUp ADown SLeft SRight'.split(' '),
  {abs,hypot,max}=Math,pd=(e:any)=>e.preventDefault(),
  ci=(c:any)=>C.indexOf(c?.replace(/^Key|rrow|hift/,'')),
  on=(t:any,k:any,f:(e:any)=>any,o?:any)=>k.split(' ').map((n:any)=>t.addEventListener(n,f,o))
 export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw=()=>false){
- const D=document,W=window,ui=D.querySelector<any>('#panel'),an={...still},
+ const D=document,W=window,ui=D.querySelector<HTMLDialogElement>('#panel')!,an={...still},
   dv=new Devices(globalThis.matchMedia?.('(pointer: coarse)').matches),
   use=(t?:any)=>dv.use(t?'touch':'keyboard'),
   cy=(n:any)=>d(n>0?'next':'previous'),
   rst=()=>(sp=gs=false,gr=gf=0),
   clear=()=>{dn=dr=tp=px=py=sx=sy=0; Object.assign(an,still); rst()},
-  nav=(n:any,b=[...ui.querySelectorAll('button')].filter(x=>x.offsetWidth&&!x.disabled))=>
-   b.at((max(0,b.indexOf(D.activeElement))+n)%b.length)?.focus(),
+  // Clicking the backdrop can focus the dialog instead of a button. Treat its
+  // primary action as selected for both confirmation and the first D-pad step.
+  selection=(n=0)=>{
+   const buttons=[...ui.querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled)
+   const current=buttons.find(b=>b===D.activeElement)??buttons.find(b=>b.autofocus)
+   return current&&buttons.at((buttons.indexOf(current)+n)%buttons.length)
+  },
+  nav=(n:number)=>selection(n)?.focus(),
+  restore=()=>{if(ui.open)selection()?.focus({preventScroll:true})},
   h=(i:any)=>dn>>i&1,k=(i:any)=>h(i)||(lk()?h(i+4):0)
- let dn=0,gr=0,gf=0,gs=false,sp=false,fl=false,lw=-1/0,cp=!!navigator.getGamepads,
+ let dn=0,gr=0,gf=0,gs=false,sp=false,fl=false,lw=-1/0,retryAt=0,
   dr:any,tp:any,px=0,py=0,sx=0,sy=0
  on(W,'keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey)return
   use(); const c=e.code,i=ci(c)
   if(c==='Tab'&&!ui.open&&sw())return pd(e),e.repeat||cy(+!e.shiftKey)
   // Holding confirm must not activate a second button when a menu changes.
-  if(ui.open&&e.repeat&&(e.key==='Enter'||c==='Space'))return pd(e)
+  if(ui.open&&(e.key==='Enter'||c==='Space')){
+   if(e.repeat)return pd(e)
+   if(!(e.target instanceof HTMLButtonElement))return pd(e),selection()?.click()
+  }
   if(i<0||i<2&&e.target instanceof HTMLButtonElement)return
   pd(e)
   if(!e.repeat)ui.open&&i>20&&i<25?nav(i&2?-1:1)
@@ -32,6 +42,8 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
  })
  on(W,'keyup',e=>dn&=~(1<<ci(e.code)-17))
  on(W,'blur',clear)
+ on(W,'focus',()=>{retryAt=0;restore()})
+ on(W,'click',restore)
  on(W,'pointerdown',e=>use(e.pointerType==='touch'),true)
  on(W,'pointermove',e=>e.pointerType==='mouse'&&hypot(e.movementX,e.movementY)>4&&use())
  on(cv,'contextmenu',pd)
@@ -62,9 +74,11 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
   move:()=>({right:k(0)-k(1)+an.right+gr,forward:k(2)-k(3)+an.forward+gf,sprint:!!(dn&768)||an.sprint||gs}),
   look(dt:number){const r={yaw:px+(sx+h(4)-h(5))*dt*2.54,pitch:py+(sy+h(7)-h(6))*dt*1.53}; return px=py=0,r},
   poll(act:boolean,run=true){
-   sx=sy=0; if(!cp)return dv.current
-   const f=D.hasFocus(); let s,a:any
-   try{s=dv.sample(navigator.getGamepads(),f)}catch{cp=false; dv.sample([],false)}
+   sx=sy=0; if(!navigator.getGamepads||retryAt&&performance.now()<retryAt)return dv.current
+   const f=D.hasFocus(); let pads
+   // Retry a transient failure on the next frame. Back off if access stays blocked.
+   try{pads=navigator.getGamepads();retryAt=0}catch{retryAt=performance.now()+(retryAt?250:0)}
+   const s=dv.sample(pads??[],f)
    if(!s)return fl=false,rst(),dv.current
    const x=s.pad.axes,b=s.hit,ch=s.changed,st=f&&!ui.open,
     ax=(i:any)=>st&&abs(x[i])>.18?x[i]:0,
@@ -76,7 +90,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
    gs=sp&&mv
    if(f&&ui.open){
     (b(12)||b(14))&&nav(-1); (b(13)||b(15))&&nav(1)
-    b(1)||b(9)?d(A[9]):b(0)&&(a=D.activeElement)instanceof HTMLButtonElement&&a.click()
+    b(1)||b(9)?d(A[9]):b(0)&&selection()?.click()
    }else if(st){
     !act&&hypot(gr,gf)>.35&&d('move')
     for(let i=0;i<12;i++)A[i]&&b(i)&&d(A[i])

@@ -41,6 +41,8 @@ The campaign opens by default (`?parish`). For an arena fight against the Ash Fi
 | Pause or resume | Esc or P | Menu |
 | Navigate menus | Arrows, Tab, Enter | D-pad, A |
 
+Switching windows pauses the game. When you return, **Resume** is selected. Press **A** or **Menu** to continue.
+
 Click the left stick before or during movement to run. Click it again, let the stick center or exhaust your stamina to stop. Running is free while exploring unlocked. It costs stamina when locked on, in practice and during the final fight.
 
 **H** opens the controls and **M** toggles sound. Press **R** while paused or after **LIFE EXTINGUISHED** to retry from the last lantern. The top-right buttons include fullscreen where supported. If a browser requires interaction for gamepad audio, click or press a key once.
@@ -51,7 +53,9 @@ On a touchscreen, drag the left stick to move. Drag past its outer rim to sprint
 
 ## Finishing the campaign
 
-Defeating the Bell Keeper saves your victory. **Game Complete** appears over the nave with a few seconds of skippable credits, followed by your time, deaths and evidence count. Choose **Explore** to stay in the parish or **New Game Plus** to start a harder run. Each subsequent victory shows the cycle you cleared and offers the next one. For example, after NG+3 choose **Start NG+4**. The same option appears in the pause menu of any completed save, including older saves.
+Defeating the Bell Keeper saves your victory. **Game Complete** appears over the nave with a few seconds of credits, followed by your time, deaths and evidence count. Press **A** to skip the credits.
+
+**New Game Plus** is selected by default. Press **A** to choose it and **A** again to confirm. Each victory offers the next cycle, so clearing NG+3 offers **Start NG+4**. Reopening a completed save goes straight to these results. To stay in the parish, press right on the D-pad to select **Explore**, then press **A**. You can still start New Game Plus from the pause menu.
 
 Confirming New Game Plus replaces the campaign save. You return to Engine 7 with fresh supplies. Evidence, upgrades, checkpoints, shortcuts, defeats and the timer reset. Practice records and settings carry over.
 
