@@ -152,6 +152,6 @@ export function basilica(parent: Group, ground: Group, m: Materials, floor: WetF
     for (const door of doors) {
       door.visible = !parish.gates.doors || doorVisible(door.position.x, parish.hero, camera)
     }
-    updateVeil(parish.gates.veil)
+    updateVeil(parish.gates.veil, parish.hero.z < veilPier.z && camera.z >= veilPier.z - .12)
   }
 }

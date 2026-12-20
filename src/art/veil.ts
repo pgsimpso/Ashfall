@@ -55,11 +55,14 @@ export function fireVeil(parent: Group, z: number, half: number, base: number, r
   const veil = mesh(parent, pointedOpening(half, base, rise), surface, [0, 0, z])
   veil.castShadow = veil.receiveShadow = false
   veil.renderOrder = 4
-  // Resuming a completed parish starts with the curtain already gone.
-  let lastClosed: number | undefined
-  return (open: boolean) => {
-    if (!open) lastClosed = clock.value
-    opening.value = lastClosed === undefined ? 1 : ramp(0, .37, clock.value - lastClosed)
-    veil.visible = opening.value < 1
+  // Slide apart on approach, close behind the player during the last fight,
+  // and reopen on victory. Keep a resumed save at its settled position.
+  let target: boolean | undefined, changed = -1
+  return (open: boolean, between = false) => {
+    if (target !== undefined && target !== open) changed = clock.value
+    target = open
+    const progress = ramp(0, .37, clock.value - changed)
+    opening.value = open ? progress : 1 - progress
+    veil.visible = !between && opening.value < 1
   }
 }

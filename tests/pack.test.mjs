@@ -100,3 +100,18 @@ test('rolling out of a corner pushes the pack apart without crossing the rails',
     assert.ok(distance(f, d.hero) > 1.8)
   }
 })
+
+test('an unlocked swing steps toward the target even with a closer pursuer behind', () => {
+  const game = new Parish(), d = game.duel
+  const guard = d.foes.find(f => f.id === 'east')
+  const fiend = d.foes.find(f => f.id === 'fiend')
+  Object.assign(game.hero, { x: 25, z: -42, yaw: 0 })
+  Object.assign(guard, { x: 25, z: -40.9, stun: 1 })
+  Object.assign(fiend, { x: 25, z: -44.65, stun: 1 })
+  game.command('light')
+  for (let i = 0; i < .3 / tick; i++) game.step(still)
+  assert.equal(d.locked, false)
+  assert.ok(game.hero.z < -42.69)
+  assert.equal(guard.health, guard.maxHealth)
+  assert.ok(fiend.health < fiend.maxHealth)
+})

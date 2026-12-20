@@ -77,6 +77,7 @@ const profiles = {
   bell:  { hp: 860, speed: 1.78, clearance: 1.39, regular: false },
 }
 const isGuard = (kind: Opponent) => kind === 'watch' || kind === 'choir'
+const swingArc = 1.25
 
 // Return strikes and the half-health transition can never open a combo.
 type Opening = Exclude<Attack, 'return' | 'rage'>
@@ -417,6 +418,15 @@ export class Duel {
     this.events.push({ kind: 'action', action })
   }
 
+  private canStepIntoSwing() {
+    const h = this.hero
+    if (this.locked) return distance(h, this.fiend) > 1.42
+    // The closest pursuer may be at our back. Only a body inside the
+    // forward strike can check an unlocked swing's momentum.
+    return this.kind === 'roam' || !this.foes.some(f => f.health > 0 && distance(h, f) <= 1.42
+      && Math.abs(angleDelta(h.yaw, bearing(h, f))) <= swingArc && this.clear(h, f))
+  }
+
   private stepHero(input: Move, before: Point) {
     const h = this.hero, f = this.fiend
     h.immune = Math.max(0, h.immune - tick)
@@ -432,7 +442,7 @@ export class Duel {
       if (h.action === 'roll') {
         const travel = (t: number) => 1 - (1 - clamp(t / 0.342)) ** 2
         move(h, h.rollYaw, (travel(h.time) - travel(prev)) * a.step)
-      } else if (a.step && (this.kind === 'roam' || distance(h, f) > 1.42)) {
+      } else if (a.step && this.canStepIntoSwing()) {
         const travel = (t: number) => ramp(0, a.contact + 0.05, t)
         move(h, h.yaw, (travel(h.time) - travel(prev)) * a.step)
       }
@@ -476,7 +486,7 @@ export class Duel {
       for (const f of this.foes) {
         if (f.health <= 0 || distance(h, f) > a.reach || !this.clear(h, f)) continue
         const aimed = burst && this.locked && f === this.fiend
-        if (!aimed && Math.abs(angleDelta(h.yaw, bearing(h, f))) > (burst ? 0.76 : 1.25)) continue
+        if (!aimed && Math.abs(angleDelta(h.yaw, bearing(h, f))) > (burst ? 0.76 : swingArc)) continue
         targets.push(f)
       }
     }

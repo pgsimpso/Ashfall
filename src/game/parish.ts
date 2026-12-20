@@ -113,6 +113,7 @@ export class Parish {
 
   private enterNave() {
     this.releaseTarget()
+    this.gates.veil = false
     this.world.events.length = 0
     this.duel = new Duel(1, 'bell', bellBoundary, [enemies.bell])
     this.duel.enterFrom(this.world)
@@ -272,6 +273,7 @@ export class Parish {
     if (d.result === 'lose') this.file.deaths++
     if (d.result === 'win' && this.enemy === 'bell') {
       this.file.bell = true
+      this.gates.veil = true
       this.signals.push('victory')
     }
     if (slain || d.result) this.persist(this.file)
