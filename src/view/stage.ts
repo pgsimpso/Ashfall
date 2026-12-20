@@ -80,7 +80,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   window.addEventListener('resize', resize)
   function draw(duel: Duel, time: number, dt: number, endTime: number) {
     clock.value = time
-    chase.update(camera, duel, dt, time, endTime)
+    chase.update(camera, duel, dt, time, endTime, parish?.opening)
     if (parish) sightline.adjust(camera, duel.hero, parish.height, parish.gates, dt, duel.locked ? duel.kind : undefined)
     heroMotion.update(hero, duel, time, dt, endTime, parish)
     const { active, actors, steps } = updateEnemies(duel, time, dt, endTime)

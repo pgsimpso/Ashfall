@@ -32,7 +32,7 @@ export class ChaseCamera {
     this.shake = Math.max(this.shake, size)
   }
 
-  update(camera: PerspectiveCamera, duel: Duel, dt: number, t: number, endTime: number) {
+  update(camera: PerspectiveCamera, duel: Duel, dt: number, t: number, endTime: number, opening = 0) {
     const h = duel.hero, f = duel.fiend
     const target = bearing(h, f)
     const turnTime = duel.foes.length > 1 ? .35 : .26
@@ -61,7 +61,7 @@ export class ChaseCamera {
     if (duel.locked) this.follow(camera, duel, dt, t, endTime)
     else {
       this.pack = 0
-      this.free(camera, duel, t)
+      this.free(camera, duel, t, opening)
     }
     if (this.transition > 0) {
       this.transition -= dt
@@ -92,7 +92,7 @@ export class ChaseCamera {
     camera.updateProjectionMatrix()
   }
 
-  private free(camera: PerspectiveCamera, duel: Duel, t: number) {
+  private free(camera: PerspectiveCamera, duel: Duel, t: number, opening: number) {
     const { hero, viewYaw, viewPitch } = duel
     const narrow = 1 - ramp(0.45, 1.35, camera.aspect)
     const back = 4.57 + narrow * 0.86
@@ -100,7 +100,8 @@ export class ChaseCamera {
     const over = offset(focus, viewYaw, -back * Math.cos(viewPitch))
     const trauma = this.reducedMotion ? 0 : this.shake
     const height = Math.max(0.48, 1.36 + back * Math.sin(viewPitch))
-    camera.fov = 61 + 10 * narrow + trauma * 18
+    // Leave room for both spires until the view settles onto the hose.
+    camera.fov = 61 + 10 * narrow + trauma * 18 + (this.reducedMotion ? 0 : 8 * (1 - narrow) * opening)
     camera.position.set(over.x, height + trauma * Math.sin(t * 105), over.z)
     camera.rotation.set(-viewPitch + trauma * 0.43 * Math.cos(t * 119), -viewYaw, 0, 'YXZ')
   }

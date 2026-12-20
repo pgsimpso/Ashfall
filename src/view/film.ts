@@ -37,6 +37,30 @@ const composite = `
   uniform vec2 texel;
   ${gatherFog}
 
+  // Short-range ambient occlusion in view space. The radius is in metres,
+  // so changing the camera's near plane at a wall doesn't change its reach.
+  uniform vec2 lens;
+  uniform bool occlusion;
+  vec3 positionAt(vec2 uv) {
+    return vec3((uv * 2. - 1.) * lens, -1.) * depthAt(uv);
+  }
+  float corners(vec2 uv) {
+    vec3 p = positionAt(uv);
+    vec3 normal = normalize(cross(dFdx(p), dFdy(p)));
+    if (-p.z > 32.) return 0.;
+    vec2 size = .5 / (-p.z * lens);
+    vec2 direction = vec2(.84, .54);
+    float blocked = 0.;
+    for (int i = 0; i < 12; ++i) {
+      direction = mat2(-.73737,.67549,-.67549,-.73737) * direction;
+      float t = (float(i) + .5) / 12.;
+      vec3 delta = positionAt(uv + direction * size * (.035 + .58 * t * t)) - p;
+      float d = max(.001, length(delta));
+      blocked += max(0., dot(normal, delta) / d - .119) * (1. - smoothstep(.12, .73, d));
+    }
+    return min(.46, .145 * blocked) * (1. - smoothstep(15., 32., -p.z));
+  }
+
   vec3 screen(vec2 p) { return texture2D(image, p).rgb; }
   float luma(vec3 rgb) { return dot(rgb, vec3(0.299, 0.587, 0.114)); }
   vec3 antialias(vec2 p) {
@@ -57,6 +81,7 @@ const composite = `
     vec2 uv = p * 2. - 1.;
     float radial = dot(uv,uv);
     vec3 c = antialias(p);
+    if (occlusion) c *= 1. - corners(p) * (1. - smoothstep(.18, 1., luma(c)));
     vec4 fog = fogAt(p);
     c = c * (1. - fog.a) + fog.rgb;
     c += texture2D(halo1,p).rgb * 0.14 + texture2D(halo2,p).rgb * 0.16;
@@ -103,6 +128,7 @@ export class Film {
       uniforms: {
         image: { value: this.input.texture }, texel: { value: new Vector2() },
         sceneDepth: { value: depth }, clip: this.air.uniforms.clip,
+        lens: this.air.uniforms.lens, occlusion: { value: true },
         haze: { value: this.haze.texture }, hazeSize: { value: new Vector2() },
         halo1: { value: this.levels[1].texture }, halo2: { value: this.levels[2].texture },
         halo3: { value: this.levels[3].texture }, halo4: { value: this.levels[4].texture },
@@ -115,6 +141,7 @@ export class Film {
 
   resize(w: number, h: number, low: boolean) {
     this.input.setSize(w, h)
+    this.final.uniforms.occlusion.value = !low
     this.final.uniforms.texel.value.set(1 / w, 1 / h)
     const ratio = Math.min(low ? .25 : .5, Math.sqrt((low ? 64000 : 342000) / (w * h)))
     this.haze.setSize(Math.ceil(w * ratio), Math.ceil(h * ratio))

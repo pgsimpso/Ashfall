@@ -191,7 +191,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move, parish?:
     if (parish) {
       const next = waypoint(parish)
       const prompt = parish.prompt()
-      objective.hidden = !next || !!(prompt && (prompt.use === 'veil' || prompt.use === 'gate' ||
+      objective.hidden = !active || !next || !!(prompt && (prompt.use === 'veil' || prompt.use === 'gate' ||
         (prompt.use === 'door' && parish.hero.z < 0)))
       if (next && !objective.hidden) {
         if (goal.textContent !== next.label) goal.textContent = next.label

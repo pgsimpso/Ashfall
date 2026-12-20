@@ -53,7 +53,7 @@ const volume = `
     float arch = mod(p.z - west * .41 + 24.5, 5.5) - 2.75;
     float red = 1. - smoothstep(.68, 2.05, abs(arch));
     red *= 1. - smoothstep(2.42, 5., abs(p.y + .55 * west - 7.75));
-    return vec3(1.6,.75,.27) * (amber + rose * .83) + red * vec3(.8,.22,.12);
+    return vec3(2.25,1.08,.38) * (amber + rose * .83) + red * vec3(.87,.21,.14);
   }
 
   float sunshine(vec3 p) {
@@ -67,7 +67,10 @@ const volume = `
     vec3 q = p * vec3(.023, .083, .025);
     float slow = texture(currents, q - gust).r;
     float curl = texture(currents, q * 2.56 - gust * 1.81 + slow * .119).r;
-    float cloud = smoothstep(.37,.68, slow * .7 + curl * .3);
+    // Shear the low layer into thin, broken wisps. Carry the smaller eddies
+    // with the advecting bank instead of moving separate sheets past it.
+    float detail = texture(currents, q * vec3(6.1, 3.4, 5.2) - 4.2 * gust + .16 * curl).r;
+    float cloud = smoothstep(.39, .66, slow * .53 + curl * .31 + detail * .16);
     float ground = 0.;
     vec3 light;
     float spray = 0.;
@@ -78,25 +81,24 @@ const volume = `
     } else if (p.x > 15. && p.x < 56. && p.z < -2.5 && p.z > -57.4 && p.y < 8.6) {
       ground = -9.;
       float low = 1. - smoothstep(-10., -7.6, p.y + slow);
-      spray = (.038 + .14 * cloud) * low;
+      spray = (.022 + .155 * cloud) * low;
       vec3 fire = (p - vec3(25.,-2.,-42.)) * vec3(.21, .26, .21);
-      light = vec3(.064,.139,.165) + vec3(.45,.83,1.05) * clerestory(p);
+      light = vec3(.064,.139,.165) + vec3(.96,1.61,2.02) * clerestory(p);
       light += vec3(1.15,.41,.104) / (1. + dot(fire,fire));
     } else if (p.z < -8. && p.z > -36.6 && p.x > -15. && p.x < 14. && p.y > -.1) {
       light = vec3(.165,.095,.072) + stainedGlass(p);
     } else {
-      float bank = smoothstep(1.,14.,p.z);
-      ground = -3. * bank;
+      ground = -3. * clamp((p.z - 4.) * .1, 0., 1.);
       if (abs(p.x - 25.) < 3.1 && p.z < 13. && p.z >= -2.5)
         ground = -9. + (p.z + 3.) * .375;
       if (p.y < -4. && p.z < -33.) ground = -9.;
       float sun = sunshine(p);
-      light = mix(vec3(.093,.131,.179),vec3(.67,.455,.241),sun);
+      light = mix(vec3(.072,.113,.17),vec3(.57,.398,.218),sun);
       light += vec3(.26,.43,.74) * flash;
     }
     float h = p.y - ground;
-    float ankle = 1. - smoothstep(-.28, 1.65, h + .84 - 1.53 * slow);
-    float bank = .0036 + .0054 * cloud + .062 * cloud * ankle;
+    float ankle = 1. - smoothstep(-.2, 1.45, h + 1.19 - 1.48 * slow - .84 * curl);
+    float bank = .0035 + .0057 * cloud + .044 * cloud * cloud * ankle;
     float density = (bank * (1. - smoothstep(2., 13., h)) + spray);
     return vec4(light, density);
   }
@@ -155,7 +157,7 @@ export function fogMaterial(vertexShader: string, depth: DepthTexture, district:
       currents, sceneDepth: { value: depth }, clip: { value: new Vector2() },
       cameraFrame: { value: new Matrix4() }, lens: { value: new Vector2() }, eye: { value: new Vector3() },
       elevation: { value: 0 }, district: { value: district }, flash: { value: 0 },
-      clock: { value: 0 }, samples: { value: 21 }, shadowView: { value: new Matrix4() }, shade: { value: null },
+      clock: { value: 0 }, samples: { value: 22 }, shadowView: { value: new Matrix4() }, shade: { value: null },
     },
   })
 }

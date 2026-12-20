@@ -57,6 +57,7 @@ export class Parish {
   get enemy() { return this.duel.kind === 'bell' ? 'bell' : null }
   get defeated() { return new Set(enemyIds.filter(id => !this.alive(id))) }
   get area(): Area { return areaAt(this.hero, this.gates)! }
+  get opening() { return this.duel.inWorld && this.file.rest === 0 ? 1 - ramp(0, 1.09, this.duel.elapsed) : 0 }
   get height() { return elevation(this.area, this.hero.z, this.gates) }
   get flasks() { return maxFlasks + (this.file.clues & 1) }
   get riding() { return this.ride > 0 && this.area === 'lift' }
@@ -102,7 +103,7 @@ export class Parish {
     Object.assign(this.hero, { x, z, yaw })
     this.duel.viewYaw = yaw
     this.arriving = this.file.rest === 0
-    this.duel.viewPitch = this.file.rest === 0 ? -0.12 : 0.1
+    this.duel.viewPitch = this.arriving ? -.32 : .1
     this.replenish()
   }
 
@@ -231,8 +232,8 @@ export class Parish {
     if (this.duel.result) return
     if (this.arriving) {
       // Start low on the cathedral, then reveal the hose at the player's feet.
-      this.duel.viewPitch = lerp(-0.12, 0.21, ramp(0, 1.09, this.duel.elapsed))
-      if (this.duel.elapsed > 1.09) this.arriving = false
+      this.duel.viewPitch = lerp(.21, -.32, this.opening)
+      if (!this.opening) this.arriving = false
     }
     if (!this.file.bell) this.file.elapsed += tick
     if (this.ride > 0) {
