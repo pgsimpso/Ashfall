@@ -31,6 +31,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   const chase = new ChaseCamera()
   chase.district = !!parish
   const target = new Vector3()
+  const pack: Vector3[] = []
   const sightline = new Sightline()
 
   const moon = illuminate(renderer, scene, hdr)
@@ -77,7 +78,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     chase.update(camera, duel, dt, time, endTime)
     if (parish) sightline.adjust(camera, duel.hero, parish.height, parish.gates, dt, duel.locked ? duel.kind : undefined)
     heroMotion.update(hero, duel, time, dt, endTime, parish)
-    const { active, step } = updateEnemies(duel, time, dt, endTime)
+    const { active, step, packTargets } = updateEnemies(duel, time, dt, endTime)
     const storm = time % 19.4
     const lightning = chase.reducedMotion ? 0 :
       Math.max(0, 1 - Math.abs(storm - 9.05) * 12, 0.62 - Math.abs(storm - 9.28) * 6)
@@ -97,7 +98,12 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     renderer.render(scene, camera)
     film.finish(renderer, time, hurt, flash)
     active?.target.getWorldPosition(target).project(camera)
-    return { hero: heroMotion.gait.step, fiend: step, target }
+    if (duel.foes.length > 1) packTargets.forEach((joint, i) => {
+      const mark = joint.getWorldPosition(pack[i] ??= new Vector3())
+      mark.y += 1.39
+      mark.project(camera)
+    })
+    return { hero: heroMotion.gait.step, fiend: step, target, pack }
   }
   function unlock(duel: Duel) {
     duel.viewYaw = -camera.rotation.y

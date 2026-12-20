@@ -1,11 +1,11 @@
 import { hints } from './hints.ts'
 import type { Request } from '../game/controls.ts'
 import type { Cue, Duel, Move } from '../game/duel.ts'
-import { maxFocus } from '../game/moves.ts'
-import { bearing } from '../game/math.ts'
+import { attacks, maxFocus } from '../game/moves.ts'
+import { bearing, clamp } from '../game/math.ts'
 import { waypoint } from '../game/wayfinder.ts'
 import { drawChart } from './chart.ts'
-import { enemies } from '../game/layout.ts'
+import { enemies, roadPack } from '../game/layout.ts'
 import type { Parish } from '../game/parish.ts'
 import { duration, preferences, progress, record } from './preferences.ts'
 
@@ -34,6 +34,51 @@ const warnings = {
   healthy: 'Full health',
 }
 
+type Projection = { x: number; y: number; z: number }
+
+function packHud() {
+  const pack = find('#pack'), cycle = find('#switch')
+  const bars = roadPack.map((_, i) => ({ node: find('#hound-' + i), health: meter('hound-' + i) }))
+  return (duel: Duel, points: Projection[], canSwitch: boolean) => {
+    cycle.hidden = !canSwitch
+    pack.hidden = duel.foes.length < 2 || !!duel.result
+    if (pack.hidden) return
+    const width = clamp(innerWidth * .09, 49, 105)
+    const margin = width / 2 + 17
+    const marks = points.map(p => {
+      // Perspective projection mirrors points behind the camera.
+      const behind = Math.abs(p.z) > 1
+      const projected = behind ? (p.x > 0 ? -1 : innerWidth + 1) : innerWidth * (.5 + p.x / 2)
+      const x = clamp(projected, margin, innerWidth - margin)
+      const y = behind ? innerHeight * .58 : clamp(innerHeight * (.5 - p.y / 2) - 5, 88, innerHeight * .62)
+      return { projected, x, y }
+    })
+    const placed: { x: number; y: number }[] = []
+    for (const [i, f] of duel.foes.entries()) {
+      const { node, health } = bars[i]
+      node.hidden = !f.health
+      if (node.hidden) continue
+      health(f.health, f.maxHealth)
+      node.classList.toggle('selected', duel.locked && f === duel.fiend)
+      const until = f.attack ? attacks[f.attack].contact - f.time : Infinity
+      node.classList.toggle('incoming', until > 0 && until < .42)
+      const { projected, x } = marks[i]
+      let y = marks[i].y
+      // Where the pack bunches up, clear the highest crest before stacking.
+      marks.forEach((mark, j) => {
+        if (duel.foes[j].health && Math.abs(mark.x - x) < width * .8) y = Math.min(y, mark.y)
+      })
+      const overlaps = () => placed.some(b => Math.abs(b.x - x) < width + 5 && Math.abs(b.y - y) < 22)
+      while (y >= 110 && overlaps()) y -= 22
+      while (overlaps()) y += 22
+      placed.push({ x, y })
+      node.classList.toggle('left', projected < x)
+      node.classList.toggle('right', projected > x)
+      node.style.transform = 'translate(' + Math.round(x - width / 2) + 'px,' + Math.round(y) + 'px)'
+    }
+  }
+}
+
 export function hud(dispatch: (request: Request) => void, analog: Move, parish?: Parish) {
   const ui = find('#hud')
   const panel = find<HTMLDialogElement>('#panel')
@@ -53,6 +98,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move, parish?:
   const vigils = find('#vigils')
   let choice = 1, current = 1, inCombat = false
   const device = hints()
+  const drawPack = packHud()
   let pointer: number | null = null
   let expires = 0, damageUntil = 0, accumulated = 0
   let prevDuel: Duel | undefined
@@ -104,12 +150,13 @@ export function hud(dispatch: (request: Request) => void, analog: Move, parish?:
     }
   }
 
-  function update(duel: Duel, time: number, active: boolean, aim: { x: number; y: number; z: number }) {
+  function update(duel: Duel, time: number, active: boolean, aim: Projection, pack: Projection[], canSwitch: boolean) {
     if (prevDuel !== duel) {
       prevDuel = duel
       resultTime = undefined
       notice.textContent = damage.textContent = ''
       expires = damageUntil = 0
+      ui.classList.toggle('pack', duel.foes.length > 1)
       bossName.textContent = duel.level === 1 ? 'Ash Fiend' : 'Ash Fiend · ' + duel.level
     }
     // Save on the decisive hit, even if the player skips the ending with R.
@@ -126,8 +173,9 @@ export function hud(dispatch: (request: Request) => void, analog: Move, parish?:
       }
       interact.hidden = !prompt || !active || parish.noticeTime > 0
       if (prompt && label.textContent !== prompt.text) label.textContent = prompt.text
-      if (parish.enemy && bossName.textContent !== enemies[parish.enemy].name) {
-        bossName.textContent = enemies[parish.enemy].name
+      const name = duel.foes.length > 1 ? 'Glassback Pack' : parish.enemy && enemies[parish.enemy].name
+      if (name && bossName.textContent !== name) {
+        bossName.textContent = name
         find('#boss-health').setAttribute('aria-label', bossName.textContent + ' health')
       }
     } else if (duel.result) resultTime ??= record(duel.level, duel.elapsed, duel.result === 'win')
@@ -147,6 +195,7 @@ export function hud(dispatch: (request: Request) => void, analog: Move, parish?:
     stamina(h.stamina)
     focus(h.focus, maxFocus)
     boss(duel.fiend.health, duel.fiend.maxHealth)
+    drawPack(duel, pack, canSwitch)
     if (flasks.textContent !== String(h.flasks)) flasks.textContent = String(h.flasks)
     if (charges.textContent !== String(Math.floor(h.focus))) charges.textContent = String(Math.floor(h.focus))
     find('.heal').classList.toggle('empty', !h.flasks)

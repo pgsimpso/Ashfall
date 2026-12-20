@@ -17,7 +17,9 @@ async function main() {
   let active = false, paused = false, finished = false
   let time = 0, endTime = 0, remaining = 0, previous = 0
   let redraw = true
-  const input = controls(canvas, dispatch, () => duel.locked)
+  const canSwitch = () => active && !paused && !duel.result && duel.locked && duel.foes.length > 1
+    && duel.foes.some(f => f !== duel.fiend && f.health > 0)
+  const input = controls(canvas, dispatch, () => duel.locked, canSwitch)
   const ui = hud(dispatch, input.analog, parish)
 
   function dispatch(action: Request) {
@@ -53,6 +55,10 @@ async function main() {
 
   function request(action: Request) {
     switch (action) {
+      case 'next':
+      case 'previous':
+        if (canSwitch()) duel.cycleTarget(action === 'next' ? 1 : -1)
+        return
       case 'mode':
         location.search = parish ? '?duel' : '?parish'
         return
@@ -131,7 +137,7 @@ async function main() {
   window.addEventListener('resize', () => { redraw = true })
 
   function frame(now: number) {
-    ui.device(input.poll(active && !paused))
+    ui.device(input.poll(active && !paused, duel.canSprint))
     // Keep high refresh rates for the duel, but spare the GPU on the opening shot.
     if (!active && !redraw && now - previous < 15.5) {
       requestAnimationFrame(frame)
@@ -158,7 +164,7 @@ async function main() {
       }
       const steps = stage.draw(duel, time, dt, endTime)
       if (active) audio.update(duel, steps.hero, steps.fiend, parish)
-      ui.update(duel, time, active, steps.target)
+      ui.update(duel, time, active, steps.target, steps.pack, canSwitch())
       duel.events.length = 0
       if (parish) parish.signals.length = 0
       if (parish && duel.result === 'win' && parish.enemy !== 'bell' && endTime >= (duel.regular ? 1.52 : 2.32)) {

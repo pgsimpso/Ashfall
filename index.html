@@ -51,6 +51,11 @@
         <span></span>
       </div>
       <i id="target" aria-hidden="true" hidden></i>
+      <div id="pack" hidden>
+        <div id="hound-0" class="meter health" role="meter" aria-label="First hound health"><i class="fill"></i><b></b></div>
+        <div id="hound-1" class="meter health" role="meter" aria-label="Second hound health"><i class="fill"></i><b></b></div>
+        <div id="hound-2" class="meter health" role="meter" aria-label="Third hound health"><i class="fill"></i><b></b></div>
+      </div>
       <nav class="menu" aria-label="Game options">
         <button class="journey" data-action="map" title="Map (G)" aria-label="Map"><svg><use href="#map"/></svg></button>
         <button class="guide-link" data-action="help" title="How to play (H)" aria-label="Controls"><svg class="keys-icon"><use href="#keyboard"/></svg><svg class="pad-icon" viewBox="0 0 30 22"><path d="M8 4h14q3 0 4 4l2 9q-1 6-8-1H10q-7 7-8 1l2-9q1-4 4-4Z"/><path d="M7 10h6m-3-3v6m9-2h1m2-3h1"/></svg></button>
@@ -74,6 +79,7 @@
         <div id="notice" role="status" aria-live="polite"></div>
         <button id="use" data-action="use" hidden><kbd data-bind="start" data-use></kbd><span></span></button>
         <div class="boss-heading"><svg><use href="#ornament"/></svg><h1>Ash Fiend</h1><svg><use href="#ornament"/></svg></div>
+        <button id="switch" data-action="next" aria-label="Switch target" hidden><kbd class="keys">Tab</kbd><kbd class="controller">R ↔</kbd><span class="finger">↔</span>Switch target</button>
         <div class="rail">
           <div id="boss-health" class="meter health" role="meter" aria-label="Ash Fiend health" aria-valuemin="0" aria-valuemax="680">
             <i class="loss"></i><i class="fill"></i>
@@ -122,7 +128,7 @@
           <div class="pairs">
             <div>Move <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span class="controller">L</span><span class="finger">Stick</span></div>
             <div>Look <span class="keys"><svg aria-label="Drag"><use href="#drag"/></svg><kbd>←↑↓→</kbd></span><span class="controller">R</span><span class="finger">Drag</span></div>
-            <div>Sprint <kbd data-bind="sprint"></kbd><span class="finger">Extend stick</span></div>
+            <div>Sprint <span><span class="controller">Toggle</span><kbd data-bind="sprint"></kbd><span class="finger">Extend stick</span></span></div>
             <div>Lock <span><svg class="keys" aria-label="Middle click"><use href="#mouse-middle"/></svg><kbd data-bind="lock"></kbd><svg class="finger"><use href="#lock"/></svg></span></div>
             <div>Light <span><svg class="keys" aria-label="Left click"><use href="#mouse"/></svg><kbd data-bind="light"></kbd><i class="finger axe icon"></i></span></div>
             <div>Heavy <span><svg class="keys mirror" aria-label="Right click"><use href="#mouse"/></svg><kbd data-bind="heavy"></kbd><svg class="finger"><use href="#chop"/></svg></span></div>
@@ -132,6 +138,7 @@
             <div>Pause <kbd data-bind="pause"></kbd><svg class="finger"><use href="#pause"/></svg></div>
             <div class="journey">Interact <kbd data-bind="start" data-use></kbd><span class="finger">Tap</span></div>
             <div class="journey">Map <kbd data-bind="map"></kbd><svg class="finger"><use href="#map"/></svg></div>
+            <div class="journey">Switch target <span class="keys"><kbd>Tab</kbd> / Wheel</span><span class="controller">Flick R ↔</span><span class="finger">Swipe ↔</span></div>
           </div>
         </section>
         <section id="chart" hidden></section>

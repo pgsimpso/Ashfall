@@ -156,6 +156,29 @@ button svg {
 }
 .guide-link svg { width: 1.51em }
 
+/* Compact bars follow the pack. The lock diamond stays on its target. */
+.pack .rail, #hud.pack .combat-hints { display: none }
+#pack .meter {
+  position: absolute; top: 0; left: 0; width: clamp(49px, 9vw, 105px);
+  height: clamp(7px, .61em, 12px); padding: 1px;
+  box-shadow: 0 1px 4px #000, 0 0 0 1px #130e08; background: #b89b72;
+}
+#pack .meter::before { inset: 1px }
+#pack .selected { outline: 1px solid #ffedb9; box-shadow: 0 0 7px #ffcc75, 0 0 0 2px #1f1007 }
+#pack .selected b {
+  content: ''; position: absolute; background: #fff4cd; box-shadow: 0 1px 4px #000;
+  width: 6px; height: 6px; transform: rotate(45deg); left: calc(50% - 3px); top: -10px;
+}
+#pack .incoming { --paint: linear-gradient(#fff198, #ff943c 47%, #bd3f0e); background: #ffd889 }
+#pack .left::after, #pack .right::after {
+  content: ''; position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -5px;
+  border: solid #ffe6af; border-width: 2px 2px 0 0; filter: drop-shadow(0 1px 1px #000);
+}
+#pack .left::after { left: -12px; transform: rotate(-135deg) }
+#pack .right::after { right: -12px; transform: rotate(45deg) }
+#switch { gap: .55em; min-height: 2.1em; padding-inline: 1em; color: #ffefce; letter-spacing: .04em }
+.mobile #switch { min-height: 44px; font-size: 1.1em }
+
 /* Equipment */
 .items, .weapon { display: flex; align-items: center; gap: .68em; bottom: 2.22em }
 .items { left: max(var(--inset), env(safe-area-inset-left)) }

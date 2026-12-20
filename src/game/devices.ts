@@ -31,13 +31,14 @@ export class Devices {
   // Only edges count. A connected pad, a held button and small stick drift
   // must not take the prompts back after the player uses a different device.
   sample(pads: (Gamepad | null)[], focused: boolean) {
-    let selected: { pad: Gamepad; hit: (i: number) => boolean } | undefined
+    let selected: { pad: Gamepad; hit: (i: number) => boolean; changed: boolean } | undefined
+    const previous = this.active
     for (const index of this.samples.keys()) {
-      if (pads[index]?.mapping !== 'standard') this.samples.delete(index)
+      if (pads[index]?.mapping !== 'standard' || pads[index]?.connected === false) this.samples.delete(index)
     }
     for (let index = 0; index < pads.length; index++) {
       const pad = pads[index]
-      if (!pad || pad.mapping !== 'standard') continue
+      if (!pad || pad.mapping !== 'standard' || pad.connected === false) continue
       const old = this.samples.get(index)
       const prev = old?.id === pad.id ? old : undefined
       const buttons = pad.buttons.map(b => b.pressed)
@@ -49,7 +50,7 @@ export class Devices {
         this.active = index
         this.current = family(pad.id)
       }
-      if (this.active === index) selected = { pad, hit }
+      if (this.active === index) selected = { pad, hit, changed: previous !== index || !prev }
       this.samples.set(index, { id: pad.id, buttons, axes })
     }
     if (!selected) {
