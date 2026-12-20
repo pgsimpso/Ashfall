@@ -100,7 +100,7 @@ export function engineView(root: Group, m: Materials, hoseMaterial: Material, sk
   }
 }
 
-export function floodline(root: Group, ground: Group, m: Materials, floor: WetFloor, sky: ReturnType<typeof storm>) {
+export function floodline(root: Group, ground: Group, m: Materials, floor: WetFloor, sky: ReturnType<typeof storm>, edges: Group) {
   const g = group(root)
   pumpHouse(g, m)
   paving(ground, floor.slate, 0, -3, 27.5, 22, 27)
@@ -112,8 +112,8 @@ export function floodline(root: Group, ground: Group, m: Materials, floor: WetFl
   for (const s of [-1, 1]) {
     block(g, m.stone, [s * 8, -1.55, 6.63], [5.84, 3.09, 13.2])
     block(g, m.cut, [s * 8, -3.21, 13.59], [5.84, .42, .82])
-    rail(g, m, [s * 10.64, -3, s < 0 ? 13.23 : 24.5], [s * 10.64, -3, 40.5], true)
-    rail(g, m, [s * 4.94, 0, 3.86], [s * 10.42, 0, 3.86], true, 'skipFirst')
+    rail(edges, m, [s * 10.64, -3, s < 0 ? 13.23 : 24.5], [s * 10.64, -3, 40.5], true)
+    rail(edges, m, [s * 4.94, 0, 3.86], [s * 10.42, 0, 3.86], true, 'skipFirst')
     const rand = randomSource(13 + s)
     for (let i = 1; i < steps.count - 1; i++) {
       const z = steps.z1 + steps.run * (i + .5), y = steps.tread(i)
@@ -124,15 +124,15 @@ export function floodline(root: Group, ground: Group, m: Materials, floor: WetFl
       }
     }
   }
-  rail(g, m, [-10.64, -3, 40.5], [10.64, -3, 40.5], true, 'interior')
-  rail(g, m, [10.64, -3, 24.5], [30.49, -3, 24.5], true, 'interior')
-  rail(g, m, [30.49, -3, 24.5], [30.49, -3, 12.34], true)
+  rail(edges, m, [-10.64, -3, 40.5], [10.64, -3, 40.5], true, 'interior')
+  rail(edges, m, [10.64, -3, 24.5], [30.49, -3, 24.5], true, 'interior')
+  rail(edges, m, [30.49, -3, 24.5], [30.49, -3, 12.34], true)
   // The quay extends under the end posts either side of the opening.
   // A single rectangular slab would bury the first two steps.
   block(g, m.cut, [16.51, -3.21, 12.59], [11.18, .42, .82])
   block(g, m.cut, [29.25, -3.21, 12.59], [2.7, .42, .82])
-  rail(g, m, [21.62, -3, 12.34], [11, -3, 12.34], true, 'skipFirst')
-  rail(g, m, [28.38, -3, 12.34], [30.49, -3, 12.34], true, 'interior')
+  rail(edges, m, [21.62, -3, 12.34], [11, -3, 12.34], true, 'skipFirst')
+  rail(edges, m, [28.38, -3, 12.34], [30.49, -3, 12.34], true, 'interior')
   for (const side of [-1, 1]) {
     const x = 25 + side * 3.38
     box(g, m.iron, [x,-2.11,12.16], [.21,1.78,.57])
@@ -160,15 +160,15 @@ export function floodline(root: Group, ground: Group, m: Materials, floor: WetFl
     const lines: Vector3[] = []
     for (let i = 0; i < 6; i++) {
       const z = s < 0 && i === 5 ? 5 : 42 - i * 8
-      const p = group(g, s < 0 ? -11.8 : i < 3 ? 12.41 : 31.8, -3.6, z)
+      const p = group(edges, s < 0 ? -11.8 : i < 3 ? 12.41 : 31.8, -3.6, z)
       p.rotation.z = -s * (0.085 + i * 0.03)
       cylinder(p, m.wood, [0, 5, 0], 0.21, 0.13, 10, 9)
       // The pole leans, the submerged footing stays vertical. Centre the
       // casting where the pole emerges from the top plate.
       const x = p.position.x - Math.tan(p.rotation.z) * .72
-      cylinder(g, m.cut, [x, -3.39, z], .64, .43, 1, 10)
-      cylinder(g, m.iron, [x, -2.92, z], .49, .48, .084, 10)
-      cylinder(g, m.bronze, [x, -3.1, z], .506, .496, .046, 10)
+      cylinder(edges, m.cut, [x, -3.39, z], .64, .43, 1, 10)
+      cylinder(edges, m.iron, [x, -2.92, z], .49, .48, .084, 10)
+      cylinder(edges, m.bronze, [x, -3.1, z], .506, .496, .046, 10)
       cylinder(p, m.iron, [0, .84, 0], .286, .237, .36, 10)
       mesh(shadows, new PlaneGeometry(3.55, 3.55), shade, [x, -3.163, z]).rotation.x = -Math.PI / 2
       for (const h of [8.56, 9.54]) box(p, m.wood, [0, h, 0], [3.75, 0.15, 0.16])

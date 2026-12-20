@@ -25,7 +25,7 @@ function rose(root: Group, m: Materials, glass: MeshBasicMaterial, radius: numbe
   }
 }
 
-export function basilica(parent: Group, ground: Group, m: Materials, floor: WetFloor, clock: { value: number }, parish: Parish) {
+export function basilica(parent: Group, ground: Group, m: Materials, floor: WetFloor, clock: { value: number }, parish: Parish, edges = parent) {
   const outer = group(parent), interior = group(outer)
   const glass = new MeshBasicMaterial({ map: m.map('angel'), color: 0xe6ad82, side: DoubleSide })
   glass.color.multiplyScalar(2)
@@ -40,11 +40,11 @@ export function basilica(parent: Group, ground: Group, m: Materials, floor: WetF
   paving(ground, floor.stone, -8.65, 0, -42, 12.7, 5.96)
   block(outer, m.stone, [-19.875, -4.4, -22.98], [9.75, 8.78, 44])
   block(outer, m.stone, [-8.65, -1.1, -42], [12.7, 2.18, 5.96])
-  rail(outer, m, [-24.45, 0, -44.82], [-24.45, 0, -1.19], true)
-  rail(outer, m, [-24.45, 0, -44.82], [-2.27, 0, -44.82], true, 'interior')
-  rail(outer, m, [-15.15, 0, -36.5], [-15.15, 0, -39.18])
-  rail(outer, m, [-15.15, 0, -39.18], [-2.27, 0, -39.18], false, 'interior')
-  rail(outer, m, [-24.45, 0, -1.19], [-15, 0, -1.19], false, 'interior')
+  rail(edges, m, [-24.45, 0, -44.82], [-24.45, 0, -1.19], true)
+  rail(edges, m, [-24.45, 0, -44.82], [-2.27, 0, -44.82], true, 'interior')
+  rail(edges, m, [-15.15, 0, -36.5], [-15.15, 0, -39.18])
+  rail(edges, m, [-15.15, 0, -39.18], [-2.27, 0, -39.18], false, 'interior')
+  rail(edges, m, [-24.45, 0, -1.19], [-15, 0, -1.19], false, 'interior')
   const front = group(outer)
   const rear = group(interior, 0, 0, -36.5)
   archWall(front, m.stone, 30, eave, 2.42, 4.7, 3.18)

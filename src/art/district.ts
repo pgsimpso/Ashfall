@@ -1,6 +1,6 @@
 import {
   Color, FogExp2,
-  PointLight, type DirectionalLight, type PerspectiveCamera, type Scene,
+  Mesh, PointLight, Vector2, type DirectionalLight, type Group, type Material, type PerspectiveCamera, type Scene,
 } from 'three'
 import { evidence, lanterns } from '../game/layout.ts'
 import { lerp, ramp } from '../game/math.ts'
@@ -18,6 +18,36 @@ import { waterworks } from './waterworks.ts'
 import type { Materials } from './materials.ts'
 import { batch, box, cylinder, group } from './model.ts'
 
+// Keep the camera on its arc when it crosses a fence or utility pole.
+// Use signed distances along and across the sightline so the ends of a
+// long rail stay visible. The shadow pass still sees the entire structure.
+function foreground(edges: Group) {
+  const focus = new Vector2()
+  for (const part of batch(edges).children) {
+    if (!(part instanceof Mesh)) continue
+    const surface: Material = part.material.clone()
+    part.material = surface
+    surface.onBeforeCompile = shader => {
+      shader.uniforms.focusXZ = { value: focus }
+      shader.vertexShader = 'uniform vec2 focusXZ;\nvarying vec2 vBarrier;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vec2 axis = cameraPosition.xz - focusXZ;
+        axis /= max(.01, length(axis));
+        vec2 p = (modelMatrix * vec4(position, 1.)).xz - focusXZ;
+        vBarrier = vec2(dot(p, axis), dot(p, vec2(-axis.y, axis.x)));
+      `)
+      shader.fragmentShader = 'varying vec2 vBarrier;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+        #include <clipping_planes_fragment>
+        // Leave a trace of the playable boundary at the investigator's feet.
+        float fade = smoothstep(.06, .48, vBarrier.x) * (1. - smoothstep(1.14, 2.07, abs(vBarrier.y)));
+        fade *= .83 + .17 * smoothstep(.86, 2.65, vBarrier.x);
+        if (fade > fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
+      `)
+    }
+  }
+  return focus
+}
+
 export function makeDistrict(scene: Scene, m: Materials, clock: { value: number }, floor: WetFloor, parish: Parish, moon: DirectionalLight) {
   const town = group(scene)
   const ground = group(floor.ground)
@@ -32,8 +62,10 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
   shadow.top = shadow.right = 19
   shadow.updateProjectionMatrix()
   scene.add(moon.target)
-  const engine = floodline(town, ground, m, floor, sky)
-  const chapel = basilica(town, ground, m, floor, clock, parish)
+  const edges = group(town)
+  const engine = floodline(town, ground, m, floor, sky, edges)
+  const chapel = basilica(town, ground, m, floor, clock, parish, edges)
+  const focus = foreground(edges)
   const pumps = cistern(town, ground, m, floor, clock, parish)
   const water = waterworks(ground, m, clock)
   floodwater(ground, m, sky)
@@ -74,6 +106,7 @@ export function makeDistrict(scene: Scene, m: Materials, clock: { value: number 
 
   return { update(camera: PerspectiveCamera, flash: number) {
     const { x, z } = parish.hero, y = parish.height
+    focus.set(x, z)
     engine(parish.hero, y, camera.position)
     const under = ramp(-4.4, -8.94, y)
     water.visible = y < -3
