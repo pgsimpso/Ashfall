@@ -12,11 +12,11 @@ function sample() {
   const duel = new Duel(1, 'bell')
   const world = joint => joint.getWorldPosition(new Vector3())
   const f = duel.fiend
-  return (attack, at) => {
+  return (attack, at, followUp = false) => {
     if (attack) {
       const { contact, step } = attacks[attack]
       const z = -step * ramp(attack === 'leap' ? -.72 : -.33, 0, at)
-      Object.assign(f, { attack, stride: step, x: 0, z, yaw: 0, time: contact + at })
+      Object.assign(f, { attack, followUp, stride: step, x: 0, z, yaw: 0, time: contact + at })
     } else {
       if (at === 0) duel.events.push({ kind: 'stagger', foe: f, at: f })
       f.attack = null
@@ -26,6 +26,7 @@ function sample() {
     duel.events.length = 0
     return {
       feet: model.legs.map(leg => world(leg.end)), hip: world(model.pelvis),
+      grip: world(model.right.end), elbow: world(model.right.lower),
       bell: world(model.head), tip: world(model.weapon.tip), z: f.z,
     }
   }
@@ -44,6 +45,27 @@ test('the Keeper pivots on a planted foot and presents the censer at full reach 
       assert.ok(feet[support].distanceTo(planted[support]) < .003, attack + ' slid')
       if (i === 0) assert.ok(Math.abs(z - tip.z - attacks[attack].reach) < .06, attack + ' missed')
     }
+  }
+})
+
+test('the grip leads the chain across the target and reverses without resetting the pose', () => {
+  const frame = sample()
+  for (const attack of ['sweep', 'reap', 'return']) {
+    const side = attack === 'return' ? 1 : -1
+    const before = frame(attack, -.03)
+    assert.ok(side * before.grip.x > .25 && side * before.tip.x < -1)
+    assert.ok(Math.abs(frame(attack, 0).tip.x) < .01)
+    assert.ok(side * frame(attack, .04).tip.x > 1)
+    for (let i = -36; i <= 36; i++) {
+      const { grip, elbow, bell } = frame(attack, i * tick)
+      assert.ok(bell.distanceTo(grip) > .8 && bell.distanceTo(elbow) > .8)
+    }
+  }
+  const last = frame('reap', .36, true)
+  const first = frame('return', -attacks.return.contact)
+  for (const joint of ['hip', 'bell', 'elbow', 'grip', 'tip']) {
+    last[joint].z -= last.z
+    assert.ok(last[joint].distanceTo(first[joint]) < .002, joint)
   }
 })
 

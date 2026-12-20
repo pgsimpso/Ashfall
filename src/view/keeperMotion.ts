@@ -5,15 +5,16 @@ import type { XYZ } from '../art/model.ts'
 import type { Duel } from '../game/duel.ts'
 import { clamp, lerp, ramp, smooth } from '../game/math.ts'
 import { attacks, knellDelay, staggerDuration } from '../game/moves.ts'
+import { take } from './capture.ts'
 import { blend, Gait, mix3, type Pose } from './motion.ts'
 
 // Bearing, height and radius from the feet. Interpolating the flail on an
 // arc keeps it outside the body as it sweeps from one side to the other.
-type Frame = Pose & { orbit: XYZ }
+type Frame = Pose & { orbit: XYZ, sway?: number }
 type Snapshot = { pose: Frame, jump: number, feet: XYZ[], trail: number }
 
 function mix(a: Frame, b: Frame, weight: number, chain = weight): Frame {
-  return { ...blend(a, b, weight), orbit: mix3(a.orbit, b.orbit, chain) }
+  return { ...blend(a, b, weight), orbit: mix3(a.orbit, b.orbit, chain), sway: lerp(a.sway ?? 0, b.sway ?? 0, weight) }
 }
 
 function play(t: number, ...keys: [number, Frame][]) {
@@ -103,6 +104,67 @@ function flare(at: number) {
 
 const billow = (at: number) => ramp(-.24, .045, at) * (1 - ramp(.12, .67, at))
 
+// Locate each precise midline crossing between the recorded wrist samples.
+function crossing(frame: number) {
+  const x = take('sword', frame).right[0], next = take('sword', frame + 2).right[0]
+  return frame + 2 * x / (x - next)
+}
+const forehand = crossing(228), backhand = crossing(364)
+
+// Relative to the investigator rig, the Keeper's arm length scales by 3.12
+// and shoulder height by 2.3. Open the lateral arc and lower both wrists
+// to clear the bell. The hand leads the heavy censer by 47 ms.
+function cut(p: Frame, at: number, reverse: boolean, follow: boolean): Frame {
+  const weight = (reverse ? 1 : ramp(-.68, -.41, at)) * (follow ? 1 : 1 - ramp(.36, .82, at))
+  if (!weight) return p
+  const strike = reverse ? backhand : forehand
+  function sample(t: number) {
+    const wind = clamp(1 + t / .49)
+    const coast = clamp(t / (reverse ? .53 : .28))
+    return take('sword', t < 0 ? lerp(reverse ? 276 : 140, strike, wind * wind)
+      : lerp(strike, reverse ? 456 : 276, coast * (2 - coast)))
+  }
+  const motion = sample(at + .047), wrist = sample(at).right
+  const [pitch, yaw, roll] = motion.torso
+  const [x, y, z] = motion.right, [lx, ly, lz] = motion.left
+  const arc = Math.atan2(wrist[0], -wrist[2])
+  return {
+    ...p,
+    sway: (motion.sway + .1) * .93 * weight,
+    height: p.height + (motion.height - .93) * 2.3 * weight,
+    torso: mix3(p.torso, [pitch - .55, yaw * 1.33 - .18, roll * 1.3], .8 * weight),
+    head: mix3(p.head, motion.head, .54 * weight),
+    right: mix3(p.right, [3.42 * x, 2.31 * y - .83, 2.91 * z - .54], .75 * weight),
+    left: mix3(p.left, [3.54 * lx, 2.31 * ly - .86, 3.27 * lz + .3], .68 * weight),
+    orbit: [lerp(p.orbit[0], arc, .78 * weight), p.orbit[1], p.orbit[2]],
+  }
+}
+
+// Open the two-handed chop to clear the candles and use the other arm
+// as counterweight. Keep the authored socket as the chain pulls taut.
+const floorGrip = take('chop', 128).right[1]
+
+function chop(p: Frame, at: number): Frame {
+  const weight = ramp(-.91, -.61, at) * (1 - ramp(.31, .81, at))
+  if (!weight) return p
+  const frame = 128 + at * 69
+  const motion = take('chop', frame + 4)
+  const [pitch, yaw, roll] = motion.torso
+  const [x, y, z] = motion.right, [lx, ly, lz] = motion.left
+  const raise = ramp(.07, .7, y)
+  const arms = weight * (1 - .9 * ramp(-.16, 0, at))
+  const height = at < 0 ? lerp(p.orbit[1],
+    .36 + 8.2 * Math.max(0, take('chop', frame).right[1] - floorGrip), .62 * weight) : p.orbit[1]
+  return {
+    ...p, sway: weight * motion.sway * 2.3,
+    orbit: [p.orbit[0], height, p.orbit[2]],
+    torso: mix3(p.torso, [pitch * 1.98, yaw * 1.48 + .13, roll * 1.67], .68 * weight),
+    head: mix3(p.head, motion.head, .41 * weight),
+    right: mix3(p.right, [x * 3.12 + .94 * raise, y * 3.12 - .21, z * 3.12 - .32 * (1 - raise)], .72 * arms),
+    left: mix3(p.left, [lx * 2.1 - 1.47, ly * 2.1 - .51, lz * 2.31 - .38], .61 * arms),
+  }
+}
+
 export function createKeeper(scene: Object3D, m: Materials, clock: { value: number }) {
   const model = keeper(scene, m, clock)
   const gait = new Gait()
@@ -154,6 +216,7 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
             [end - .095, idle])
           // The short landing strike rolls over the bell before folding in.
           if (leap && at > -.244 && at < 0) pose.orbit[2] += .89 * Math.sin(-Math.PI * at / .244)
+          pose = chop(pose, at)
           trail = Math.max(trail, jump * .67)
           break
         }
@@ -164,12 +227,14 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
             [0, { ...swing, orbit: [0, .83, attacks[f.attack].reach] }],
             [.24, { ...across, torso: [-.63, 1.63, .24], height: 1.436, orbit: [-1.585, 1.23, 4.25] }],
             [.36, across], [end, f.followUp ? across : idle])
+          pose = cut(pose, at, false, f.followUp)
           break
         case 'return':
           trail = Math.max(trail, billow(.36 + f.time))
           pose = play(at, [-contact, across], [-.255, { ...across, height: 1.36, orbit: [-1.74, .64, 4.02] }],
             [0, { ...swing, torso: [-.52, -.39, .126], right: [.61, .21, -2.06], orbit: [0, 1.14, attacks.return.reach] }],
             [.243, drawn], [.494, coil], [end, idle])
+          pose = cut(pose, at, true, false)
           break
         case 'knell':
         case 'rage':
@@ -210,7 +275,7 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
     // Load the rear leg as the chest winds up. Countertranslate the feet
     // below so the weight can cross the stance without dragging the toes.
     const twist = Math.sin(pose.torso[1])
-    const hipX = -.238 * twist, hipZ = .24 * Math.sin(pose.torso[0]) - .137 * twist
+    const hipX = -.238 * twist + (pose.sway ?? 0), hipZ = .24 * Math.sin(pose.torso[0]) - .137 * twist
     model.pelvis.position.set(hipX, pose.height + jump, hipZ)
     model.chest.rotation.set(...pose.torso, 'YXZ')
     model.head.rotation.set(...pose.head, 'YXZ')
@@ -219,7 +284,9 @@ export function createKeeper(scene: Object3D, m: Materials, clock: { value: numb
     const reach = ramp(-.62, 2.72, pose.left[1])
     model.left.pose(pose.left, [-.691, -.38, 1],
       [.27 + reach * .73, .16 - pose.torso[1] * .33, .08 - .85 * reach + .08 * Math.sin(t * 2.6)])
-    model.right.pose(pose.right, [.49, -.5, 1 - .36 * ramp(.18, 1.61, pose.right[1])], pose.grip)
+    // Keep the bent elbow under the shelf as the right shoulder turns across the bell.
+    const tuck = ramp(.57, 1.41, pose.torso[1])
+    model.right.pose(pose.right, [.49, -.5, 1 - .36 * ramp(.18, 1.61, pose.right[1]) - .79 * tuck], pose.grip)
     const feet: XYZ[] = []
     for (let i = 0; i < 2; i++) {
       const side = i * 2 - 1
