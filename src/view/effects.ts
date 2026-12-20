@@ -43,26 +43,27 @@ at.add(aj.clampLength(0,ar?.32:.4));return dr
 const cue=(e:Cue,d:Duel,as:A)=>{
 if(!('at'in e))return
 const fo=e.foe??d.fiend,fk=fo.kind,hn=fk==='hound',ek=e.kind,at=pt.set(e.at.x,0,e.at.z),h=d.hero
+const material=hn?'glass':fk==='fiend'?'fire':'iron'
 if(ek==='impact'){
 if(V.isRing(e.attack)||fk==='fiend'&&/slam|leap/.test(e.attack)){const a=as[d.foes.indexOf(fo)];if(!a)return;mp(a.model.weapon.tip,at)}
 clip(d,fo,at)
 }
 const{x,z}=at,f=d.height(ek==='strike'||ek==='extract'?fo:at),B=(n:N,c:N,v:N,g:N,s:N,t:N,y?:N)=>{if(y)at.y=f+y;sb(at,n,c,v,g,s,t,f)}
 if(ek==='extract'||ek==='strike'&&e.action==='backstab'){
-  // Keep the light just outside the armor as the two bodies fold into the blow.
+  // Follow the axe edge as the two bodies fold into the blow.
   const pull=ek==='extract',y=fo.yaw
   dr.set(-sin(y),0,cos(y))
   ad(mp(hero.axe.edge,at),dr,.12)
   if(pull){
     for(let i=0;i<(rm?7:19);i++){
-      const spark=sp.emit(at,i%3?O:G,5,.023,.24+R()*.26,7,.038,2.9,f)
+      const spark=sp.emit(at,i%3?(hn?I:O):G,5,.023,.24+R()*.26,7,.038,2.9,f)
       ad(spark.velocity.set(R()*2-1,R()*3-1,R()*2-1),dr,1.6+R()*3.1)
     }
   }else{
     dr.y=-.64
-    sp.impact(at,dr.normalize(),f,'iron',true,rm)
+    sp.impact(at,dr.normalize(),f,material,true,rm)
   }
-  flash(at,pull?O:0xffcd86,(pull?5:15)*(rm?.55:1))
+  flash(at,hn?0x8cdfff:pull?O:0xffcd86,(pull?5:15)*(rm?.55:1))
   ck(pull?.034:.11,'backstab')
   return
 }
@@ -80,8 +81,7 @@ break
 case'strike':{
 const a=e.action;at.y=f+(hn?.91:fo.stun?1.135:1.51)
 if(a==='burst'){if(M.distance(at,ds)>.01)B(75,I,5.1,4.5,.049,.74);return}
-const m=hn?'glass':fk==='fiend'?'fire':'iron'
-sp.impact(at,contact(at,at0,M.bearing(h,fo),!0),f,m,/heavy|cleave/.test(a),rm);flash(at,m==='glass'?0x8cdfff:0xffa644,12);ck(a==='heavy'?.091:.048,a);break
+sp.impact(at,contact(at,at0,M.bearing(h,fo),!0),f,material,/heavy|cleave/.test(a),rm);flash(at,hn?0x8cdfff:0xffa644,12);ck(a==='heavy'?.091:.048,a);break
 }
 case'damage':at.y=f+1.02;sp.impact(at,contact(at,tr[d.foes.indexOf(fo)],M.bearing(fo,at)),f,'hurt',!1,rm);flash(at,0xff3e15,4.6);dm=1;ck(.151);break
 case'evade':B(38,I,3.7,7,.034,.7);rp.spawn(x,z,.78);break

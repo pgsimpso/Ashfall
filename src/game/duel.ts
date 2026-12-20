@@ -59,6 +59,7 @@ function foe(kind:keyof typeof K,home:Sp,slot:N,lv:N,alerted=false){
  const health=base+(lv-1)*(regular?round(base*.2):145)
  return{
   kind,id:K[kind][4],slot,home,alerted,memory:0,...bd(home),
+  backstabDistance:kind===HD?K[HD][2]:kind===FN?1.52:M.backstabDistance,
   health,maxHealth:health,attack:null as At|null,time:0,cooldown:kind===HD?.24+slot*.58:.55,
   stride:0,stun:0,poise:0,flinch:0,phase:1,sequence:0,followUp:false,deathTime:0,
  }
@@ -77,9 +78,9 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
    const r=D(a,b);if(r>=r0||!vis(a,b,g))return
    const y=r>1e-3?B(b,a):(a===h?b:a).yaw,a0=p??xy(a),b0=xy(b),g0=w?min(r0,r+.027):r0
    // Other enemies move around the pair until the axe comes free.
-   const guard=d.pinnedWatchman
-   const fixedB=guard&&(b===guard||b===h)
-   if(a!==guard){
+   const pinned=d.pinnedTarget
+   const fixedB=pinned&&(b===pinned||b===h)
+   if(a!==pinned){
     mv(a,y,(g0-r)*(fixedB?1:sh));bnd(a,a0,a!==h)
    }
    if(fixedB)return
@@ -88,6 +89,9 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
   atk=(f:Foe,at:At)=>{
    f.attack=at;f.time=f.stride=0
    f.followUp=at==='hook'||(!K[f.kind][3]&&/sweep|reap/.test(at)&&(f.phase>1||f.sequence>3))
+  },
+  rage=(f:Foe)=>{
+   f.phase=2;f.stun=f.poise=f.sequence=0;f.followUp=false;atk(f,'rage');E('rage',f,f)
   },
   pat=(f:Foe,rt:(Sp&{leave:N})[],pr:N,pc:N,ra:N)=>{
    const t=(s.t%(pr/T))*T,tg=rt.find(z=>t<z.leave)??rt[0],r=D(f,tg),hd=r>1e-4?B(f,tg):tg.yaw,dy=turn(f,hd,ra)
@@ -101,7 +105,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
    kb(h,p,7.5);d.hitStop=.05;s.q=null;E('damage',h,f)
    if(!h.health)E(d.result='lose',h,f)
   }
- const pinned=d.pinnedWatchman
+ const pinned=d.pinnedTarget
  for(const f of fs)if(!f.health&&f!==pinned)f.deathTime+=T
  if(w){
   const ha=h.action,a=ha&&A[ha],run=!ha&&m.sprint&&d.canSprint&&mag>.6
@@ -110,14 +114,13 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
    const k=f.kind,u=f.alerted,hd=k===HD
    let r:number
    if(u)r=16
-   else if(k===FN)r=10.9
+   else if(k===FN&&(run||ha===RL))r=10.9
    else if(k==='bell')r=7.4
-   else if(off(f,h)<=(hd?.71:.94))r=hd?6.23:7.4
+   else if(off(f,h)<=(hd?.71:.94))r=hd?6.23:k===FN?7.8:7.4
    else if(ha===RL||(a&&a.damage>0&&(hd||h.time>=a.contact)))r=5.5
    else if(run)r=6.15
-   else if(hd)r=3.15
-   else if(isG(k)&&inRearArc(f,h))continue
-   else r=1.12
+   else if(inRearArc(f,h))continue
+   else r=hd?3.15:k===FN?2.6:1.12
    if(D(f,h)<=r&&vis(f,h,g))al(f)
    else if(u&&(f.memory-=T)<=0&&!f.attack)f.alerted=false
   }
@@ -159,7 +162,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
     turn(h,yaw,12);turn(target,yaw,6)
     // Ease the remaining gap to the planted pose, without snapping on entry.
     const remaining=1-ramp(.03,.27,t0)
-    if(remaining>0)mv(h,yaw,(D(h,target)-M.backstabDistance)*rs(.03,.27,t,t0)/remaining)
+    if(remaining>0)mv(h,yaw,(D(h,target)-target.backstabDistance)*rs(.03,.27,t,t0)/remaining)
    }
    if(hit(t0,t,M.backstabRelease)){
     if(target.health)kb(target,h,4.5)
@@ -188,9 +191,8 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
       if(w||fs.some(o=>o.health))f.alerted=false,f.attack=null,f.pushX=f.pushZ=0,E('down',f,f)
      }else if(target){
       f.stun=M.staggerDuration;f.poise=0;f.cooldown=.16
-     }else if(!rg&&f.phase<2&&f.health*2<=f.maxHealth){
-      f.phase=2;f.stun=f.poise=f.sequence=0;f.followUp=false;atk(f,'rage');E('rage',f,f)
-     }else if(!bk&&fa!=='rage'&&!f.stun){
+     }else if(!rg&&f.phase<2&&f.health*2<=f.maxHealth)rage(f)
+     else if(!bk&&fa!=='rage'&&!f.stun){
       if(gd&&fa){const z=X[fa].contact-f.time;if(z>0&&z<=cm(fa))continue}
       f.poise+=a.poise*(gd?(bs?.65:1.15):rg?2.25:1)
       if(f.poise>=100||(am&&hv))f.stun=M.staggerDuration,f.attack=null,f.followUp=false,f.poise=0,f.cooldown=.16,kb(f,h,2.25),E('stagger',f,f)
@@ -212,9 +214,14 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
  const s0=fs.map(xy)
  if(w||s.m!==RM){
   fs.forEach((f,i)=>{
-   if(!f.health||d.result||f===d.pinnedWatchman)return
+   if(!f.health||d.result||f===d.pinnedTarget)return
    const k=f.kind;f.flinch=dec(f.flinch)
-   if(f.stun)return void(f.stun=dec(f.stun))
+   if(f.stun){
+    f.stun=dec(f.stun)
+    // A wounded Fiend that lost sight of the player can cross half health on a backstab.
+    if(!f.stun&&k===FN&&f.phase<2&&f.health*2<=f.maxHealth)rage(f)
+    return
+   }
    f.poise=dec(f.poise,3)
    const r=D(f,h)
    if(!f.attack){
@@ -274,8 +281,8 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
    const f=fs[i],c=K[f.kind][2];if(!f.health)continue
    for(let j=i+1;j<fn;j++){const o=fs[j];if(o.health)sep(f,o,(c+K[o.kind][2])/2+.18,.5)}
    if(!sk){
-    // Stop a quiet approach at the planted pose. Holding forward must not shove the guard.
-    if(!f.alerted&&isG(f.kind)&&D(f,h)<M.backstabDistance&&inRearArc(f,h))sep(f,h,M.backstabDistance,0)
+    // Stop a quiet approach at the planted pose. Holding forward must not shove the target.
+    if(!f.alerted&&D(f,h)<f.backstabDistance&&inRearArc(f,h))sep(f,h,f.backstabDistance,0)
     else sep(f,h,c,h.action===RL?1:.52)
    }
   }
@@ -309,15 +316,19 @@ export class Duel{
   const mag=hypot(move.right,move.forward)
   if(move.sprint&&mag>.6)return
   const yaw=mag>.1?this.viewYaw+atan2(move.right,move.forward):h.yaw
-  return this.foes.find(f=>{
-   if(!f.health||f.alerted||f.attack||f.stun||!isG(f.kind)||(this.locked&&f!==this.fiend))return false
-   if(D(h,f)>A.backstab.reach||!inRearArc(f,h))return false
-   const facing=B(h,f)
-   if(!this.locked&&abs(ad(yaw,facing))>PI/2)return false
-   return vis(h,f,g)&&visible(f,O(f,facing,-M.backstabDistance),g)
-  })
+  // Two hounds can be in reach at once. Honor lock-on or take the one under the axe.
+  let target:Foe|undefined,best=PI/2
+  for(const f of this.foes){
+   if(!f.health||f.alerted||f.attack||f.stun||f.kind==='bell'||(this.locked&&f!==this.fiend))continue
+   // The axe can close the same gap to each creature's back, regardless of its size.
+   if(D(h,f)-f.backstabDistance>A.backstab.reach-M.backstabDistance||!inRearArc(f,h))continue
+   const facing=B(h,f),angle=this.locked?0:abs(ad(yaw,facing))
+   if(angle>best||!vis(h,f,g)||!visible(f,O(f,facing,-f.backstabDistance),g))continue
+   target=f;best=angle
+  }
+  return target
  }
- get pinnedWatchman(){return this.hero.time<M.backstabRelease?this.backstabTarget:null}
+ get pinnedTarget(){return this.hero.time<M.backstabRelease?this.backstabTarget:null}
  get kind(){const d=this,f=d.fiend;return!d.s.g?d.s.m:d.locked||f.alerted?f.kind:RM}
  get fiend(){return this.foes[this.s.i]}
  get regular(){return this.kind!==RM&&!!K[this.kind][3]}

@@ -38,7 +38,7 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     g.walk(id); const ir=id.right; ir[2]-=.16*ga*O(g.phase); id.grip[2]=0
     if (rs) { ir[2]=L(ir[2],(ch?-.127:-.34)+.32*(g.sample.right[2]+.07),ga*rs); id.torso[2]-=.041*tn*rs; id.height-=(.029*ga+.021*A(tn))*rs }
     let p=id,wn=0,sl=0,fd=0,jp=0,sh=0,ln=0,sp:[N,N,N]|0=0,cm=0,br=ch?0:1,lo=rs>0
-    const pinned=d.pinnedWatchman===f
+    const pinned=d.pinnedTarget===f
     if (pinned) {
       if (dd||st) {
         if (pr&&!pr[1]&&!pr[2]) it=pr

@@ -35,9 +35,10 @@ test('the optional Fiend stays dangerous across the bridge and dies without stop
   const gates = { doors: false, sluice: false, veil: false, lift: -9 }
   const d = Duel.world(gates)
   const fiend = d.foes.find(f => f.kind === 'fiend')
-  Object.assign(d.hero, { x: 25, z: -34, yaw: Math.PI })
+  // Walk into its sightline at the mouth of the cistern, then retreat across the bridge.
+  Object.assign(d.hero, { x: 25, z: -37, yaw: Math.PI })
   d.viewYaw = Math.PI
-  advance(d, 2.1, { ...still, forward: 1 })
+  advance(d, 3.05, { ...still, forward: 1 })
   assert.ok(d.hero.z > -31)
   assert.equal(d.kind, 'fiend')
   assert.equal(d.locked, false)

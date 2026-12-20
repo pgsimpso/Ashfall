@@ -2,12 +2,14 @@ import { Euler, Quaternion, Vector3 } from 'three'
 import type { Investigator } from '../art/investigator.ts'
 import { angleDelta, clamp as C, distance, lerp as L, ramp as R } from '../game/math.ts'
 import { gestureDuration, type Parish } from '../game/parish.ts'
-import { actions, comboWindow } from '../game/moves.ts'
+import { actions, backstabRelease, comboWindow } from '../game/moves.ts'
 import type { Duel } from '../game/duel.ts'
 import { attackStep, crowding, lungeFor, recovery, shorten, swing } from './axeMotion.ts'
 import { backstabLean, backstabStep, backstabSwing } from './backstabMotion.ts'
+import { fiendBackstab } from './fiendBackstab.ts'
+import { houndBackstab } from './houndBackstab.ts'
 import { dodge, rollFoot, rollHeight as rh, type Dodge } from './heroRoll.ts'
-import { blend as B, curve as V, damp, flightAt, Gait, grade as fg, mix3 as M, pose as P, pulse as U, upperBody, zAxis, type Pose } from './motion.ts'
+import { blend as B, curve as V, damp, enemyStairDrop, flightAt, Gait, grade as fg, houndSlope, mix3 as M, pose as P, pulse as U, upperBody, zAxis, type Pose } from './motion.ts'
 type N = number; type X = [N,N,N]; type Bt = { x:N; y:N; z:N; p:N; w:N; s?:[N,N] }
 const { abs, cos, exp, floor, hypot, max, min, PI, sign, sin, sqrt } = Math, u=undefined,
   bl:X[]=[[.29,.78,0],[.204,.462,0],[-.227,.67,0],[-.04,-.315,0]],
@@ -23,8 +25,9 @@ const { abs, cos, exp, floor, hypot, max, min, PI, sign, sin, sqrt } = Math, u=u
   bR=P(.874,-.42,-.802,-.143,.294,.701,.084,-.249,.853,-.954,.578,.124,.333,.258,.29,-1.515),
   hR=P(.844,-.174,.094,.066,-.17,.087,.056,-.474,.433,-.421,.444,.101,-.189,.117,.766,-1.918),
   hS=P(.902,.089,-.216,-.092,.207,.138,.02,-.209,.678,-.318,.461,-.013,.041,.117,.766,-1.918)
-export const stairContact=({ x,z }:Duel['hero'],pa?:Parish)=>{
-  const flight=pa&&flightAt(x,z,0,2)
+export const stairContact=({ x,z,action }:Duel['hero'],pa?:Parish)=>{
+  // A Glassback's front paws can already be on the flight while the player is on the landing.
+  const flight=pa&&flightAt(x,z,0,action==='backstab'?3:2)
   if (!flight) return
   const ground=pa.height
   return { flight,amount:R(-.55,.2,min(z-flight.z1,flight.z2-z)),ground,grade:(at:N)=>fg(flight,at)-ground }
@@ -74,8 +77,21 @@ const mk=(g:Gait,
         sl=bk*(max(0,(nr+fr)/2)+.078*R(0,.2,abs(gr)))
       }
     } else if (ac==='backstab') {
+      const target=d.backstabTarget
       p=backstabSwing(tm,s0,I)
+      if (target?.kind==='hound') p=houndBackstab(p,tm)
+      if (target?.kind==='fiend') p=fiendBackstab(p,tm)
       pp.z=-.094*backstabLean(tm)
+      if (target&&st) {
+        // Aim over the hound's hind legs or at the upright enemy's back. Both stances sink on steps.
+        const hound=target.kind==='hound',f=st.flight
+        const rise=st.grade(target.z)+(hound?.37*houndSlope(f,target.z)*cos(target.yaw):0)
+        const sink=enemyStairDrop(min(target.z-f.z1,f.z2-target.z))
+        const lift=(rise+.038*o-sink)*U(.228,ct,backstabRelease,backstabRelease+.116,tm)
+        p.right[1]+=.62*lift
+        p.grip[2]+=.58*lift
+        if (!hound) pp.z-=.29*lift+.11*abs(lift)
+      }
     } else if (ac==='burst') {
       p=V(at,[-ct,s0],[-.109,bD],[0,bR],[.074,{ ...bR,height:.764,torso:[-.49,-.96,-.24],left:[-.376,.949,-.782] }],
         [.202,{ ...bR,height:.793,left:[-.465,.675,-.669],right:[.623,.097,.144] }],[en,I])

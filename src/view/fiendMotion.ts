@@ -3,6 +3,7 @@ import type { Duel } from '../game/duel.ts'
 import { clamp as C, lerp as L, ramp as R } from '../game/math.ts'
 import { attacks, staggerDuration as D } from '../game/moves.ts'
 import { take } from './capture.ts'
+import { fiendBackstabReaction } from './fiendBackstab.ts'
 import { blend as B, Gait, mix3 as M, pose as P, pulse as U, sequence as S, upperBody, type Pose as Q } from './motion.ts'
 type N = number; type V = [N,N,N]; type F = [Q,N,V,N,V[]]
 const { abs, atan2: T, cos, hypot: H, max, min, PI, sin } = Math,
@@ -62,12 +63,15 @@ export class FiendMotion {
   update(m:Fiend,d:Duel,t:N,dt:N,E:N,f=d.fiend) {
     const {attack:a,stun:u}=f, K=f.health<=0, g=this.gait, b=sin(t*2.45), s=sin(t*1.47),
       I=P(1.342+b*.012,-.122+b*.035,-.19+s*.045,-.039,.029,.185-s*.04,.044,-.486-.05*s,-.276+b*.053,-.589,.674,-.111+b*.041,-.49,-.09,.212,-1.967+.063*s), q=I.right, z=q[2]
-    if (d.events.some(e=>e.foe===f&&/^(stagger|rage|down|win)$/.test(e.kind))) this.c=this.p
+    const pinned=d.pinnedTarget===f
+    // Capture the idle pose on impact, then blend from the wrench into stagger or death on extraction.
+    if (d.events.some(e=>e.foe===f&&(/^(stagger|rage|down|win|extract)$/.test(e.kind)||(pinned&&e.kind==='strike')))) this.c=this.p
     m.root.position.set(f.x,0,f.z); m.root.rotation.y=-f.yaw
     g.update(f,!K&&!a&&!u&&!d.result,dt,true,21); g.walk(I,true)
     const v=g.amount; I.grip[1]-=.27*v+q[2]-z; q[2]-=.114*v
     let p=I, h=0, W=0, J=0, X=0, Z=0, Y=0, G:V[]=[-1,1].map((s,i)=>{ const {stride:n,up}=g.foeFoot(i,true); return [s*.261+n*g.right,.18*up,s*.184*(1-v)-n*g.forward] })
-    if (K) { p=S(E,[0,I],[.227,rr],[.72,bk],[1.53,{...bk,height:.51,torso:[-1.12,.19,.085]}]); J=R(.41,1.28,E); Z=.14*R(0,.18,E)-.26*J }
+    if (pinned&&(K||u>0)) p=fiendBackstabReaction(d.hero.time,this.c?.[0]??I)
+    else if (K) { p=S(E,[0,I],[.227,rr],[.72,bk],[1.53,{...bk,height:.51,torso:[-1.12,.19,.085]}]); J=R(.41,1.28,E); Z=.14*R(0,.18,E)-.26*J }
     else if (u>0) { const q=D-u, w=U(.079,.37,1.08,D,q); p=B(I,bk,w); p.torso[0]+=.34*sin(PI*R(0,.276,q)); Z=.17*sin(PI*R(0,.38,q))-.082*w; J=w*.44 }
     else if (a) {
       const {contact:c,duration:o}=attacks[a], k=f.time+(d.result==='lose'?E:0)-c, e=o-c
@@ -76,7 +80,7 @@ export class FiendMotion {
       else if (a==='rage'||a==='nova') p=S(k,[-c,I],[-c+.343,bk],[-.67,{...rr,height:1.21,torso:[.039,-.12,.13]}],[-.253,rr],[0,pl],[.37,{...pl,head:[.42,-.11,.06]}],[e-.15,I])
     }
     if (f.flinch>0&&!K&&!d.result) { const w=sin(PI*f.flinch/.24); p.torso[0]+=.144*w; p.head[0]+=.238*w; p.torso[2]-=.114*w }
-    if (this.c) {
+    if (this.c&&!pinned) {
       const q=K?E:u>0?D-u:a==='rage'?f.time:1
       if (q<.46) { const w=R(0,.192,q), [a,b,c,e,g]=this.c; p=B(a,p,w); [X,Z,Y]=M(c,[X,Z,Y],w); J=L(e,J,w); h=max(0,b-7*q*q); G=[M(g[0],G[0],w),M(g[1],G[1],w)] }
       else delete this.c

@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Scene, Texture, Vector3 } from 'three'
+import { Group, Raycaster, Scene, Texture, Vector3 } from 'three'
+import { investigator } from '../src/art/investigator.ts'
 import { materials } from '../src/art/materials.ts'
 import { Duel } from '../src/game/duel.ts'
 import { Parish } from '../src/game/parish.ts'
-import { attacks, tick } from '../src/game/moves.ts'
+import { offset } from '../src/game/math.ts'
+import { actions, attacks, backstabRelease, tick } from '../src/game/moves.ts'
 import { descent, steps } from '../src/game/stairs.ts'
 import { createEnemies } from '../src/view/enemies.ts'
+import { HeroMotion } from '../src/view/heroMotion.ts'
 
 const world = joint => joint.getWorldPosition(new Vector3())
 const vertex = new Vector3()
@@ -140,6 +143,37 @@ test('the guards and Fiend carry their last stride into a windup on stairs', () 
       if (foe.attack && foe.time > .32) break
     }
     assert.ok(foe.attack, id + ' never began an attack')
+  }
+})
+
+test('the axe reaches a returning hound or Fiend uphill, downhill and across the landing', () => {
+  const game = new Parish(), scene = new Scene(), mat = materials(() => new Texture()), clock = { value: 0 }
+  const hero = investigator(scene, mat, clock), draw = createEnemies(scene, new Group(), mat, clock, game)
+  for (const kind of ['hound', 'fiend']) for (const [z, yaw] of [[4, 0], [4, Math.PI], [13.9, Math.PI], [-3.25, Math.PI]]) {
+    game.respawn()
+    const d = game.duel, foe = d.foes.find(f => f.kind === kind), motion = new HeroMotion()
+    Object.assign(foe, { x: descent.x, z, yaw })
+    Object.assign(d.hero, offset(foe, yaw, -foe.backstabDistance - .3), { yaw })
+    d.command('light')
+    const body = []
+    let samples = 0
+    for (let i = 0; i < 60; i++) {
+      d.step()
+      d.step()
+      motion.update(hero, d, d.elapsed, 2 * tick, 0, game)
+      const model = draw(d, d.elapsed, 2 * tick, 0).actors[d.foes.indexOf(foe)].model
+      d.events.length = 0
+      if (d.hero.time < actions.backstab.contact || d.pinnedTarget !== foe) continue
+      if (!body.length) model.chest.traverse(part => {
+        if (kind === 'hound' ? part.material === mat.ash : part.isMesh && !part.material.transparent) body.push(part)
+      })
+      const start = world(hero.axe.head), edge = world(hero.axe.edge)
+      const ray = new Raycaster(start, edge.clone().sub(start).normalize(), 0, start.distanceTo(edge))
+      model.chest.updateWorldMatrix(true, true)
+      assert.ok(ray.intersectObjects(body, false).length, kind + ' missed on the stairs at ' + d.hero.time)
+      samples++
+    }
+    assert.ok(samples >= (backstabRelease - actions.backstab.contact) / (2 * tick))
   }
 })
 

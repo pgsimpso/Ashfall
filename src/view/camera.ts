@@ -4,22 +4,34 @@ import { actions, attacks, backstabRelease, hall, type Action } from '../game/mo
 import type { Duel } from '../game/duel.ts'
 import { damp, pulse } from './motion.ts'
 const { abs, atan2, cos, exp, max, PI, sin } = Math, up = new Vector3(0,1,0)
+const backstabShots = {
+  watch: { radius:3.25, height:1.75, drop:.61, fov:48 },
+  hound: { radius:3.4, height:1.75, drop:.72, fov:50 },
+  fiend: { radius:3.8, height:2.08, drop:.54, fov:52 },
+}
 export class ChaseCamera {
   private s = { y:0, c:0, m:0, r:0, p:0, k:0, a:0, l:true, t:0, u:0, Y:0, P:0, A:0, B:0, F:0, v:new Vector3(), q:new Vector3() }
   private sel?: Duel['fiend']; private last?: Duel; private act?: Action
   private backstabSide = 0
+  private backstabTurn?: number
   reducedMotion = false; district = false
   kick(n: number, a?: Action) { if (n < this.s.k) return; this.s.k = n; this.s.a = 0; this.act = a }
   update(c: PerspectiveCamera, d: Duel, dt: number, t: number, end: number, op = 0) {
-    const s = this.s, h = d.hero, f = d.fiend, tg = br(h,f), tt = d.foes.length > 1 ? .35 : .26, lk = d.locked,
-      e = c.position, r = c.rotation, ap = c.aspect, rm = this.reducedMotion, w = this.district
+    const target = d.backstabTarget, rm = this.reducedMotion, lk = d.locked
+    // Keep the ordinary lock until extraction. On a kill the game may select a
+    // packmate or drop lock entirely, leaving the dead hound selected.
+    const hold = rm && target?.kind === 'hound' && (lk || (!target.health && d.fiend === target))
+    const f = hold && d.pinnedTarget ? target : d.fiend
+    const tt = hold ? actions.backstab.duration-backstabRelease : d.foes.length > 1 ? .35 : .26
+    const s = this.s, h = d.hero, tg = br(h,f), e = c.position, r = c.rotation, ap = c.aspect, w = this.district
     if (this.last !== d) {
       const kp = w && this.last && di(this.last.hero,h) < 1.1
       this.last = d; s.k = s.p = s.c = s.m = s.r = s.t = 0; s.y = tg; this.sel = f; if (!kp) s.l = lk
     }
     if (s.l !== lk || (lk && this.sel !== f)) {
-      this.sel = f; s.l = lk; s.A = lk ? s.Y : r.y; s.B = s.P; s.F = c.fov; s.u = 0
-      s.v.copy(s.q).applyAxisAngle(up,-s.A); s.t = rm ? 0 : tt; s.y = tg
+      const transfer = hold && s.l && this.sel === target
+      this.sel = f; s.l = lk; s.A = lk || this.backstabTurn != null ? s.Y : r.y; s.B = s.P; s.F = c.fov; s.u = 0
+      s.v.copy(s.q).applyAxisAngle(up,-s.A); s.t = rm && !transfer ? 0 : tt; s.y = tg
     }
     if (lk) {
       const ds = di(h,f), k = damp(dt,8.6), lh = f.attack === 'lash', dk = d.kind, rg = d.regular, ac = this.act
@@ -49,7 +61,7 @@ export class ChaseCamera {
       e.set(ov.x,max(.48,1.36+bk*sin(p))+tr*sin(t*105),ov.z); r.set(-p+tr*.43*cos(t*119),-y,0,'YXZ')
     }
     if (s.t > 0) {
-      s.t -= dt
+      if (!hold || !d.pinnedTarget) s.t -= dt
       const bw = R(0,tt,s.t)
       e.x -= h.x; e.z -= h.z; e.applyAxisAngle(up,-r.y).lerp(s.v,bw); s.u += da(s.A+s.u,r.y)
       r.y = s.A+s.u*(1-bw); r.x = L(r.x,s.B,bw); c.fov = L(c.fov,s.F,bw)
@@ -57,23 +69,44 @@ export class ChaseCamera {
     }
     // Keep the ordinary orbit running underneath the shot, including lock changes on a kill.
     s.q.set(e.x-h.x,e.y,e.z-h.z); s.Y = r.y; s.P = r.x
-    const target = d.backstabTarget
     if (target && !rm) {
       const { contact, duration } = actions.backstab
       const weight = pulse(0,contact,backstabRelease,duration,h.time)
-      const center = { x:(h.x+target.x)/2, z:(h.z+target.z)/2 }, yaw = br(e,center), facing = br(h,target)
-      // Favor the axe arm, but stay on the near side if the player already has a side view.
-      if (!this.backstabSide) this.backstabSide = da(yaw,facing) < -.5 ? 1 : -1
-      const turn = da(yaw,facing+this.backstabSide*1.16)
-      const orbit = turn*R(PI,2.2,abs(turn))*weight
-      const portrait = R(1,.45,ap), radius = 3.25+.85*portrait
+      const hound = target.kind === 'hound'
+      const shot = backstabShots[hound ? 'hound' : target.kind === 'fiend' ? 'fiend' : 'watch']
+      // Lead the pair and use a shallower angle in portrait to keep the hound's muzzle in view.
+      const facing = br(h,target), middle = { x:(h.x+target.x)/2, z:(h.z+target.z)/2 }
+      const center = hound ? mv(middle,facing,.27) : middle, yaw = br(e,center)
+      const portrait = R(hound ? 1.36 : 1,.45,ap), radius = shot.radius+.85*portrait
+      const angle = hound ? 1.12-.49*portrait : 1.16
+      // Pick once, before the pack converges. Keep the axe side unless a packmate
+      // stands between that camera position and the pair.
+      if (!this.backstabSide) {
+        const side = da(yaw,facing) < -.5 ? 1 : -1
+        const blocked = (side: number) => {
+          const a = facing+side*angle, sx = sin(a), cz = cos(a)
+          return d.foes.some(o => {
+            if (o === target || o.kind !== 'hound' || !o.health) return false
+            const x = o.x-center.x, z = o.z-center.z, depth = z*cz-x*sx
+            return depth > .4 && depth < radius+.25 && abs(x*cz+z*sx) < 1.45
+          })
+        }
+        this.backstabSide = hound && blocked(side) && !blocked(-side) ? -side : side
+      }
+      const turn = da(yaw,facing+this.backstabSide*angle)
+      // A kill can move lock to a packmate behind us. Hold the shot through contact,
+      // then keep turning the same way if the new target crosses the ±π seam.
+      if (hound && ((lk && f !== target) || this.backstabTurn != null)) {
+        this.backstabTurn = this.backstabTurn != null && h.time > backstabRelease ? this.backstabTurn+da(this.backstabTurn,turn) : turn
+      }
+      const orbit = (this.backstabTurn ?? turn*R(PI,2.2,abs(turn)))*weight
       const eye = mv(center,yaw+orbit,-L(di(e,center),radius,weight))
       const impact = s.k*(1-1.65*R(0,.12,s.a))
-      e.set(eye.x,L(e.y,1.75,weight),eye.z)
+      e.set(eye.x,L(e.y,shot.height,weight),eye.z)
       r.y += da(r.y,-yaw)*weight - orbit
-      r.x = L(r.x,-atan2(.61,radius)-impact*.31,weight)
-      c.fov = L(c.fov,48+16*portrait-impact*9,weight)
-    } else this.backstabSide = 0
+      r.x = L(r.x,-atan2(shot.drop,radius)-impact*.31,weight)
+      c.fov = L(c.fov,shot.fov+16*portrait-impact*9,weight)
+    } else { this.backstabSide = 0; this.backstabTurn = undefined }
     s.k *= exp(-dt*13); s.a += dt
     c.near = w ? .065 : max(.065,(abs(e.x)-8.3*hall.width)*1.4,(abs(e.z)-10.54*hall.length)*1.4)
     c.updateProjectionMatrix()

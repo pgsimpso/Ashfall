@@ -13,7 +13,7 @@ import {contactShadows} from './atmosphere.ts'
 import {FiendMotion} from './fiendMotion.ts'
 import {createHound} from './houndMotion.ts'
 import {createKeeper} from './keeperMotion.ts'
-import {flightAt,grade as Y,pulse,type Gait} from './motion.ts'
+import {enemyStairDrop,flightAt,grade as Y,houndSlope,pulse,type Gait} from './motion.ts'
 import {createWatch} from './watchMotion.ts'
 type N = number
 type M = Actor['model']
@@ -50,9 +50,9 @@ function SP(m:M,f:Foe,g:N,t:N,J?:Gait) {
       p.z=z; p.y=y-g; sp=X(sp,1-v)
       F&&T>r-.05&&q.multiply(q0.setFromAxisAngle(v1.set(1,0,0),.45*R(r-.05,r-.018,T)*(1-v)))
     }
-    if (h) { const b=w*(Y(fl,f.z+.74)-Y(fl,f.z-.74))/1.48; B.quaternion.setFromAxisAngle(aq(v0.set(1,0,0),q0.copy(rt.quaternion).invert()),-Math.atan(b)); pp.y+=b*pp.z*cos(rt.rotation.y) }
+    if (h) { const b=w*houndSlope(fl,f.z); B.quaternion.setFromAxisAngle(aq(v0.set(1,0,0),q0.copy(rt.quaternion).invert()),-Math.atan(b)); pp.y+=b*pp.z*cos(rt.rotation.y) }
     for (i=n;i--;) { const l=ls[i], p=fp[i], j=wp(l.upper,v0), b=-l.lower.position.y-l.end.position.y-.001; dr=X(dr,j.y-p.y-X(0,b*b-H(j.x-p.x,j.z-p.z)**2)**.5) }
-    pp.y-=w*I(h?.17:F?.32:.259,X(.119*R(-.64,.55,O)*sp,dr))
+    pp.y-=w*I(h?.17:F?.32:.259,X(enemyStairDrop(O)*sp,dr))
     const iv=wq(B,q0).invert()
     for (i=n;i--;) { const p=B.worldToLocal(fp[i]), a=e0.setFromQuaternion(fq[i].premultiply(iv),'YXZ'); ls[i].pose([p.x,p.y,p.z],[(i%2*2-1)*(F?.32:h?.19:.23),0,i<2?-1:1],[a.x,a.y,a.z]) }
   }
