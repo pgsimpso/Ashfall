@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Group, MeshStandardMaterial, Vector3 } from 'three'
 import { investigator } from '../src/art/investigator.ts'
 import { Duel } from '../src/game/duel.ts'
-import { tick } from '../src/game/moves.ts'
+import { actions, tick } from '../src/game/moves.ts'
 import { gestureDuration, Parish } from '../src/game/parish.ts'
 import { descent, steps } from '../src/game/stairs.ts'
 import { HeroMotion } from '../src/view/heroMotion.ts'
@@ -122,15 +122,30 @@ test('buffered swings and dodge continue from the last pose without crossing the
   assert.deepEqual(moves, ['light', 'return', 'cleave', 'roll'])
 })
 
-test('the entire axe and helmet clear the floor in each dodge direction', () => {
-  // The low point moves from the blade to the pommel loop on diagonal rolls.
-  const solids = []
-  for (const group of [model.right.end, model.head]) {
-    group.traverse(child => {
-      if (child.isMesh && !child.material.transparent) solids.push(child)
-    })
-  }
+// The low point moves from the blade to the pommel loop on diagonal rolls.
+const solids = []
+for (const group of [model.right.end, model.head]) {
+  group.traverse(child => {
+    if (child.isMesh && !child.material.transparent) solids.push(child)
+  })
+}
+
+function clearance(flight, ground = 0) {
+  model.root.updateMatrixWorld(true)
   const vertex = new Vector3()
+  let lowest = Infinity
+  for (const mesh of solids) {
+    const points = mesh.geometry.getAttribute('position')
+    for (let j = 0; j < points.count; j++) {
+      vertex.fromBufferAttribute(points, j).applyMatrix4(mesh.matrixWorld)
+      const floor = flight ? flight.height(vertex.z) - ground : 0
+      lowest = Math.min(lowest, vertex.y - floor)
+    }
+  }
+  return lowest
+}
+
+test('the entire axe and helmet clear the floor in each dodge direction', () => {
   for (let i = 0; i < 16; i++) {
     const yaw = i * Math.PI / 8
     const duel = new Duel(1, 'roam')
@@ -140,16 +155,41 @@ test('the entire axe and helmet clear the floor in each dodge direction', () => 
     do {
       duel.step({ right: Math.sin(yaw), forward: Math.cos(yaw), sprint: false })
       motion.update(model, duel, duel.elapsed, tick, 0)
-      model.root.updateMatrixWorld(true)
-      let lowest = Infinity
-      for (const mesh of solids) {
-        const points = mesh.geometry.getAttribute('position')
-        for (let j = 0; j < points.count; j++) {
-          lowest = Math.min(lowest, vertex.fromBufferAttribute(points, j).applyMatrix4(mesh.matrixWorld).y)
-        }
-      }
+      const lowest = clearance()
       assert.ok(lowest > 0 && Number.isFinite(lowest), 'ground contact at ' + i * 22.5 + ' degrees')
       duel.events.length = 0
     } while (duel.hero.action)
+  }
+})
+
+test('heavy swings, chained cleaves and rolls clear the treads on both flights', () => {
+  for (const flight of [steps, descent]) {
+    const uphill = flight.rise > 0 ? Math.PI : 0
+    for (const yaw of [uphill, uphill + Math.PI / 4, Math.PI / 2, uphill + Math.PI]) {
+      for (const command of ['heavy', 'light', 'roll']) {
+        const game = new Parish()
+        const motion = new HeroMotion()
+        game.duel.viewYaw = yaw
+        Object.assign(game.hero, { x: flight.x, z: (flight.z1 + flight.z2) / 2, yaw })
+        const moves = new Set()
+        let closest = Infinity
+        for (let i = 0; i < 160; i++) {
+          if (!i || (command === 'light' && (i === 28 || i === 78))) game.command(command)
+          game.step({ right: 0, forward: 1, sprint: false })
+          if (!game.hero.action) break
+          moves.add(game.hero.action)
+          motion.update(model, game.duel, i * tick, tick, 0, game)
+          game.duel.events.length = 0
+          const gap = clearance(flight, game.height)
+          assert.ok(gap > 0, `${game.hero.action} at ${i} on flight ${flight.x}, yaw ${yaw}, gap ${gap}`)
+          const { action, time } = game.hero
+          if ((action === 'heavy' || action === 'cleave') && time > actions[action].contact) {
+            closest = Math.min(closest, gap)
+          }
+        }
+        assert.deepEqual([...moves], command === 'light' ? ['light', 'return', 'cleave'] : [command])
+        if (yaw === uphill && command !== 'roll') assert.ok(closest < .2, 'uphill strike stopped too high')
+      }
+    }
   }
 })

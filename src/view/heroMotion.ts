@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three'
+import { Euler, Quaternion, Vector3 } from 'three'
 import type { Investigator } from '../art/investigator.ts'
 import { tau, type XYZ } from '../art/model.ts'
 import { descent, steps } from '../game/stairs.ts'
@@ -68,18 +68,49 @@ const examine: Pose = {
 }
 
 function stairContact({ x, z }: Duel['hero'], parish?: Parish) {
+  // The blade can reach the first riser before the boots arrive.
   const flight = parish && [steps, descent].find(f => Math.abs(x - f.x) < f.width / 2
-    && z > f.z1 - .65 && z < f.z2 + .65)
+    && z > f.z1 - 2 && z < f.z2 + 2)
   if (!flight) return
   const amount = ramp(-.55, .2, Math.min(z - flight.z1, flight.z2 - z))
-  return { flight, amount, ground: parish.height }
+  const ground = parish.height
+  const grade = (at: number) => flight.y1 + clamp((at - flight.z1) / flight.run, 0, flight.count) * flight.rise - ground
+  return { flight, amount, ground, grade }
 }
 type Stairs = NonNullable<ReturnType<typeof stairContact>>
+
+// Follow the tops of the nosings on a smooth plane. Testing individual
+// treads here would make the wrist pop by a full riser during a swing.
+const blade: XYZ[] = [[.29, .78, 0], [.204, .462, 0], [-.227, .67, 0], [-.04, -.315, 0]]
+const grip = new Euler()
+const sample = new Vector3()
+function liftAxe(model: Investigator, stairs: Stairs, pose: Pose, fold: number): Pose {
+  const { flight } = stairs
+  const { position, rotation, scale } = model.root
+  const x = -Math.sin(rotation.y) * scale.x, z = Math.cos(rotation.y) * scale.z
+  grip.set(...pose.grip, 'YXZ')
+  let lift = 0
+  for (const corner of blade) {
+    sample.set(...corner).applyEuler(grip)
+    sample.x += pose.right[0]
+    sample.y += pose.right[1]
+    sample.z += pose.right[2]
+    sample.applyQuaternion(model.pelvis.quaternion)
+    const at = position.z + sample.x * x + sample.z * z
+    const margin = ramp(-.4, 0, Math.min(at - flight.z1, flight.z2 - at))
+    const floor = stairs.grade(at) + margin * .5 * Math.abs(flight.rise) + Math.max(stairs.amount, margin) * .045
+    lift = Math.max(lift, floor - pose.height - sample.y)
+  }
+  if (lift <= 0) return pose
+  const [rx, ry, rz] = pose.right
+  return { ...pose, right: [rx, ry + lift * (1 - ramp(.35, 1, fold)), rz] }
+}
 
 // The camera follows a smooth grade but each boot must land on a real tread.
 // Project the boot sole onto world Z, then pull its uphill edge clear of the
 // next riser. Release the correction in the air to carry the foot smoothly.
-function plant(model: Investigator, { flight, ground }: Stairs, target: XYZ, yaw: number, up: number, carry: number) {
+function plant(model: Investigator, { flight, ground, grade }: Stairs, target: XYZ, yaw: number, up: number,
+  carry: number, fold: number) {
   const { position, rotation, scale } = model.root
   const x = -Math.sin(rotation.y) * scale.x, z = Math.cos(rotation.y) * scale.z
   const along = x * Math.sin(yaw) + z * Math.cos(yaw)
@@ -96,19 +127,20 @@ function plant(model: Investigator, { flight, ground }: Stairs, target: XYZ, yaw
   if (tread < Math.max(flight.y1, flight.y2)) {
     const index = Math.floor((contact - flight.z1) / flight.run) + (uphill > 0 ? 1 : 0)
     const edge = flight.z1 + clamp(index, 0, flight.count) * flight.run
-    hold += uphill * Math.max(0, extent - uphill * (edge - centre + carry))
+    const tilt = .03 * ramp(0, .045, fold)
+    hold += uphill * Math.max(0, extent + tilt - uphill * (edge - centre + carry))
   }
   target[0] -= hold * (1 - swing) * x / (scale.x * scale.x)
   target[2] -= hold * (1 - swing) * z / (scale.z * scale.z)
-  const grade = flight.y1 + clamp((contact + carry - flight.z1) / flight.run, 0, flight.count) * flight.rise
-  target[1] += lerp(tread, grade + .106, ramp(0, .32, up)) - ground
+  target[1] += lerp(tread - ground, grade(contact + carry) + .106, ramp(0, .32, up))
 }
 
 function footwork(model: Investigator, gait: Gait, fold: number, lead: number, kneel: number, stairs?: Stairs) {
   const { amount, forward, right } = gait
   const onSteps = stairs?.amount ?? 0
-  model.pelvis.position.y -= onSteps * (1 - fold) * (.038 + .033 * amount)
   const height = model.pelvis.position.y
+  // Pull the heels up before rolling off a tread, then reach for the landing.
+  const heel = onSteps * .116 * ramp(0, .125, fold) * (1 - ramp(.19, .76, fold))
   // Contact begins on the footfall cue. Move the boot back at ground speed
   // until toe-off, then carry it past the planted leg to the next footprint.
   const half = 0.95 - 0.48 * Math.abs(right) - onSteps * .29 * Math.abs(forward)
@@ -117,7 +149,7 @@ function footwork(model: Investigator, gait: Gait, fold: number, lead: number, k
     const { stride, up, carry } = gait.footprint(i, half)
     const x = side * 0.153 + stride * right / model.root.scale.x
     const stance = 0.136 * (1 - amount * Math.abs(forward)) + .04 * amount * Math.abs(right)
-    const z = side * (stance + lead) - stride * forward / model.root.scale.z
+    const z = side * (stance + lead * (1 - .52 * onSteps)) - stride * forward / model.root.scale.z
     let target = mix3([x, 0.106 - height + up * 0.19, z], [side * 0.181, -0.33, 0.032 + side * 0.11], fold)
     // The front boot steps out. The rear boot rolls onto its toe and the
     // right knee bears the weight as the lamp reaches down.
@@ -127,12 +159,13 @@ function footwork(model: Investigator, gait: Gait, fold: number, lead: number, k
     target[1] += ankle - 0.106 + (1 - i) * 0.084 * Math.sin(Math.PI * kneel)
     target[2] = lerp(target[2], i === 0 ? -0.434 : 0.287, kneel)
     const yaw = -side * (0.28 - amount * 0.21)
-    if (stairs && fold < .35) {
+    if (stairs && onSteps && fold < .35) {
       const vz = -forward * Math.cos(model.root.rotation.y) - right * Math.sin(model.root.rotation.y)
       const step: XYZ = [...target]
-      plant(model, stairs, step, yaw, up, carry * vz * ramp(.65, 1, amount))
-      target = mix3(step, target, ramp(0, .35, fold))
+      plant(model, stairs, step, yaw, up, carry * vz * ramp(.65, 1, amount), fold)
+      target = mix3(step, target, ramp(.13, .35, fold))
     }
+    target[1] += heel
     model.legs[i].pose(target, [side * 0.23 - i * 0.38 * kneel, 0, -1],
       [-0.38 * up - 0.7 * fold - tilt, yaw, 0])
   }
@@ -146,6 +179,7 @@ export class HeroMotion {
   private shoulder = 0
   private interrupted?: Pose
   private readonly tilt = new Quaternion()
+  private readonly slope = new Quaternion()
 
   update(model: Investigator, duel: Duel, t: number, dt: number, endTime: number, parish?: Parish) {
     const h = duel.hero
@@ -215,6 +249,18 @@ export class HeroMotion {
           }
           pose.torso[1] += this.shoulder * fold
           pose.height += 0.108 * fold * (0.5 - 0.5 * Math.cos(roll))
+          if (stairs) {
+            // Align the rolling body to the average grade under its full
+            // width. At the lower landing span both the flat and slope.
+            const near = stairs.grade(h.z - .85), far = stairs.grade(h.z + .85)
+            const slope = (far - near) / 1.7
+            const { scale } = model.root
+            const normal = this.axis.set(-slope * scale.x * Math.sin(h.yaw), 1, -slope * scale.z * Math.cos(h.yaw))
+            const lift = Math.max(0, (near + far) / 2) + pose.height * (normal.length() - 1)
+            this.slope.setFromUnitVectors(model.root.up, normal.lerp(model.root.up, 1 - fold).normalize())
+            model.pelvis.quaternion.premultiply(this.slope)
+            pose.height += fold * (lift + .078 * ramp(0, .2, Math.abs(slope)))
+          }
           break
         }
         case 'burst': {
@@ -256,6 +302,12 @@ export class HeroMotion {
       model.pelvis.quaternion.slerp(this.tilt, 1 - weight)
     } else this.interrupted = undefined
     this.previous = pose
+    if (stairs && fold < 1) {
+      // Keep the downhill foot within leg reach in the overhead wind-up.
+      const lunge = Math.max(0, pose.height - .86) * ramp(0, .1, Math.abs(lead))
+      const bend = onSteps * (1 - fold) * (.038 + .033 * gait.amount + lunge)
+      pose = liftAxe(model, stairs, { ...pose, height: pose.height - bend }, fold)
+    }
     upperBody(model, pose, false)
     footwork(model, gait, fold, lead, kneel, stairs)
     model.mantle(h.yaw, dt, gait.amount, gait.right, fold)

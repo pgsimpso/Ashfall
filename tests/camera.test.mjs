@@ -249,6 +249,45 @@ test('running across the spillway landing eases the stair wall correction withou
   }
 })
 
+test('an obstructed camera keeps the near plane above the paving and clear of the boots', () => {
+  const duel = Duel.world(gates)
+  const chase = new ChaseCamera()
+  chase.district = true
+  // Engine 7 brazier, street railing, Intake brazier and west cloister.
+  for (const [x, z, yaw, pitch] of [
+    [-3.32, 31.36, -.43, .06], [10.45, 35, 3.829, -.2],
+    [21, -8.76, 2.749, -.2], [-18, -2, .196, -.2],
+  ]) for (const aspect of [1360 / 830, 9 / 20]) {
+    const camera = new PerspectiveCamera(61, aspect)
+    Object.assign(duel.hero, { x, z })
+    duel.viewYaw = yaw
+    duel.viewPitch = pitch
+    chase.update(camera, duel, tick, 0, 0)
+    new Sightline().adjust(camera, duel.hero, duel.height(duel.hero), gates, tick)
+    camera.updateMatrixWorld()
+    for (const side of [-1, 1]) {
+      const corner = new Vector3(side, -1, -1).unproject(camera)
+      assert.ok(corner.y >= 0, 'Near plane cuts through deck at ' + [x, z, aspect])
+    }
+    onScreen(camera, duel.hero, .12)
+    assert.equal(camera.rotation.y, -yaw)
+  }
+  // Sweep past the end of the street railing at 120 degrees per second.
+  // A sudden obstruction must not force a full-height correction in one frame.
+  const camera = new PerspectiveCamera(61, 9 / 20), sight = new Sightline()
+  Object.assign(duel.hero, { x: 0, z: 40 })
+  duel.viewPitch = 0
+  for (let i = 0; i < 180; i++) {
+    const previous = camera.position.y
+    duel.viewYaw = i * Math.PI / 90
+    chase.update(camera, duel, 1 / 60, i / 60, 0)
+    sight.adjust(camera, duel.hero, duel.height(duel.hero), gates, 1 / 60)
+    camera.updateMatrixWorld()
+    if (i) assert.ok(Math.abs(camera.position.y - previous) < .2)
+    assert.ok(new Vector3(0, -1, -1).unproject(camera).y >= 0)
+  }
+})
+
 test('free orbit clears the lift shaft, stair arch and both positions of the shortcut doors', () => {
   const room = new Group()
   const stone = new MeshStandardMaterial()

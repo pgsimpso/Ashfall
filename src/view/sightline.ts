@@ -73,6 +73,7 @@ export class Sightline {
   private pull?: number
   private uphill?: number
   private pitchLimit?: number
+  private lift?: number
 
   adjust(camera: PerspectiveCamera, hero: Point, y: number, gates: GateState, dt: number, locked?: Opponent) {
     const eye = camera.position
@@ -142,9 +143,21 @@ export class Sightline {
     camera.rotation.x = Math.min(camera.rotation.x, this.pitchLimit + lookUp)
     camera.getWorldDirection(forward)
     const depth = Math.max(0, -forward.dot(ray.direction))
-    // A steep downward view puts the helmet closer to the clipping plane.
-    const clearance = Math.max(.22, -forward.y * .52, forward.y * .88)
+    // A steep downward view brings the helmet closer. A low orbit brings
+    // the boots closer, measured from the ray origin at chest height.
+    const clearance = Math.max(.22, -forward.y * .52, .24 + forward.y * 1.4)
     camera.near = Math.max(.065, (distance - this.pull) * depth - Math.max(clearance, free * depth))
+    // An obstruction can push the bottom of the near plane through the
+    // paving. Slide along camera-up so the plane still clears the obstruction
+    // and the player's look direction and depth remain unchanged.
+    const vertical = Math.cos(camera.rotation.x)
+    const drop = Math.tan(camera.fov * Math.PI / 360) * vertical - forward.y
+    const lift = Math.max(0, camera.near * drop + .02 - eye.y)
+    const previous = this.lift ?? lift
+    this.lift = Math.min(previous + 6 * dt, lerp(previous, lift, damp))
+    camera.translateY(this.lift / vertical)
+    // While the lens eases up, keep the near edge just above the slab.
+    if (drop > 0) camera.near = Math.min(camera.near, (eye.y - .01) / drop)
     camera.updateProjectionMatrix()
   }
 }
