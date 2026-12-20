@@ -41,6 +41,32 @@ export function sequence(t: number, ...keys: Key[]) {
   return keys[keys.length - 1][1]
 }
 
+// Continuous velocity at an authored pose, including the exact frame of
+// contact. Harmonic tangents slow at a reversal without overshooting a key.
+export function curve(t: number, ...keys: Key[]): Pose {
+  let index = 1
+  while (index < keys.length - 1 && t > keys[index][0]) index++
+  const [ta, a] = keys[index - 1], [tb, b] = keys[index]
+  const [tp, p] = keys[index - 2] ?? [ta - 1, a]
+  const [tn, n] = keys[index + 1] ?? [tb + 1, b]
+  const span = tb - ta, u = clamp((t - ta) / span)
+  const tangent = (x: number, y: number) => x * y > 0 ? 2 * x * y / (x + y) : 0
+  function channel(prev: number, start: number, end: number, next: number) {
+    const slope = (end - start) / span
+    const enter = tangent((start - prev) / (ta - tp), slope)
+    const leave = tangent(slope, (next - end) / (tn - tb))
+    return lerp(start, end, smooth(u)) + span * u * (1 - u) * lerp(enter, -leave, u)
+  }
+  function vector(k: Exclude<keyof Pose, 'height'>): XYZ {
+    const axis = (i: number) => channel(p[k][i], a[k][i], b[k][i], n[k][i])
+    return [axis(0), axis(1), axis(2)]
+  }
+  return {
+    height: channel(p.height, a.height, b.height, n.height),
+    torso: vector('torso'), head: vector('head'), left: vector('left'), right: vector('right'), grip: vector('grip'),
+  }
+}
+
 type Strider = { yaw: number; vx: number; vz: number }
 export class Gait {
   private body?: Strider

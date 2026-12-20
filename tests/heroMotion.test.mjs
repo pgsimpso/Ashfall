@@ -96,6 +96,32 @@ test('boots land on the actual treads walking up, down and across each flight', 
   }
 })
 
+test('sprinting from a tread onto a landing never drops the ankle a full riser in a tick', () => {
+  for (const [flight, yaw, ticks] of [[steps, Math.PI, 145], [descent, -Math.PI / 8, 32]]) {
+    const game = new Parish()
+    const motion = new HeroMotion()
+    game.duel.viewYaw = yaw
+    Object.assign(game.hero, { yaw, x: flight.x, z: (flight.z1 + flight.z2) / 2 })
+    let last
+    for (let i = 0; i < ticks; i++) {
+      game.step({ right: 0, forward: 1, sprint: true })
+      motion.update(model, game.duel, i * tick, tick, 0, game)
+      const boot = model.legs[1].end
+      const ankle = world(boot)
+      ankle.y += game.height
+      if (last) {
+        assert.ok(Math.abs(ankle.y - last.y) < .1)
+        assert.ok(Math.abs(ankle.z - last.z) < .12)
+      }
+      for (const z of [-.206, .075]) {
+        const sole = boot.localToWorld(new Vector3(0, -.106, z))
+        assert.ok(sole.y + game.height > flight.height(sole.z) - .006)
+      }
+      last = ankle
+    }
+  }
+})
+
 test('buffered swings and dodge continue from the last pose without crossing the air pack', () => {
   const duel = new Duel(1, 'roam', () => {})
   const motion = new HeroMotion()
@@ -120,6 +146,104 @@ test('buffered swings and dodge continue from the last pose without crossing the
     duel.events.length = 0
   }
   assert.deepEqual(moves, ['light', 'return', 'cleave', 'roll'])
+})
+
+test('the axe cuts across the target on the hit frame while the leading boot takes the weight', () => {
+  for (const target of [false, true]) for (const command of ['light', 'heavy']) {
+    const duel = new Duel(1, target ? 'fiend' : 'roam', () => {})
+    const motion = new HeroMotion()
+    Object.assign(duel.hero, { x: 0, z: 0, yaw: 0 })
+    Object.assign(duel.fiend, { x: 0, z: -2.1, stun: 5 })
+    duel.elapsed = 5
+    motion.update(model, duel, 0, tick, 0)
+    const strikes = new Set()
+    let plant, previous = world(model.axe.edge)
+    for (let i = 0; i < 196; i++) {
+      if (!i || command === 'light' && [28, 78].includes(i)) duel.command(command)
+      duel.step()
+      motion.update(model, duel, duel.elapsed, tick, 0)
+      const { action, time } = duel.hero
+      const edge = world(model.axe.edge)
+      if (action && time >= actions[action].contact - 1e-6) {
+        const boot = world(model.legs[action === 'return' ? 0 : 1].end)
+        if (!strikes.has(action)) {
+          strikes.add(action)
+          plant = boot
+          const dx = edge.x - previous.x, dy = edge.y - previous.y
+          if (action === 'light') assert.ok(dx < -.1)
+          else if (action === 'return') assert.ok(dx > .1)
+          else assert.ok(dy < -.1)
+          const reach = duel.hero.z - edge.z
+          assert.ok(Math.abs(edge.x) < .15 && edge.y > .8 && edge.y < 1.3, action)
+          assert.ok(target ? reach > 1 && reach < 1.4 : reach > 1.5, action)
+        }
+        if (time < actions[action].contact + .09) {
+          assert.ok(boot.distanceTo(plant) < .004, action)
+          assert.ok(Math.abs(boot.y - .106) < .001)
+        }
+      }
+      previous = edge
+      duel.events.length = 0
+    }
+    assert.deepEqual([...strikes], command === 'heavy' ? ['heavy'] : ['light', 'return', 'cleave'])
+    assert.equal(duel.stats.hits, target ? strikes.size : 0)
+  }
+})
+
+test('a forward dive trails one leg, rolls low over the back and lands on separate boots', () => {
+  const duel = new Duel(1, 'roam', () => {})
+  const motion = new HeroMotion()
+  Object.assign(duel.hero, { x: 0, z: 0, yaw: 0 })
+  motion.update(model, duel, 0, tick, 0)
+  duel.command('roll')
+  const frames = []
+  for (let i = 0; i < 48; i++) {
+    duel.step({ right: 0, forward: 1, sprint: false })
+    motion.update(model, duel, duel.elapsed, tick, 0)
+    const [lead, rear] = model.legs.map(leg => world(leg.end))
+    frames.push({ hip: world(model.pelvis).y, lead, rear })
+    duel.events.length = 0
+  }
+  assert.ok(frames[6].rear.z - frames[6].lead.z > .24)
+  assert.ok(Math.min(...frames.map(f => f.hip)) < .34)
+  assert.ok(frames[25].rear.y < .19 && frames[25].lead.y > .36)
+  assert.ok(frames[37].lead.y < .11 && frames[37].rear.y > .14)
+  assert.ok(frames.at(-1).hip > .9)
+})
+
+test('an interruption at the end of a roll freezes the pose, then braces above the stair treads', () => {
+  for (const flight of [steps, descent]) {
+    const game = new Parish()
+    const { duel, hero } = game
+    const motion = new HeroMotion()
+    for (const foe of duel.foes) foe.health = 0
+    duel.viewYaw = Math.PI
+    Object.assign(hero, { x: flight.x, z: (flight.z1 + flight.z2) / 2, yaw: duel.viewYaw })
+    game.command('roll')
+    const parts = [model.axe.edge, model.head, ...model.legs.map(leg => leg.end)]
+    let frozen, hit = false
+    for (let i = 0; i < 90; i++) {
+      if (i === 35) {
+        frozen = parts.map(node => world(node).sub(world(model.root)))
+        duel.waves.push({ x: hero.x, z: hero.z - .41, radius: .41, hit: false, foe: duel.fiend })
+      }
+      game.step({ right: 0, forward: 1, sprint: false })
+      motion.update(model, duel, i * tick, tick, 0, game)
+      if (hero.action === 'hurt') {
+        hit = true
+        if (!hero.time) {
+          parts.forEach((node, j) => assert.ok(world(node).sub(world(model.root))
+            .distanceTo(frozen[j]) < .005))
+        }
+        for (const leg of model.legs) for (const z of [-.206, .075]) {
+          const sole = leg.end.localToWorld(new Vector3(0, -.106, z))
+          assert.ok(sole.y + game.height > flight.height(sole.z) - .006)
+        }
+      }
+      duel.events.length = 0
+    }
+    assert.ok(hit)
+  }
 })
 
 // The low point moves from the blade to the pommel loop on diagonal rolls.
@@ -160,6 +284,28 @@ test('the entire axe and helmet clear the floor in each dodge direction', () => 
       duel.events.length = 0
     } while (duel.hero.action)
   }
+})
+
+test('the final collapse settles on the knees with the axe flat and the lantern above the floor', () => {
+  const duel = new Duel()
+  const motion = new HeroMotion()
+  motion.update(model, duel, 0, tick, 0)
+  duel.hero.health = 1
+  duel.waves.push({ x: duel.hero.x, z: duel.hero.z - .3, radius: .3, hit: false, foe: duel.fiend })
+  duel.step()
+  assert.equal(duel.result, 'lose')
+  for (let i = 0; i <= 90; i++) {
+    motion.update(model, duel, i / 60, 1 / 60, i / 60)
+    duel.events.length = 0
+    assert.ok(clearance() > 0)
+    assert.ok(world(model.lamp.lamp).y > .116)
+    for (const leg of model.legs) {
+      const toe = leg.end.localToWorld(new Vector3(0, -.106, -.213))
+      assert.ok(toe.y >= -.004)
+    }
+  }
+  assert.ok(world(model.axe.edge).y < .112)
+  assert.ok(world(model.head).y < .65)
 })
 
 test('heavy swings, chained cleaves and rolls clear the treads on both flights', () => {
