@@ -66,7 +66,7 @@ function enemyMeters() {
       const { node, health } = bars[i]
       health(f.health, f.maxHealth)
       const p = points[i]
-      node.hidden = !p || p.z === 2 || !duel.targetable(f)
+      node.hidden = !p || p.z === 2 || (!f.alerted && !(duel.locked && f === duel.fiend)) || !duel.targetable(f)
       const selected = !node.hidden && duel.locked && f === duel.fiend
       if (node.ariaCurrent !== String(selected)) node.ariaCurrent = String(selected)
       if (node.hidden) return

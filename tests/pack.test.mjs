@@ -17,8 +17,72 @@ function road() {
   return game
 }
 
-test('the pack flanks and staggers contact times while all three hounds attack', () => {
+test('each approach can draw a different hound away without alerting the others', () => {
+  for (const [slot, z] of [[0, 18.5], [1, 23], [2, 14]]) {
+    const game = new Parish(), d = game.duel
+    Object.assign(d.hero, { x: 11, z, yaw: Math.PI / 2 })
+    d.viewYaw = Math.PI / 2
+    for (let i = 0; i < 3 / tick && !d.foes.some(f => f.alerted); i++) {
+      game.step({ ...still, forward: 1 })
+    }
+    const hound = d.foes[slot]
+    assert.ok(hound.alerted)
+    game.acquire()
+    assert.equal(d.fiend, hound, 'lock prioritizes the pursuer over a closer resting hound')
+    for (let i = 0; i < 3 / tick; i++) {
+      game.step({ ...still, forward: i < 1 / tick ? -1 : 0 })
+      assert.deepEqual(d.foes.filter(f => f.alerted), [hound])
+    }
+    assert.ok(hound.sequence > 0)
+    for (const other of d.foes.filter(f => f !== hound)) {
+      assert.equal(distance(other, other.home), 0)
+      assert.equal(other.sequence, 0)
+    }
+  }
+})
+
+test('a ranged pull only wakes the hound that took damage and a solo kill releases lock', () => {
+  const game = new Parish(), d = game.duel
+  Object.assign(d.hero, { x: 13, z: 18.5, yaw: Math.PI / 2 })
+  game.acquire()
+  const [lead, right, left] = d.foes
+  for (let i = 0; i < 2; i++) {
+    game.command('burst')
+    for (let j = 0; j < .75 / tick; j++) game.step(still)
+    if (!i) assert.ok(lead.alerted && lead.health > 0)
+    assert.ok([right, left].every(f => !f.alerted && f.health === f.maxHealth && d.targetable(f)))
+  }
+  assert.equal(lead.health, 0)
+  assert.equal(d.locked, false)
+  assert.equal(d.kind, 'roam')
+  assert.ok(game.alive('road'))
+  assert.ok(d.acquire(), 'the next hound is still available for manual lock')
+})
+
+test('a quiet lock on the flank goes unnoticed until the player makes noise', () => {
+  for (const noise of ['sprint', 'roll', 'light']) {
+    const game = new Parish(), d = game.duel
+    Object.assign(d.hero, { x: 17.1, z: 14.1 })
+    game.acquire()
+    assert.ok(d.locked)
+    for (let i = 0; i < .5 / tick; i++) game.step({ ...still, sprint: true })
+    assert.ok(d.foes.every(f => !f.alerted))
+    if (noise === 'sprint') game.step({ ...still, sprint: true, forward: 1 })
+    else {
+      game.command(noise)
+      game.step(still)
+      game.step(still)
+    }
+    assert.deepEqual(d.foes.filter(f => f.alerted), [d.foes[0]], noise)
+    assert.equal(d.foes[0].health, d.foes[0].maxHealth)
+  }
+})
+
+test('rushing into the pack draws all three, then they flank and stagger contact times', () => {
   const game = road(), d = game.duel
+  d.viewYaw = Math.PI / 2
+  for (let i = 0; i < 1 / tick; i++) game.step({ ...still, forward: 1, sprint: true })
+  assert.ok(d.foes.slice(0, 3).every(f => f.alerted))
   const hits = []
   for (let i = 0; i < 6 / tick; i++) {
     game.step(still)

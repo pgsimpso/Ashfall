@@ -12,6 +12,8 @@ Press **Enter** or move to start. **G** opens the parish map. Use **E** at a pro
 
 Enemies can chase you across the parish and join another fight. You can run past them, double back or operate a gate under pressure. Only the Bell Keeper seals the exits. Movement follows the camera and attacks follow the investigator’s facing. Press **T**, middle click or click the right stick to lock onto a nearby enemy. The diamond marks your target. Move sideways to circle it, or toggle lock again to regain free look.
 
+At the spillway, watch the Glassbacks’ heads. Each hound lifts its muzzle and its glass brightens when it spots you. Approach at a walk and back away as soon as one reacts to draw it out alone. Sprinting, rolling or swinging an axe nearby can attract the others. Locking on is silent.
+
 The campaign opens by default (`?parish`). For an arena fight against the Ash Fiend, choose **Practice duel** in the pause menu or open `?duel`.
 
 | Action | Keyboard and mouse | Standard gamepad |

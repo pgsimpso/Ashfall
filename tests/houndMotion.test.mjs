@@ -6,10 +6,48 @@ import { materials } from '../src/art/materials.ts'
 import { Duel } from '../src/game/duel.ts'
 import { roadPack } from '../src/game/layout.ts'
 import { attacks, tick } from '../src/game/moves.ts'
+import { Parish } from '../src/game/parish.ts'
 import { HeroMotion } from '../src/view/heroMotion.ts'
 import { createHound } from '../src/view/houndMotion.ts'
 
 const position = joint => joint.getWorldPosition(new Vector3())
+
+test('a resting hound lifts its muzzle and brightens its glass without stepping or giving an attack warning', () => {
+  const duel = Duel.world(new Parish().gates)
+  const scene = new Scene(), m = materials(() => new Texture())
+  for (const foe of duel.foes.filter(f => f.kind === 'hound')) {
+    const { model, update } = createHound(scene, m, { value: 0 }, foe.slot)
+    const paws = [model.left, model.right, ...model.legs]
+    const warning = model.weapon.tip.children.find(child => child.isSprite)
+    let glass
+    model.chest.traverse(node => {
+      if (node.material?.isMeshBasicMaterial && node.material.vertexColors) glass = node.material.color
+    })
+    update(duel, 0, tick, 0)
+    const dim = glass.r
+    const planted = paws.map(paw => position(paw.end))
+    let previous = position(model.weapon.tip)
+    for (let i = 1; i <= 420; i++) {
+      foe.alerted = i > 240 && i <= 300
+      assert.equal(update(duel, i * tick, tick, 0), 0)
+      const muzzle = position(model.weapon.tip)
+      assert.ok(muzzle.distanceTo(previous) < .05)
+      previous = muzzle
+      assert.equal(warning.visible, false)
+      for (const [j, paw] of paws.entries()) assert.ok(position(paw.end).distanceTo(planted[j]) < .001)
+      if (i <= 240 || i >= 390) {
+        assert.ok(muzzle.y > .4 && muzzle.y < .65)
+        assert.equal(glass.r, dim)
+      } else if (i >= 260 && i <= 300) {
+        assert.ok(muzzle.y > .85)
+        assert.ok(glass.r > dim * 1.5)
+      }
+    }
+    Object.assign(foe, { alerted: true, attack: 'pounce', time: attacks.pounce.contact - .2 })
+    update(duel, 4, tick, 0)
+    assert.equal(warning.visible, true)
+  }
+})
 
 test('a crowded hound keeps its muzzle clear of the investigator through axe impacts and hit-stop', () => {
   const scene = new Scene(), m = materials(() => new Texture()), clock = { value: 0 }

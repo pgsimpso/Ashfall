@@ -51,8 +51,8 @@ export type EnemyId = keyof typeof enemies
 export const enemyIds = Object.keys(enemies) as EnemyId[]
 export const roadPack = [
   enemies.road,
-  { x: 22.7, y: -3, z: 21.8, yaw: -1.09 },
-  { x: 23.4, y: -3, z: 15.65, yaw: -2.04 },
+  { x: 22.7, y: -3, z: 21.8, yaw: -1.27 },
+  { x: 23.4, y: -3, z: 15.65, yaw: -.74 },
 ] as const
 
 export function inside(p: Point, x1: number, x2: number, z1: number, z2: number) {

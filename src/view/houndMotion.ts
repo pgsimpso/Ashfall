@@ -15,7 +15,7 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
   const tempo = slot === 1 ? 1.14 : slot === 2 ? .87 : 1
   let previous: Duel | undefined, attack: Attack | null = null
   let phase = 0, trot = 0, at = 0, forward = 1, right = 0
-  let facing = 0, bank = 0, pivot = 0
+  let facing = 0, bank = 0, pivot = 0, attention = 0
 
   function update(duel: Duel, time: number, dt: number, endTime: number, f = duel.foes[slot]) {
     const t = time * tempo + slot * .637
@@ -23,6 +23,7 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
       previous = duel
       phase = trot = bank = pivot = 0
       facing = f.yaw
+      attention = f.alerted ? 1 : 0
       forward = 1
       right = 0
       attack = null
@@ -30,6 +31,10 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     // Freeze an interrupted strike and drop out of it, even halfway through a spin.
     const dead = f.health <= 0
     const down = dead || f.stun > 0
+    // Each animal lifts its head quickly when it notices the hunter, then
+    // returns to scenting slowly once the pursuit ends.
+    if (!dead) attention = clamp(attention + dt * (f.alerted || f.attack ? 1 / .15 : -1 / .62))
+    const resting = ramp(1, 0, attention)
     const stagger = staggerDuration - f.stun
     const age = dead ? endTime + (f.stun > 0 ? Math.min(stagger, .31) : 0) : stagger
     if (!down) {
@@ -104,7 +109,7 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     tail.flare.visible = tail.flare.material.opacity > 0
     model.weapon.tip = attack === 'tail' ? tail.tip : tip
     const pulseLight = .15 * Math.sin(clock.value * 4.9 + slot)
-    glass.color.copy(tint).multiplyScalar((1.58 + pulseLight + warning * 3) * (1 - collapse))
+    glass.color.copy(tint).multiplyScalar((1.58 - .68 * resting + pulseLight + warning * 3) * (1 - collapse))
 
     const hop = .21 * Math.sin(Math.PI * ramp(-.29, .29, at)) * lash
     const lift = .588 * spring + hop
@@ -117,6 +122,8 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     // This starts before hit-stop, but releases for the hound's own strike.
     const crowd = ramp(2.55, 1.85, distance(f, duel.hero)) * ramp(.44, .94, Math.cos(f.yaw - bearing(f, duel.hero)))
     const tuck = crowd * (attack ? 1 - pulse(-.34, -.15, .09, .38) : 1) * (1 - collapse) * (1 - crouch)
+    const reaction = down ? age : attack ? f.time : 0
+    const sniff = resting * (1 - ramp(0, .12, reaction)) * (1 - trot) * (1 - crowd) * (1 - stairs)
     const load = strideWave * .06 - .067 * bank + lead * (.09 * crouch - .087 * brace + .12 * flinch)
     const height = 1.105 + .017 * breath - .11 * stalk - .078 * trot * Math.cos(Math.PI * phase) ** 2
       - (attack === 'pounce' ? .299 : .234) * crouch - .117 * snap - .158 * brace + .05 * recoil
@@ -128,11 +135,12 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     model.pelvis.position.set(load, height + lift, .39 + shift)
     model.chest.rotation.set(
       -.086 + .019 * breath - .096 * stalk - .145 * crouch + .283 * launch - .095 * brace
-        + .103 * recoil + .137 * flinch - .071 * fall + .135 * collapse,
+        + .103 * recoil + .137 * flinch - .071 * fall + .135 * collapse - .128 * sniff,
       .12 * strideWave - .19 * bank + lead * (twist + .05 * snap),
       .098 * strideWave - .226 * bank + lead * (.148 * twist - .267 * flinch) - .2 * fall - .63 * collapse, 'YXZ')
     model.head.rotation.set(
-      -.172 + .415 * gape + .177 * flinch + .114 * snap + .144 * fall + .09 * stalk - .147 * recoil - .112 * tuck,
+      -.172 + .415 * gape + .177 * flinch + .114 * snap + .144 * fall + .09 * stalk - .147 * recoil - .112 * tuck
+        - (.243 + .052 * Math.sin(8.4 * t)) * sniff,
       .105 * Math.sin(t * 1.63) * (1 - snap) * (1 - fall) * (1 - .82 * tuck)
         - model.chest.rotation.y + lead * (.264 * recoil + .14 * flinch + .49 * tuck),
       .14 * Math.sin(t * 1.1) * (1 - fall) + lead * (.65 * snap - .32 * recoil) - .32 * fall, 'YXZ')

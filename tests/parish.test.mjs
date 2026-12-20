@@ -25,7 +25,7 @@ test('a hound noticing you preserves the queued action, camera and free movement
     assert.equal(world.locked, false)
     assert.equal(world.viewYaw, .9)
     assert.equal(game.hero.action, action)
-    assert.equal(world.foes.filter(f => f.alerted).length, 3)
+    assert.deepEqual(world.foes.filter(f => f.alerted), [world.foes[0]])
   }
 })
 

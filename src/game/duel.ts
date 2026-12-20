@@ -191,11 +191,11 @@ export class Duel {
     return f.health > 0 && (!this.inWorld || (distance(this.hero, f) <= 12 && this.clear(this.hero, f)))
   }
 
-  private selectNearest(alertOnly = false) {
+  private selectNearest(eligible = (f: Foe) => this.targetable(f)) {
     let nearest = Infinity
     this.foes.forEach((f, i) => {
       const gap = distance(this.hero, f)
-      if (gap < nearest && (alertOnly ? f.health > 0 && f.alerted : this.targetable(f))) {
+      if (gap < nearest && eligible(f)) {
         nearest = gap
         this.selected = i
       }
@@ -204,18 +204,21 @@ export class Duel {
   }
 
   acquire() {
-    if (this.result || !this.selectNearest()) return false
+    if (this.result) return false
+    if (!this.selectNearest(f => f.alerted && this.targetable(f)) && !this.selectNearest()) return false
     this.locked = true
     return true
   }
 
   private updateTarget() {
     const old = this.fiend
-    if (this.locked && !this.targetable(old) && !this.selectNearest()) {
+    // A manual lock may pick out a resting hound. An automatic handoff
+    // should only track someone already in the fight.
+    if (this.locked && !this.targetable(old) && !this.selectNearest(f => f.alerted && this.targetable(f))) {
       this.viewYaw = bearing(this.hero, old)
       this.locked = false
     }
-    if (!this.locked) this.selectNearest(true)
+    if (!this.locked) this.selectNearest(f => f.alerted && f.health > 0)
   }
 
   cycleTarget(direction: number) {
@@ -256,23 +259,25 @@ export class Duel {
   private alert(f: Foe) {
     f.alerted = true
     f.memory = 5.25
-    if (f.kind === 'hound') {
-      for (const other of this.foes) {
-        if (other.kind === 'hound' && other.health > 0 && distance(f, other) < 10 && this.clear(f, other)) {
-          other.alerted = true
-          other.memory = 5.25
-        }
-      }
-    }
   }
 
-  private sense() {
+  private sense(input: Move) {
+    const h = this.hero
+    // A careful approach can skirt a hound's gaze. Sprinting on wet stone
+    // or fighting next to a resting animal carries beyond its blind side.
+    const fighting = h.action && (h.action === 'roll' || actions[h.action].damage > 0)
+    const running = !h.action && input.sprint && this.canSprint && Math.hypot(input.forward, input.right) > .6
+    const hearing = fighting ? 5.5 : running ? 6.15 : 3.15
     for (const f of this.foes) {
       if (f.health <= 0) continue
-      const reach = f.alerted ? 16 : f.kind === 'hound' ? 6.23 : f.kind === 'fiend' ? 10.9 : 7.4
-      if (distance(f, this.hero) <= reach && this.clear(f, this.hero)) {
-        if (!f.alerted) this.alert(f)
-        f.memory = 5.25
+      const gap = distance(f, h)
+      let reach = f.alerted ? 16 : f.kind === 'fiend' ? 10.9 : 7.4
+      if (!f.alerted && f.kind === 'hound') {
+        const facing = Math.abs(angleDelta(f.yaw, bearing(f, h))) <= .71
+        reach = facing ? 6.23 : hearing
+      }
+      if (gap <= reach && this.clear(f, h)) {
+        this.alert(f)
       } else if (f.alerted) {
         f.memory -= tick
         if (f.memory <= 0 && !f.attack) f.alerted = false
@@ -291,7 +296,7 @@ export class Duel {
     this.elapsed += tick
     const h = this.hero, h0 = position(h)
     for (const f of this.foes) if (f.health <= 0) f.deathTime += tick
-    if (this.inWorld) this.sense()
+    if (this.inWorld) this.sense(interacting ? still : input)
     if (interacting) {
       this.buffered = null
       h.immune = Math.max(h.immune, 2 * tick)
