@@ -1,7 +1,8 @@
 import type { Duel } from '../game/duel.ts'
 import { clamp, lerp, ramp } from '../game/math.ts'
 import { actions } from '../game/moves.ts'
-import { blend, curve, type Pose } from './motion.ts'
+import { take } from './capture.ts'
+import { blend, curve, elbowBlend, type Pose } from './motion.ts'
 
 export type Cut = 'light' | 'return' | 'cleave' | 'heavy'
 
@@ -50,6 +51,7 @@ const chop: Pose = {
   height: .724, torso: [-.692, .322, -.138], head: [.519, -.288, .131],
   left: [-.765, .224, .154], right: [.088, .553, -1.091], grip: [.095, 1.645, -1.687],
 }
+const diagonal: Pose = { ...chop, torso: [-.603, .536, .007], grip: [.494, 1.529, -1.725] }
 const low: Pose = {
   height: .654, torso: [-.911, .537, -.147], head: [.594, -.451, .13],
   left: [-.792, .39, .264], right: [-.078, .128, -.991], grip: [.03, 1.836, -2.404],
@@ -63,7 +65,9 @@ export function recovery(combo: number, idle: Pose) {
   return blend(idle, combo === 1 ? coil : high, .73)
 }
 
-export function swing(cut: Cut, time: number, start: Pose, idle: Pose) {
+// The axe is longer than the performer's prop, and the off hand has to
+// carry a lantern. Keep socket orientation and clearance guides in rig space.
+function axeGuide(cut: Cut, time: number, start: Pose, idle: Pose) {
   const { contact, duration } = actions[cut]
   const at = time - contact, end = duration - contact
   switch (cut) {
@@ -79,7 +83,7 @@ export function swing(cut: Cut, time: number, start: Pose, idle: Pose) {
     case 'cleave':
       return curve(at, [-contact, start],
         [-.108, { ...raised, height: .9, torso: [.054, -.796, .122], right: [.632, .991, -.01], grip: [.28, .724, -.136] }],
-        [0, { ...chop, torso: [-.603, .536, .007], grip: [.494, 1.529, -1.725] }],
+        [0, diagonal],
         [.068, { ...low, right: [-.297, .159, -.896], grip: [.39, 2.138, -2.39] }], [.189, pull], [end, idle])
     case 'heavy': {
       // A heavy buffered after a leftward cut lifts in front of the chest
@@ -93,6 +97,67 @@ export function swing(cut: Cut, time: number, start: Pose, idle: Pose) {
         [0, chop], [.07, low], [.143, { ...low, head: [.756, -.427, .109] }], [.252, pull], [end, idle])
     }
   }
+}
+
+// CMU 02_08 turns directly from the forehand into the return. Register
+// the crossing of the centre line. Peak speed comes later on the return.
+// CMU 79_01 takes longer to load than to come down. Compress that gather
+// into the wind-up, keeping the release close to its native 120 Hz.
+function register(name: 'sword' | 'chop', hit: number, target: Pose, rate?: number) {
+  return { name, hit, target, rate, impact: take(name, hit) }
+}
+
+const strokes = {
+  light:  register('sword', 223, slash, 700),
+  return: register('sword', 360, backhand, 710),
+  cleave: register('chop', 125, diagonal),
+  heavy:  register('chop', 125, chop),
+}
+
+function stroke(cut: Cut, time: number) {
+  const { name, hit, rate, target, impact } = strokes[cut]
+  const at = time - actions[cut].contact
+  const sweep = name === 'sword'
+  const frame = hit + at * (rate ?? 116 + 392 * Math.abs(at))
+  const fade = sweep ? ramp(.055, .15, at) : ramp(.104, .237, at)
+  const weight = ramp(sweep ? .021 : .042, sweep ? .08 : .151, time) * (1 - fade)
+  return { sample: take(name, frame), impact, weight, sweep, target }
+}
+
+export function swing(cut: Cut, time: number, start: Pose, idle: Pose) {
+  const p = axeGuide(cut, time, start, idle)
+  const { sample, impact, weight, sweep, target } = stroke(cut, time)
+  if (!weight) return p
+  const turn = sample.torso[1] - impact.torso[1]
+  const bend = sample.torso[0] - impact.torso[0]
+  const x = sample.right[0] - impact.right[0]
+  const y = sample.right[1] - impact.right[1]
+  const z = sample.right[2] - impact.right[2]
+  // Warp around the hit pose so the blade still intersects the opponent
+  // when the damage event fires, before the close-range elbow correction.
+  const w = weight * .8
+  // Drop the forehand and keep the wrist forward across the body so
+  // the elbow can bend even in a clinch. Ease off the vertical stretch
+  // below an overhead strike to keep the blade clear of the floor.
+  const across = sweep ? 1.1 * x : 1.4 * x + (cut === 'cleave' ? .55 * y : 0)
+  const lift = sweep ? -.63 * y + (cut === 'light' ? -.45 * x * x : .53 * x)
+    : (.75 + .53 * ramp(0, .28, y)) * y
+  const depth = sweep ? 1 - .5 * ramp(0, .44, -x) : 2.3
+  p.right[0] = lerp(p.right[0], target.right[0] + across, w)
+  p.right[1] = lerp(p.right[1], target.right[1] + lift, w)
+  p.right[2] = lerp(p.right[2], target.right[2] + z * depth, w)
+  p.torso[0] = lerp(p.torso[0], target.torso[0] + bend * (sweep ? 1 : 1.63), w)
+  p.torso[1] = lerp(p.torso[1], target.torso[1] + turn * (sweep ? .95 : 1.8), w)
+  p.torso[2] += weight * .48 * (sample.torso[2] - impact.torso[2])
+  p.head[0] = lerp(p.head[0], target.head[0] + sample.head[0] - impact.head[0], weight * .48)
+  p.head[1] = lerp(p.head[1], target.head[1] + sample.head[1] - impact.head[1], weight * .56)
+  p.head[2] += weight * .4 * (sample.head[2] - impact.head[2])
+  p.height += weight * (sample.height - impact.height)
+  p.left[1] = lerp(p.left[1], target.left[1] + sample.left[1] - impact.left[1], weight * .45)
+  Object.assign(p, elbowBlend(p, {
+    elbowR: sample.elbowR, elbowL: sample.elbowL, elbows: sweep ? .26 : .39,
+  }, weight))
+  return p
 }
 
 // At full reach the arm straightens. In a clinch, bend the elbow
@@ -132,7 +197,9 @@ export function lungeFor(cut: Cut, time: number, advance: number, scale: number,
   const progress = ramp(0, contact + .05, time)
   const travel = clamp(advance, 0, step) / scale
   const length = planted ?? Math.min(step / scale, travel / Math.max(.01, progress))
-  return { cut, time, travel, progress, length, planted: progress >= .79 ? length : undefined }
+  const { sample, impact, weight } = stroke(cut, time)
+  const sway = (sample.sway - impact.sway) * weight * .48
+  return { cut, time, travel, progress, length, sway, planted: progress >= .79 ? length : undefined }
 }
 
 export function attackStep(lunge: ReturnType<typeof lungeFor>, stairs: number, side: number) {

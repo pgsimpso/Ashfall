@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, MeshStandardMaterial, Vector3 } from 'three'
+import { Group, Line3, MeshStandardMaterial, Vector3 } from 'three'
 import { investigator } from '../src/art/investigator.ts'
 import { Duel } from '../src/game/duel.ts'
 import { actions, tick } from '../src/game/moves.ts'
@@ -65,6 +65,56 @@ test('both boots stay planted through ground contact at walking and sprint speed
   }
 })
 
+test('a short analog stride stays grounded at partial speed on both sides', () => {
+  const speed = 1.1
+  for (const fps of [30, 60, 120]) {
+    const duel = new Duel(1, 'roam')
+    const motion = new HeroMotion()
+    const planted = new Set()
+    let support
+    for (let i = 0; i < fps * 3; i++) {
+      Object.assign(duel.hero, { yaw: 0, z: -speed * i / fps, vz: -speed })
+      motion.update(model, duel, i / fps, 1 / fps, 0)
+      if (i < fps) continue
+      const ankles = model.legs.map(leg => world(leg.end))
+      assert.ok(Math.min(...ankles.map(a => a.y)) < .121)
+      if (motion.gait.step) {
+        const side = motion.gait.step > 0 ? 1 : 0
+        planted.add(side)
+        support = { side, at: i, anchor: ankles[side] }
+      }
+      if (support && i - support.at < fps * .4) {
+        assert.ok(ankles[support.side].distanceTo(support.anchor) < .003)
+      }
+    }
+    assert.equal(planted.size, 2)
+  }
+})
+
+test('locked sprints keep opposite boots apart and swing the lantern outside the knee', () => {
+  const near = new Vector3()
+  for (const degrees of [0, 10, 120, 300]) {
+    const yaw = degrees * Math.PI / 180
+    const vx = 5.35 * Math.sin(yaw), vz = -5.35 * Math.cos(yaw)
+    const duel = new Duel(1, 'watch'), motion = new HeroMotion()
+    for (let i = 0; i < 240; i++) {
+      const x = vx * i * tick, z = vz * i * tick
+      Object.assign(duel.hero, { yaw: 0, x, z, vx, vz })
+      Object.assign(duel.fiend, { x, z: z - 3 })
+      motion.update(model, duel, i * tick, tick, 0)
+      if (i < 90) continue
+      const [left, right] = model.legs
+      assert.ok(world(left.end).distanceTo(world(right.end)) > .16, degrees + '° ankle separation')
+      const lamp = world(model.lamp.lamp)
+      const thigh = new Line3(world(left.upper), world(left.lower))
+      const shin = new Line3(world(left.lower), world(left.end))
+      for (const bone of [thigh, shin]) {
+        assert.ok(bone.closestPointToPoint(lamp, true, near).distanceTo(lamp) > .21, degrees + '° lantern')
+      }
+    }
+  }
+})
+
 test('boots land on the actual treads walking up, down and across each flight', () => {
   for (const flight of [steps, descent]) for (const yaw of [0, Math.PI, Math.PI / 2]) {
     const game = new Parish()
@@ -118,6 +168,29 @@ test('sprinting from a tread onto a landing never drops the ankle a full riser i
         assert.ok(sole.y + game.height > flight.height(sole.z) - .006)
       }
       last = ankle
+    }
+  }
+})
+
+test('a sprinting boot leaves the tread smoothly between rendered frames', () => {
+  for (const flight of [descent, steps]) for (const yaw of [0, Math.PI]) {
+    const game = new Parish(), motion = new HeroMotion()
+    game.duel.viewYaw = yaw
+    const middle = (flight.z1 + flight.z2) / 2
+    Object.assign(game.hero, { yaw, x: flight.x, z: middle + Math.cos(yaw) * 2.325 })
+    const previous = []
+    for (let frame = 0; frame < 51; frame++) {
+      for (let i = 0; i < 2; i++) game.step({ right: 0, forward: 1, sprint: true })
+      motion.update(model, game.duel, frame / 60, 1 / 60, 0, game)
+      for (const [i, leg] of model.legs.entries()) {
+        const ankle = world(leg.end)
+        ankle.y += game.height
+        if (previous[i]) {
+          const travel = ankle.distanceTo(previous[i])
+          assert.ok(travel < .24, 'boot jumped ' + travel + ' m in a frame')
+        }
+        previous[i] = ankle
+      }
     }
   }
 })

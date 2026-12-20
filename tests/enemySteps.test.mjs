@@ -71,3 +71,78 @@ test('roaming enemies plant each boot or paw on both flights, then return to lev
   draw(duel, time, 1 / 60, 0)
   assert.equal(body.pelvis.quaternion.w, 1)
 })
+
+test('the guards and Fiend carry their last stride into a windup on stairs', () => {
+  const parish = new Parish()
+  const draw = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, parish)
+  for (const [id, flight, direction, distance] of [
+    ['fiend', steps, -1, 3.9], ['fiend', descent, 1, 3.9],
+    ['east', steps, -1, 4.83], ['east', descent, 1, 4.83],
+    ['west', steps, 1, 4.74], ['west', descent, -1, 4.71],
+  ]) {
+    const duel = parish.duel = Duel.world(parish.gates)
+    const index = duel.foes.findIndex(foe => foe.id === id)
+    const foe = duel.foes[index], middle = (flight.z1 + flight.z2) / 2
+    for (const other of duel.foes) if (foe !== other) other.health = 0
+    Object.assign(duel.hero, { x: flight.x, z: middle + direction * 3.6 })
+    Object.assign(foe, { x: flight.x, z: middle - direction * distance,
+      yaw: direction < 0 ? 0 : Math.PI, alerted: true, memory: 10 })
+    let previous
+    for (let frame = 0; frame < 240; frame++) {
+      duel.step()
+      duel.step()
+      const { model } = draw(duel, frame / 60, 1 / 60, 0).actors[index]
+      const points = [world(model.head), ...model.legs.map(leg => world(leg.end))]
+      if (previous) {
+        const movement = Math.max(...points.map((p, i) => p.distanceTo(previous[i])))
+        assert.ok(movement < (foe.attack ? .13 : .21), id + ' moved ' + movement + ' m in one frame during ' + (foe.attack ?? 'approach'))
+      }
+      for (const leg of model.legs) checkToes(leg.end, flight, parish.height)
+      previous = points
+      if (foe.attack && foe.time > .32) break
+    }
+    assert.ok(foe.attack, id + ' never began an attack')
+  }
+})
+
+test('the Fiend lands the mace on either grade without burying its flanges or snapping between treads', () => {
+  const parish = new Parish()
+  const duel = parish.duel = Duel.world(parish.gates)
+  const foe = duel.foes.find(f => f.kind === 'fiend')
+  const draw = createEnemies(new Scene(), new Group(), materials(() => new Texture()), { value: 0 }, parish)
+  for (const flight of [steps, descent]) {
+    const middle = (flight.z1 + flight.z2) / 2
+    Object.assign(duel.hero, { x: flight.x, z: middle })
+    for (const attack of ['slam', 'leap', 'nova', 'rage', 'sweep', 'return']) {
+      const strike = attacks[attack]
+      for (const yaw of [0, Math.PI / 4, 3 * Math.PI / 4, Math.PI]) {
+        let previous
+        const treads = Array.from({ length: 21 }, (_, i) => middle + (i - 10) * .02)
+        for (const z of [...treads, flight.z1 - 1.8, flight.z2 + 1.8]) {
+          Object.assign(foe, { x: flight.x, z, yaw, attack, time: strike.contact, stride: strike.step })
+          const { actors } = draw(duel, strike.contact, 1 / 120, 0)
+          const model = actors[duel.foes.indexOf(foe)].model
+          const tip = world(model.weapon.tip)
+          if (previous && z > flight.z1 && z < flight.z2) {
+            assert.ok(tip.distanceTo(previous) < .05, attack + ' jumped between treads')
+          }
+          previous = tip
+          let gap = Infinity
+          model.right.end.updateWorldMatrix(true, true)
+          model.right.end.traverse(node => {
+            if (!node.isMesh || node.material.transparent) return
+            const points = node.geometry.getAttribute('position')
+            for (let i = 0; i < points.count; i++) {
+              vertex.fromBufferAttribute(points, i).applyMatrix4(node.matrixWorld)
+              gap = Math.min(gap, vertex.y + parish.height - flight.height(vertex.z))
+            }
+          })
+          assert.ok(gap >= 0, attack + ' buried the mace by ' + -gap)
+          if (attack !== 'sweep' && attack !== 'return') {
+            assert.ok(gap <= Math.abs(flight.rise), attack + ' missed the tread by ' + gap)
+          }
+        }
+      }
+    }
+  }
+})

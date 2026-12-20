@@ -62,6 +62,7 @@ export class HeroMotion {
   private readonly normal = new Vector3()
   private rollAngle = 0
   private landed = false
+  private rolling = false
   private swingX = 0
   private swingZ = 0
   private readonly tilt = new Quaternion()
@@ -79,25 +80,29 @@ export class HeroMotion {
     balance.right[1] += .029 * Math.cos(t * 2.3) * this.engagement
     const idle = blend(balance, ready, turn * (1 - gait.amount))
     gait.walk(idle)
-    const sprint = ramp(.30, .36, gait.travel) * gait.amount
-    // Compress on the planted leg and extend during flight. The arms
-    // counter the stride with a slight delay at the wrist.
-    const drive = Math.cos(gait.phase - .316), w = gait.amount
-    const impact = Math.sin(gait.phase * 2)
-    idle.height -= w * (.057 * impact + .008) + sprint * (.019 + .018 * impact)
-    idle.torso[0] -= (.148 + .036 * impact) * sprint * gait.forward
-    idle.torso[1] += .133 * gait.right * w - .091 * drive * sprint
-    idle.torso[2] -= .061 * drive * sprint + .082 * gait.right * w
-    idle.head[0] += .134 * sprint * gait.forward
-    idle.head[1] += .099 * drive * sprint - .145 * gait.right * w
-    idle.left[0] -= .045 * w
-    idle.left[1] += (.183 + .057 * drive) * sprint + .04 * onSteps
-    idle.left[2] -= (.034 + .094 * drive) * sprint
-    idle.right[0] += .044 * w
-    idle.right[1] += (.197 - .13 * drive) * sprint + .095 * onSteps
-    idle.right[2] += (.145 * drive - .074) * sprint
-    idle.grip[1] += .361 * sprint * drive
-    idle.grip[2] += .25 * onSteps + (.082 - .369 * drive) * sprint
+    const { amount: w, sample: m, run, sprint } = gait
+    const drive = clamp((m.right[2] + .16) * 4.94, -1, 1)
+    idle.height -= sprint * .011
+    idle.torso[0] -= .146 * sprint * gait.forward
+    idle.torso[1] += .133 * gait.right * w + .42 * (m.torso[1] + .052) * sprint
+    idle.torso[2] -= .065 * gait.right * w
+    idle.head[0] += .17 * sprint * gait.forward
+    idle.head[1] -= .145 * gait.right * w + .34 * (m.torso[1] + .052) * sprint
+    // Route the bare-handed runner's arm swing outside the thigh armour.
+    // The lantern rides high on its bail, the longer axe trails the elbow.
+    const pump = run * w
+    idle.left[0] = lerp(idle.left[0], -.437 + .41 * (m.left[0] + .157), pump)
+    idle.left[0] -= (.084 + .086 * Math.abs(gait.right)) * w
+    idle.left[1] = lerp(idle.left[1], m.left[1] * .81 - .072 + .087 * sprint, pump) + .04 * onSteps
+    idle.left[2] = lerp(idle.left[2], m.left[2] * 1.62 + .124, pump)
+    idle.right[0] = lerp(idle.right[0], .404 + .63 * (m.right[0] - .235), pump)
+    idle.right[1] = lerp(idle.right[1], m.right[1] * 1.25 - .054 + .12 * sprint, pump) + .095 * onSteps
+    idle.right[2] = lerp(idle.right[2], m.right[2] * 1.47 + .031, pump)
+    idle.elbowL = [m.elbowL[0] - .104, m.elbowL[1], m.elbowL[2]]
+    idle.elbowR = [m.elbowR[0] + .093, m.elbowR[1], m.elbowR[2]]
+    idle.elbows = .88 * w
+    idle.grip[1] += .352 * sprint * drive
+    idle.grip[2] += .25 * onSteps + (.113 - .334 * drive) * sprint
     return { idle, sprint }
   }
 
@@ -123,13 +128,24 @@ export class HeroMotion {
     }
     model.root.position.set(h.x, 0, h.z)
     model.root.rotation.y = -h.yaw
-    if (damage) this.tilt.copy(model.pelvis.quaternion)
+    if (active !== 'hurt') this.rolling = active === 'roll'
+    const interrupted = active === 'hurt' && this.rolling
+    const defeated = duel.result === 'lose'
+    const blendTime = defeated ? endTime : h.time
+    if (damage) {
+      this.tilt.copy(model.pelvis.quaternion)
+      // The tuck's supporting point may be the tank, lamp or either boot.
+      // Start the reaction at the actual supported height.
+      if (interrupted && this.previous) this.windup = { ...this.previous, height: this.hips.y }
+    }
     // The hit freeze preserves an interrupted roll, including its foot
     // plants and tilt. Resume the reaction when simulation time advances.
-    if (active === 'hurt' && h.time === 0 && !duel.result && this.previous) {
+    if (active === 'hurt' && !blendTime && this.previous) {
+      if (interrupted && stairs) model.pelvis.position.y = rollHeight(model, model.root.up, 0, stairs)
       gait.step = 0
       return
     }
+    const lastHeight = model.pelvis.position.y
     model.pelvis.quaternion.identity()
     model.pelvis.position.set(0, 0, 0)
     let lunge: Lunge | undefined, recoil: Recoil | undefined
@@ -144,7 +160,6 @@ export class HeroMotion {
       this.pushOff = undefined
     }
     const start = this.windup ?? idle
-    const defeated = duel.result === 'lose'
     if (active && !defeated) {
       const { contact, duration } = actions[active]
       const time = h.time + (duel.result === 'win' ? endTime : 0)
@@ -166,6 +181,7 @@ export class HeroMotion {
           const recover = 1 - ramp(contact + .055, duration, time)
           const transfer = (active === 'return' ? -1 : 1) * (1 - onSteps * .7)
           model.pelvis.position.x = transfer * recover * (.122 * shift - .049 * ramp(0, .35 * contact, time))
+            + lunge.sway * (1 - onSteps * .7)
           model.pelvis.position.z = (.053 * this.pressure - .067) * recover * shift
           break
         }
@@ -180,7 +196,8 @@ export class HeroMotion {
             gait.step = roll.lead
             this.landed = true
           }
-          model.pelvis.quaternion.setFromAxisAngle(this.axis.set(roll.forward, 0, roll.side), -roll.spin)
+          model.pelvis.rotation.y = -roll.pivot
+          model.pelvis.quaternion.multiply(this.slope.setFromAxisAngle(this.axis.set(roll.forward, 0, roll.side), -roll.spin))
           if (stairs) {
             // Align the rolling body to the average grade under its full
             // width. At the lower landing span both the flat and slope.
@@ -265,7 +282,9 @@ export class HeroMotion {
       pose = blend(idle, recovery(h.combo, idle), ramp(comboWindow / 2, comboWindow, h.comboTime))
     }
 
-    const blendTime = defeated ? endTime : h.time
+    if (!active && !defeated) {
+      model.pelvis.position.x = gait.sample.sway * gait.amount * (1 - kneel)
+    }
     if (this.windup && active === 'hurt') {
       model.pelvis.quaternion.slerp(this.tilt, 1 - ramp(0, .053, blendTime))
     }
@@ -296,6 +315,8 @@ export class HeroMotion {
       }
     }
     upperBody(model, pose, false)
+    const hips = gait.amount * (1 - kneel) * (1 - onSteps) * (active ? 1 - ramp(0, .072, blendTime) : 1)
+    model.shiftWeight(gait.sample.yaw * hips, gait.sample.bank * hips)
     this.boots = footwork(model, gait, { fold: roll?.fold ?? 0, lead, kneel, lunge, transition, roll, recoil,
       walk: !active && stairs && !kneel ? { dt, last: this.boots } : undefined,
       collapse: defeated ? endTime : 0 }, stairs)
@@ -303,11 +324,18 @@ export class HeroMotion {
     model.tails.rotation.z = gait.amount * Math.sin(gait.phase) * 0.09
     const { lamp, axe } = model
     const loose = (1 - fold) * (1 - kneel)
+    // The lantern cannot swing in past the lifting knee.
+    const swingLimit = .165 * gait.run * loose
     lamp.hanger.rotation.set(-(defeated ? 1.48 : .66) * fold - .633 * cast - .189 * gait.amount * Math.cos(gait.phase) + this.swingZ * loose,
-      0, Math.sin(t * 1.9) * .059 + .137 * Math.sin(gait.phase) * gait.amount + this.swingX * loose - .104 * loose * (1 - ramp(.03, .32, pose.left[1])))
+      0, Math.sin(t * 1.9) * .059 + .137 * Math.sin(gait.phase) * gait.amount + this.swingX * loose - swingLimit - .104 * loose * (1 - ramp(.03, .32, pose.left[1])))
     if (roll && fold > 0) {
       const load = ramp(.088, .216, roll.phase) * (1 - ramp(.56, .719, roll.phase))
       model.pelvis.position.y = rollHeight(model, this.normal, load) + stepLift
+    } else if (interrupted) {
+      // A stair can stop supporting the rolling body a whole riser at a
+      // time. Settle the weight over the next few frames of the flinch.
+      if (blendTime < .071) model.pelvis.position.y = rollHeight(model, this.normal, 0, stairs)
+      model.pelvis.position.y = Math.max(model.pelvis.position.y, lastHeight - 3.1 * dt)
     }
     model.mantle(h.yaw, dt, gait.amount, gait.right, fold, stairs)
     const power = 0.23 + 0.76 * clamp(h.focus) + cast * 2.4

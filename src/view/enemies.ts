@@ -12,9 +12,11 @@ import { stairPose } from './enemySteps.ts'
 import { FiendMotion } from './fiendMotion.ts'
 import { createHound } from './houndMotion.ts'
 import { createKeeper } from './keeperMotion.ts'
+import type { Gait } from './motion.ts'
 import { createWatch } from './watchMotion.ts'
 
 export interface Actor {
+  gait?: Gait
   model: Rig & { weapon: { tip: Group } }
   target: Group
   visibilityChanged?(visible: boolean): void
@@ -33,7 +35,7 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
         const motion = new FiendMotion()
         const lights = [model.furnace, model.weapon.light].map(light => ({ light, joint: light.parent! }))
         return {
-          model, target: group(model.chest, 0, .48, -.24),
+          model, gait: motion.gait, target: group(model.chest, 0, .48, -.24),
           // Three compiles every lit material again when a point light leaves
           // the scene. Keep both present but dark while the rig is culled.
           visibilityChanged(visible) {
@@ -89,7 +91,7 @@ export function createEnemies(scene: Scene, ground: Group, m: Materials, clock: 
       if (root.visible) {
         const foot = actor.update(state, time, dt, age, foe)
         const height = state.height(foe)
-        if (state.inWorld) stairPose(actor.model, foe, height)
+        if (state.inWorld) stairPose(actor.model, foe, height, dt, actor.gait)
         root.position.y = height - floor
         if (!foe.health && state.inWorld) root.position.y -= 1.5 * ramp(.7, 1.43, age)
         if (!waiting) {

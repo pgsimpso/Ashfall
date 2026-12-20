@@ -136,9 +136,10 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     const foe = event.foe ?? duel.fiend
     const at = point.set(event.at.x, 0, event.at.z)
     if (event.kind === 'impact') {
-      // The wave expands from the caster. The stone chips, flash and water
-      // ripple come from where the mace or censer touches the ground.
-      if (isRing(event.attack)) {
+      // The wave expands from the caster. Chips, flash and ripples follow
+      // the actual weapon head, including its shorter reach down stairs.
+      const mace = foe.kind === 'fiend' && (event.attack === 'slam' || event.attack === 'leap')
+      if (isRing(event.attack) || mace) {
         const actor = actors[duel.foes.indexOf(foe)]
         if (!actor) return
         mapPosition(actor.model.weapon.tip, at)

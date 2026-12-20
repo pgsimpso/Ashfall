@@ -88,4 +88,6 @@ npm run preview
 
 `src/game/` runs combat in fixed 1/120-second steps. `src/art/` builds the parish, fighters and equipment. `src/view/` animates the rigs, camera, lighting, reflections and combat effects. `src/audio/` plays timed samples and synthesizes the score, and `src/ui/` handles the HUD and local records.
 
+Humanoid movement uses six [CMU motion capture recordings](CREDITS.md#human-motion-capture). The game samples the baked tracks in `src/view/capture.ts`, fits the feet to the terrain and aligns each swing with its hit frame. The tracks ship with the game. Rebuilding them from the original recordings is optional.
+
 See [asset sources and artwork prompts](CREDITS.md) for details.

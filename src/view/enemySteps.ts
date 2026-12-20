@@ -1,42 +1,90 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import type { Foe } from '../game/duel.ts'
 import { clamp, lerp, ramp } from '../game/math.ts'
-import { descent, steps } from '../game/stairs.ts'
+import { attacks } from '../game/moves.ts'
+import { descent, steps, type Flight } from '../game/stairs.ts'
+import type { Gait } from './motion.ts'
 import type { Actor } from './enemies.ts'
 
 type Body = Actor['model']
 
-// The polearm and mace extend along the glove's local +Y axis. Adjust only
-// the wrist when a low follow-through would bury the weapon uphill.
-function clearWeapon(model: Body, grade: (z: number) => number, ground: number, radius: number) {
-  const hand = model.right.end
-  const origin = hand.getWorldPosition(new Vector3())
+function clearWeapon(model: Body, foe: Foe, flight: Flight, grade: (z: number) => number, ground: number) {
+  const giant = foe.kind === 'fiend'
+  const { attack } = foe
   const tip = model.weapon.tip.getWorldPosition(new Vector3())
-  const floor = grade(tip.z) - ground + radius
-  if (tip.y >= floor) return
-  const length = tip.distanceTo(origin)
-  const angle = (y: number) => Math.asin(clamp((y - origin.y) / length, -1, 1))
-  const up = new Vector3(0, 1, 0).applyQuaternion(hand.getWorldQuaternion(new Quaternion()).invert())
-  const axis = new Vector3(up.z, 0, -up.x).normalize()
-  hand.rotateOnAxis(axis, angle(floor) - angle(tip.y))
+  const overFlight = (z: number) => Math.min(z - flight.z1, flight.z2 - z)
+  const weight = ramp(-.64, -.21, Math.max(overFlight(tip.z), overFlight(foe.z)))
+  if (!weight) return
+  // A continuous plane through the riser tops lets the edge glide over the
+  // steps. Inflate the head along its normal, including the uphill flanges.
+  const radius = (giant ? .348 : .13) * Math.hypot(1, flight.rise / flight.run)
+  const uphill = Math.sign(flight.rise) * flight.run / 2
+  const floor = (z: number) => grade(z + uphill) - ground + radius
+
+  function tilt(joint: Body['right']['end'], weight: number, gap: number) {
+    const pivot = joint.getWorldPosition(new Vector3())
+    const dir = tip.clone().sub(pivot)
+    const span = Math.hypot(dir.x, dir.z), length = dir.length()
+    if (span < .0001) return
+    const initial = Math.atan2(dir.y, span)
+    // Rotating the weapon changes its horizontal reach. Solve for the
+    // surface under its final position, including either landing.
+    let lo = -Math.PI / 2, hi = Math.PI / 2
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2
+      const z = pivot.z + length * Math.cos(mid) * dir.z / span
+      if (pivot.y + length * Math.sin(mid) < floor(z) + gap) lo = mid
+      else hi = mid
+    }
+    const axis = new Vector3(-dir.z, 0, dir.x).normalize()
+    axis.applyQuaternion(joint.getWorldQuaternion(new Quaternion()).invert())
+    joint.rotateOnAxis(axis, (hi - initial) * weight)
+    model.weapon.tip.getWorldPosition(tip)
+  }
+
+  if (giant && (attack === 'slam' || attack === 'leap' || attack === 'nova' || attack === 'rage')) {
+    // On a downhill blow the tread can be beyond the wrist's reach. Turn
+    // the whole arm into the grade, keeping the lift of the authored swing.
+    const at = foe.time - attacks[attack].contact
+    const press = ramp(-.19, -.012, at) * (1 - ramp(.37, .79, at)) * ramp(3.1, 1.34, tip.y)
+    if (press > 0) tilt(model.right.upper, weight * press, Math.max(0, tip.y - .39))
+  }
+  if (tip.y < floor(tip.z)) tilt(model.right.end, weight, 0)
 }
 
 // Each actor supplies a fresh flat-ground pose. Keep its stride, foot
 // orientation and airborne frames, correcting only the local floor below it.
-export function stairPose(model: Body, foe: Foe, ground: number) {
+export function stairPose(model: Body, foe: Foe, ground: number, dt: number, gait?: Gait) {
   const { pelvis, root } = model
   const hound = foe.kind === 'hound', giant = foe.kind === 'fiend'
   if (hound) pelvis.quaternion.identity()
   const flight = [steps, descent].find(f => Math.abs(foe.x - f.x) < f.width / 2 &&
-    foe.z > f.z1 - 1.35 && foe.z < f.z2 + 1.35)
-  if (!flight || foe.kind === 'bell') return
+    foe.z > f.z1 - 3.9 && foe.z < f.z2 + 3.9)
+  if (!flight || foe.kind === 'bell') {
+    if (gait) gait.stairFeet.length = 0
+    return
+  }
   const grade = (z: number) => flight.y1 + flight.rise * clamp((z - flight.z1) / flight.run, 0, flight.count)
+  // A weapon can reach several treads beyond boots planted on a landing.
+  if (foe.z <= flight.z1 - 1.35 || foe.z >= flight.z2 + 1.35) {
+    if (gait) gait.stairFeet.length = 0
+    if (!hound) clearWeapon(model, foe, flight, grade, ground)
+    return
+  }
   const limbs = hound ? [...model.legs, model.left, model.right] : model.legs
   const sole = giant ? .151 : hound ? .105 : .106
-  const feet = limbs.map(limb => {
+  const walking = gait && !foe.attack && !foe.stun && foe.health > 0 && gait.amount > .1
+  const along = walking ? gait.right * Math.sin(foe.yaw) - gait.forward * Math.cos(foe.yaw) : 0
+  const feet = limbs.map((limb, index) => {
     const p = limb.end.getWorldPosition(new Vector3())
     const q = limb.end.getWorldQuaternion(new Quaternion())
-    const lift = ramp(.004, .13, p.y - sole)
+    // Find the tread at the last or next planted footprint. The change
+    // between the two happens at mid-swing, clear of the staircase.
+    const stride = walking ? gait.foeFoot(index, giant) : undefined
+    const air = stride ? Math.min(stride.swing, 1 - stride.swing) : 0
+    const lifted = walking ? ramp(.1, .83, gait.amount) : 0
+    const carry = stride ? stride.carry * along : 0
+    const lift = lerp(ramp(.004, .13, p.y - sole), ramp(0, .195, air), lifted)
     // Keep the uphill end of the sole back from the next riser. Long
     // claws can project over the downhill edge like a boot's toe.
     const up = Math.sign(flight.rise)
@@ -44,17 +92,38 @@ export function stairPose(model: Body, foe: Foe, ground: number) {
     const a = up * facing.z, b = Math.abs(facing.x)
     const toe = giant ? Math.max(.143, .356 * a, .314 * a + .098 * b)
       : hound ? Math.max(.105, .279 * a + .038 * b, .23 * a + .106 * b)
-        : .068 * a + Math.hypot(.157 * a, .073 * b)
+        : .068 * a + Math.hypot(.157 * a, .073 * b) + up * new Vector3(0, -sole, 0).applyQuaternion(q).z
     const extent = Math.min(flight.run - .007, toe + .015)
-    const contact = p.z + up * Math.max(0, extent - .117)
+    // Ignore toe-off pitch when choosing a tread. The foot will land flat.
+    const length = Math.max(.01, Math.hypot(a, b))
+    const flat = giant ? .356 * a / length : (.068 * a + Math.hypot(.157 * a, .073 * b)) / length
+    const contact = p.z - carry + up * Math.max(0, (stride ? flat + .015 : extent) - .117)
     const surface = flight.height(contact)
     const i = Math.floor((contact - flight.z1) / flight.run)
     const lower = i < 0 ? -Infinity : flight.z1 + Math.min(i, flight.count) * flight.run
     const upper = i >= flight.count ? Infinity : flight.z1 + Math.max(i + 1, 0) * flight.run
     const heel = Math.min(.065, flight.run - extent - .005)
-    const plant = clamp(p.z, lower + (up > 0 ? heel : extent), upper - (up > 0 ? extent : heel))
-    p.z = lerp(plant, p.z, ramp(.44, 1, lift))
-    p.y += lerp(surface, grade(contact) + .082, lift) - ground
+    const plant = clamp(p.z - carry, lower + (up > 0 ? heel : extent), upper - (up > 0 ? extent : heel))
+    // The first stride has a short lift even when its recorded swing is
+    // already underway. Wait for clearance before following that arc.
+    const release = lerp(ramp(.44, 1, lift), ramp(.073, .329, air) * ramp(.44, .9, lift), lifted)
+    p.z = lerp(plant, p.z, release)
+    const clearance = stride ? .122 : .082
+    p.y += lerp(surface, grade(p.z + up * Math.max(0, extent - .117)) + clearance, lift) - ground
+    if (!hound && foe.attack) p.y += .047 * ramp(0, .44, lift)
+    if (gait) {
+      // Starting or stopping can change the chosen tread mid-stride. Lift
+      // before crossing a riser and finish the step before lowering the foot.
+      const last = gait.stairFeet[index]
+      if (last && (!foe.attack || foe.time < .29) && Math.abs(p.z - last.z) < .96) {
+        const step = (foe.attack ? 4.8 : 10.2) * dt
+        const rise = Math.min(step, 7 * dt)
+        const dy = p.y + ground - last.y, dz = p.z - last.z
+        p.z = last.z + (dy > rise ? 0 : clamp(dz, -step, step))
+        p.y = last.y - ground + (dy < 0 && Math.abs(dz) > step ? 0 : clamp(dy, -rise, rise))
+      }
+      gait.stairFeet[index] = { y: p.y + ground, z: p.z }
+    }
     if (giant && toe > flight.run - .05) {
       // The fiend's talons are longer than the steepest tread. Curl them
       // up the next riser instead of forcing the ankle off its support.
@@ -82,7 +151,7 @@ export function stairPose(model: Body, foe: Foe, ground: number) {
     drop = Math.max(drop, hip.y - p.y - Math.sqrt(Math.max(0, reach ** 2 - span)))
   }
   const crouch = ramp(-.64, .55, Math.min(foe.z - flight.z1, flight.z2 - foe.z))
-  pelvis.position.y -= Math.min(.17, Math.max(.119 * crouch * support, drop))
+  pelvis.position.y -= Math.min(hound ? .17 : giant ? .32 : .259, Math.max(.119 * crouch * support, drop))
   const inverse = pelvis.getWorldQuaternion(new Quaternion()).invert()
   for (const [i, { limb, p, q }] of feet.entries()) {
     pelvis.worldToLocal(p)
@@ -91,5 +160,5 @@ export function stairPose(model: Body, foe: Foe, ground: number) {
     limb.pose([p.x, p.y, p.z], [side * (giant ? .32 : hound ? .19 : .23), 0, i < 2 ? -1 : 1],
       [angles.x, angles.y, angles.z])
   }
-  if (!hound) clearWeapon(model, grade, ground, giant ? .36 : .13)
+  if (!hound) clearWeapon(model, foe, flight, grade, ground)
 }

@@ -52,7 +52,7 @@ export function liftAxe(model: Investigator, stairs: Stairs, pose: Pose, fold: n
 // Project the boot sole onto world Z, then pull its uphill edge clear of the
 // next riser. Release the correction in the air to carry the foot smoothly.
 function plant(model: Investigator, { flight, ground, grade }: Stairs, target: XYZ, yaw: number, up: number,
-  carry: number, fold: number) {
+  carry: number, fold: number, flightTime?: number) {
   const { position, rotation, scale } = model.root
   const x = -Math.sin(rotation.y) * scale.x, z = Math.cos(rotation.y) * scale.z
   const along = x * Math.sin(yaw) + z * Math.cos(yaw)
@@ -64,7 +64,9 @@ function plant(model: Investigator, { flight, ground, grade }: Stairs, target: X
   const contact = centre + uphill * Math.max(0, extent - .07) - carry
   const tread = flight.height(contact)
   // Lift clear before moving across the riser, then extend to the landing.
-  const swing = ramp(.22, .65, up)
+  // A running ankle can already be nearly level with the sole while
+  // still halfway between treads. Release by stride phase during travel.
+  const swing = flightTime == null ? ramp(.22, .65, up) : ramp(.04, .29, flightTime)
   let hold = carry
   if (tread < Math.max(flight.y1, flight.y2)) {
     const index = Math.floor((contact - flight.z1) / flight.run) + (uphill > 0 ? 1 : 0)
@@ -74,7 +76,8 @@ function plant(model: Investigator, { flight, ground, grade }: Stairs, target: X
   }
   target[0] -= hold * (1 - swing) * x / (scale.x * scale.x)
   target[2] -= hold * (1 - swing) * z / (scale.z * scale.z)
-  target[1] += lerp(tread - ground, grade(contact + carry) + .106, ramp(0, .32, up))
+  target[1] += lerp(tread - ground, grade(contact + carry) + .106,
+    flightTime == null ? ramp(0, .32, up) : ramp(0, .18, flightTime))
 }
 
 const correction = new Quaternion()
@@ -132,23 +135,21 @@ export function footwork(model: Investigator, gait: Gait, motion: Footwork, stai
   const heel = onSteps * .116 * ramp(0, .125, fold) * (1 - ramp(.19, .76, fold))
   // Contact begins on the footfall cue. Move the boot back at ground speed
   // until toe-off, then carry it past the planted leg to the next footprint.
-  const sprint = ramp(.301, .356, gait.travel) * Math.abs(forward) * (1 - .63 * onSteps)
-  const half = 0.95 - 0.48 * Math.abs(right) - onSteps * .29 * Math.abs(forward)
+  const half = (1.54 - .61 * gait.run - .113 * gait.sprint) * (1 - .52 * Math.abs(right))
+    * (1 - onSteps * .32 * Math.abs(forward))
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? -1 : 1
-    const { stride, up: swing, carry } = gait.footprint(i, half)
+    const { stride, up: swing, carry, pitch: toe, swing: phase } = gait.footprint(i, half, 1 - onSteps)
     const step = lunge && attackStep(lunge, onSteps, side)
     let up = step ? step.lift * .83 : swing
-    const x = side * (.153 + (step?.width ?? 0)) + (step ? 0 : stride * right / model.root.scale.x)
-    const stance = 0.136 * (1 - amount * Math.abs(forward)) + .04 * amount * Math.abs(right)
+    // Keep the boots on separate tracks through a locked-on diagonal.
+    const track = .153 + .087 * amount * ramp(.026, .33, -right * forward)
+    const x = side * (step ? .153 + step.width : track) + (step ? 0 : stride * right / model.root.scale.x)
+    const stance = .136 * (1 - amount * Math.abs(forward)) + .04 * amount * Math.abs(right)
     const z = step?.z ?? (side * (stance + lead * (1 - .52 * onSteps)) - stride * forward / model.root.scale.z)
-    // Fold the shin behind the driving thigh. During the airborne
-    // half of a sprint the heel rises first, followed by the knee.
-    const flight = step || roll || recoil ? 0 : swing * sprint
-    const drive = clamp(stride * forward * 4, -1, 1)
-    const heelKick = flight * (1 - drive)
-    const rest: XYZ = [x, .106 - height + up * .19 + .088 * flight + .052 * heelKick,
-      z - .125 * drive * flight]
+    const flight = step || roll || recoil ? 0 : Math.abs(forward) * (1 - .64 * onSteps)
+    const lift = lerp(.191, .142 + .168 * gait.run + .063 * gait.sprint, flight)
+    const rest: XYZ = [x, .106 - height + up * lift, z]
     const landing = roll && rollFoot(roll, side, rest)
     let target = landing?.target ?? rest
     // The front boot steps out. The rear boot rolls onto its toe and the
@@ -161,7 +162,8 @@ export function footwork(model: Investigator, gait: Gait, motion: Footwork, stai
     target[2] = lerp(target[2], i === 0 ? -.434 : .287, kneel)
     target[2] = lerp(target[2], .364 + side * .041, drop)
     let yaw = -side * (.28 - (step?.turn ?? amount * .21))
-    let pitch = -.38 * up - .371 * heelKick + .108 * flight * drive + (landing?.pitch ?? -.7 * fold) - tilt
+    const anklePitch = clamp(toe, -up * lift * (2.1 + 1.73 * ramp(.06, .58, up)), up * lift * 3)
+    let pitch = lerp(-.38 * up, anklePitch, flight) + (landing?.pitch ?? -.7 * fold) - tilt
     const from = transition?.feet[i]
     if (transition && from) {
       const w = transition.weight
@@ -197,7 +199,8 @@ export function footwork(model: Investigator, gait: Gait, motion: Footwork, stai
     if (stairs && onSteps && fold < .35) {
       const vz = -forward * Math.cos(model.root.rotation.y) - right * Math.sin(model.root.rotation.y)
       const step: XYZ = [...target]
-      plant(model, stairs, step, yaw, up, carry * vz * ramp(.65, 1, amount), fold)
+      const inFlight = motion.walk ? Math.min(phase, 1 - phase) * ramp(0, .91, amount) : undefined
+      plant(model, stairs, step, yaw, up, carry * vz * ramp(.65, 1, amount), fold, inFlight)
       // Release the tread constraint progressively at the flat landing.
       const contact = (1 - ramp(.13, .35, fold)) * Math.max(ramp(0, .6, onSteps), 1 - ramp(0, .26, up))
       target = mix3(target, step, contact)
@@ -209,7 +212,7 @@ export function footwork(model: Investigator, gait: Gait, motion: Footwork, stai
         const at = target[0] * x + target[2] * z + position.z
         const level = height + target[1] + stairs.ground
         const prev = motion.walk.last[i]?.stair
-        if (prev && gait.step !== side && Math.abs(prev.z - at) < .41) {
+        if (prev && gait.step !== side && Math.abs(prev.z - at) < .75) {
           const speed = motion.walk.dt * 8
           const dz = prev.z - at, dy = prev.y - level
           // On an ascent the boot must have room to rise before it
@@ -233,11 +236,13 @@ export function footwork(model: Investigator, gait: Gait, motion: Footwork, stai
       const reach = Math.sqrt(Math.max(0, .885 ** 2 - dx * dx - target[2] ** 2))
       target[1] = Math.max(target[1], -reach)
     }
-    if (recoil || drop > 0 || (roll && fold < .35) || (motion.walk && onSteps < .6)) {
+    if (recoil || motion.collapse > 0 || (roll && fold < .35) || motion.walk) {
       levelSole(model, target, yaw, pitch, stairs)
       if (recoil && transition) target[1] += .017 * onSteps * transition.weight
     }
-    model.legs[i].pose(target, [side * 0.23 - i * 0.38 * kneel, 0, -1],
+    const knee = i ? gait.sample.kneeR : gait.sample.kneeL
+    const pole = lerp(side * .23, (knee[0] - side * .101) * 3.5 + side * .13, flight * amount)
+    model.legs[i].pose(target, [pole - i * .38 * kneel, 0, -1],
       [pitch, yaw, 0])
   }
   return boots

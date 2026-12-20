@@ -3,6 +3,7 @@ import type { XYZ } from '../art/model.ts'
 import type { Duel } from '../game/duel.ts'
 import { clamp, lerp, ramp } from '../game/math.ts'
 import { attacks, staggerDuration } from '../game/moves.ts'
+import { take } from './capture.ts'
 import { blend, Gait, mix3, sequence, upperBody, type Pose } from './motion.ts'
 
 function stance(t: number): Pose {
@@ -10,7 +11,7 @@ function stance(t: number): Pose {
   return {
     height: 1.342 + breath * .012, torso: [-.122 + breath * .035, -.19 + sway * .045, -.039],
     head: [.029, .185 - sway * .04, .044],
-    right: [.674, -.111 + breath * .041, -.49], grip: [-.09, .411, -1.967 + .063 * sway],
+    right: [.674, -.111 + breath * .041, -.49], grip: [-.09, .212, -1.967 + .063 * sway],
     left: [-.486 - .05 * sway, -.276 + breath * .053, -.589],
   }
 }
@@ -85,6 +86,65 @@ function swingArc(pose: Pose, outer: Pose, weight: number) {
   pose.right[2] = -radius * Math.cos(angle)
 }
 
+// The two sword cuts share frame 276 at the reversal. Sync each impact
+// to the recorded wrist crossing the centreline.
+function swordFrame(at: number, back: boolean) {
+  return back ? clamp(366 + 248 * at, 276, 456) : clamp(227 + 268 * at, 140, 276)
+}
+
+const chopTiming = {
+  slam: { load: -.681, raise: -.437, release: -.226 },
+  leap: { load: -.855, raise: -.714, release: -.253 },
+}
+
+// The airborne version winds up before takeoff and hangs at the apex.
+// Both descend through the same chop, then settle into its long recovery.
+function chopFrame(at: number, attack: 'slam' | 'leap') {
+  const { load, raise, release } = chopTiming[attack]
+  if (at < load) return lerp(40, 72, ramp(-attacks[attack].contact, load, at))
+  if (at < raise) return lerp(72, 101, ramp(load, raise, at))
+  if (at < release) return lerp(101, 111, ramp(raise, release, at))
+  return at < 0 ? lerp(111, 129, 1 - at / release) : Math.min(200, 129 + at * 83)
+}
+
+function retarget(pose: Pose, attack: 'slam' | 'leap' | 'sweep' | 'return', at: number, shift: number, twist: number) {
+  const back = attack === 'return', lateral = back || attack === 'sweep', leap = attack === 'leap'
+  const enter = back ? 1 : ramp(-attacks[attack].contact, lateral ? -.31 : leap ? -.83 : -.58, at)
+  const leave = lateral ? ramp(.36, back ? .76 : .58, at) : ramp(.61, 1.05, at)
+  const weight = enter * (1 - leave)
+  if (!weight) return { shift, twist }
+  const clip = lateral ? take('sword', swordFrame(at, back)) : take('chop', chopFrame(at, attack))
+  // The take has no weapon track. Constrain the arm to the mace's authored
+  // reach during contact and keep the iron planted after a downward strike.
+  const free = weight * (lateral ? ramp(0, .106, Math.abs(at)) : ramp(-.026, -.155, at))
+  if (lateral) shift = lerp(shift, .129 + clip.sway * 1.56, .64 * weight)
+  else shift -= clip.sway * 1.53 * free
+  twist = lerp(twist, clip.yaw * (lateral ? .56 : .91), free)
+  const [pitch, turn, bank] = clip.torso
+  pose.torso[0] = lerp(pose.torso[0], lateral ? pitch - .42 : pitch * 1.56, .66 * free)
+  // On the backhand the weapon shoulder trails. Lean into that cut to
+  // preserve the same threat radius without stretching the arm.
+  if (back) pose.torso[0] -= .12 * (weight - free)
+  pose.torso[1] = lerp(pose.torso[1], turn - twist, .8 * (lateral ? weight : free))
+  pose.torso[2] = lerp(pose.torso[2], bank * 1.55, .64 * free)
+  pose.head = mix3(pose.head, clip.head, .65 * weight)
+  const [x, y, z] = clip.left
+  pose.left = mix3(pose.left, lateral ? [2.03 * x, .52 * y, 1.94 * z]
+    : [1.55 * x - .75, 1.12 * y - .08, 1.66 * z - .33], .65 * free)
+  const [rx, ry, rz] = clip.right
+  if (lateral) {
+    const radius = Math.hypot(pose.right[0], pose.right[2])
+    const azimuth = clamp(Math.atan2(rx, -rz) + twist, -1.02, 2.22)
+    const angle = lerp(Math.atan2(pose.right[0], -pose.right[2]), azimuth, .83 * weight)
+    pose.right = [radius * Math.sin(angle), lerp(pose.right[1], 1.27 * ry - .25, .76 * free), -radius * Math.cos(angle)]
+  } else {
+    // Keep the long butt of the mace outside the breastplate while raising it.
+    const wide = ramp(.72, .12, ry)
+    pose.right = mix3(pose.right, [1.64 * rx + .18 + .26 * wide, 1.76 * ry + .05, 2.17 * rz + .055 - .31 * wide], .78 * free)
+  }
+  return { shift, twist }
+}
+
 type Frame = { pose: Pose; jump: number; shift: number; depth: number; twist: number; tuck: number; feet: XYZ[] }
 
 export class FiendMotion {
@@ -103,11 +163,16 @@ export class FiendMotion {
     model.root.position.set(f.x, 0, f.z)
     model.root.rotation.y = -f.yaw
     gait.update(f, !dead && !f.attack && !f.stun && !duel.result, dt, true, 21)
+    const restingZ = idle.right[2]
     gait.walk(idle, true)
+    // Carry the shaft forward of the thigh guards, letting its heavy head
+    // trail farther behind as the wrist swings back over the leading knee.
+    idle.grip[1] -= .27 * gait.amount + (idle.right[2] - restingZ)
+    idle.right[2] -= .114 * gait.amount
     let pose = idle, jump = 0, warning = 0, tuck = 0
     let shift = 0, depth = 0, twist = 0
     const feet: XYZ[] = model.legs.map((_, i) => {
-      const { stride, up } = gait.footprint(i, 1.21)
+      const { stride, up } = gait.foeFoot(i, true)
       return [(i * 2 - 1) * .261 + stride * gait.right, .18 * up,
         (i * 2 - 1) * .184 * (1 - gait.amount) - stride * gait.forward]
     })
@@ -124,14 +189,16 @@ export class FiendMotion {
       depth = .17 * Math.sin(Math.PI * ramp(0, .38, age)) - .082 * weight
       tuck = weight * .44
     } else if (f.attack) {
-      const spec = attacks[f.attack]
+      const attack = f.attack
+      const spec = attacks[attack]
       const time = f.time + (duel.result === 'lose' ? endTime : 0)
       const at = time - spec.contact, end = spec.duration - spec.contact
       warning = ramp(-.48, -.22, at) * (1 - ramp(0, .21, at))
-      const leap = f.attack === 'leap'
-      const back = f.attack === 'return'
-      const lateral = back || f.attack === 'sweep'
-      if (leap || lateral || f.attack === 'slam') {
+      const leap = attack === 'leap'
+      const back = attack === 'return'
+      const lateral = back || attack === 'sweep'
+      const melee = leap || lateral || attack === 'slam'
+      if (melee) {
         const load = back ? 1 : ramp(-spec.contact, leap ? -.81 : -.41, at)
         const drive = ramp(-.35, -.043, at)
         const recover = 1 - ramp(.366, end - .07, at)
@@ -157,7 +224,7 @@ export class FiendMotion {
           if (!leap) foot[2] += f.stride * (ramp(-.33, 0, at) - advance)
         }
       }
-      switch (f.attack) {
+      switch (attack) {
         case 'leap':
         case 'slam': {
           if (leap) {
@@ -168,13 +235,11 @@ export class FiendMotion {
             feet[1][1] += .21 * jump
             feet[1][2] += .466 * jump
           }
-          const releaseTime = leap ? .253 : .226
-          if (at < -releaseTime) {
-            pose = leap
-              ? sequence(at, [-spec.contact, idle], [-.855, { ...coil, height: .864 }],
-                [-.714, { ...windup, height: 1.306 }], [-releaseTime, cocked])
-              : sequence(at, [-spec.contact, idle], [-.681, coil], [-.437, windup], [-releaseTime, cocked])
-          } else if (at < 0) pose = release(at, releaseTime, cocked, slam)
+          const { load, raise, release: launch } = chopTiming[attack]
+          if (at < launch) {
+            pose = sequence(at, [-spec.contact, idle], [load, leap ? { ...coil, height: .864 } : coil],
+              [raise, leap ? { ...windup, height: 1.306 } : windup], [launch, cocked])
+          } else if (at < 0) pose = release(at, -launch, cocked, slam)
           else pose = sequence(at, [0, slam], [.102, rebound],
             [.334, { ...slam, height: 1.093, grip: [-.09, 1.488, -2.097] }],
             [.568, { ...slam, torso: [-.768, .274, -.162] }], [end - .092, idle])
@@ -182,12 +247,19 @@ export class FiendMotion {
           if (!leap && at < 0) pose.height = lerp(pose.height, slam.height, ramp(-.287, -.109, at))
           break
         }
-        case 'sweep':
+        case 'sweep': {
           if (at < -.218) pose = sequence(at, [-spec.contact, idle], [-.46, coil], [-.218, sweep])
           else if (at < 0) pose = release(at, .218, sweep, swing)
           else pose = sequence(at, [0, swing], [.15, across], [.36, reverse], [.552, drop], [end - .032, idle])
           if (at >= 0 && at < .15) swingArc(pose, across, (1 - at / .15) ** 2)
+          // Clear the hip plates when drawing out of guard and when circling
+          // the pommel back across the belt after an unchained cut.
+          pose.right[0] += .12 * Math.sin(Math.PI * ramp(-spec.contact, -.46, at))
+          const reset = Math.sin(Math.PI * ramp(.552, end - .032, at))
+          pose.right[1] += .34 * reset
+          pose.right[2] -= .56 * reset
           break
+        }
         case 'return':
           if (at < -.201) pose = sequence(at, [-spec.contact, reverse], [-.201, across])
           else if (at < 0) pose = release(at, .201, across, swing)
@@ -200,6 +272,11 @@ export class FiendMotion {
             [-.67, { ...roar, height: 1.21, torso: [.039, -.12, .13] }],
             [-.253, roar], [0, plant], [.37, { ...plant, head: [.42, -.11, .06] }], [end - .15, idle])
           break
+      }
+      if (melee) {
+        const hips = retarget(pose, attack, at, shift, twist)
+        shift = hips.shift
+        twist = hips.twist
       }
     }
 

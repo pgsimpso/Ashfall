@@ -118,7 +118,15 @@ function trousers(leg: Limb, m: Materials, side: number) {
 export function investigator(scene: Object3D, m: Materials, clock: { value: number }) {
   const body = rig(scene, [.219, .5, -.017], [.326, .361], .101, [.444, .442], [0, .594, -.034])
   body.root.scale.set(.92, 1, .966)
-  const tails = uniform(body.chest, body.pelvis, body.legs, m)
+  const waist = group(body.pelvis)
+  const tails = uniform(body.chest, waist, body.legs, m)
+  // The belt and hip sockets turn together. Keep the legs in pelvis space
+  // so the planted boot targets remain independent of that turn.
+  const hips = body.legs.map(leg => leg.upper.position.clone())
+  function shiftWeight(yaw: number, bank: number) {
+    waist.rotation.set(0, yaw, bank, 'YXZ')
+    body.legs.forEach((leg, i) => leg.upper.position.copy(hips[i]).applyQuaternion(waist.quaternion))
+  }
   const mantle = fieldGear(body.chest, body.head, m)
   helmet(body.head, m)
   sleeve(body.left, m, -1)
@@ -127,7 +135,7 @@ export function investigator(scene: Object3D, m: Materials, clock: { value: numb
   trousers(body.legs[1], m, 1)
   const axe = halligan(body.right.end, m, clock)
   const lamp = lantern(body.left.end, m, clock)
-  return { ...body, tails, mantle, axe, lamp }
+  return { ...body, tails, shiftWeight, mantle, axe, lamp }
 }
 
 export type Investigator = ReturnType<typeof investigator>
