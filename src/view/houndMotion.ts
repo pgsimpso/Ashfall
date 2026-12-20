@@ -3,7 +3,7 @@ import { hound } from '../art/hound.ts'
 import type { Materials } from '../art/materials.ts'
 import { tau } from '../art/model.ts'
 import type { Duel } from '../game/duel.ts'
-import { angleDelta, clamp, lerp, ramp } from '../game/math.ts'
+import { angleDelta, bearing, clamp, distance, lerp, ramp } from '../game/math.ts'
 import { attacks, staggerDuration, type Attack } from '../game/moves.ts'
 import { descent, steps } from '../game/stairs.ts'
 
@@ -113,12 +113,16 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     const stair = duel.inWorld && [steps, descent].find(s => Math.abs(f.x - s.x) < s.width / 2)
     const stairs = stair ? ramp(-1.75, -.44, Math.min(f.z - stair.z1, stair.z2 - f.z)) : 0
     const landing = stair ? ramp(2.9, .72, Math.abs(f.z - (stair.rise > 0 ? stair.z1 : stair.z2))) : 0
+    // Rock onto the haunches and turn the muzzle aside as the hunter closes.
+    // This starts before hit-stop, but releases for the hound's own strike.
+    const crowd = ramp(2.55, 1.85, distance(f, duel.hero)) * ramp(.44, .94, Math.cos(f.yaw - bearing(f, duel.hero)))
+    const tuck = crowd * (attack ? 1 - pulse(-.34, -.15, .09, .38) : 1) * (1 - collapse) * (1 - crouch)
     const load = strideWave * .06 - .067 * bank + lead * (.09 * crouch - .087 * brace + .12 * flinch)
     const height = 1.105 + .017 * breath - .11 * stalk - .078 * trot * Math.cos(Math.PI * phase) ** 2
       - (attack === 'pounce' ? .299 : .234) * crouch - .117 * snap - .158 * brace + .05 * recoil
       + stairs * (.175 * crouch + .143 * brace + .12 * fall) + .063 * landing * crouch
-      - .414 * fall - .21 * collapse
-    const shift = .247 * crouch - .397 * snap + .115 * recoil + .118 * flinch - .086 * launch
+      - .414 * fall - .21 * collapse - .047 * tuck * (1 - fall)
+    const shift = .247 * crouch - .397 * snap + .115 * recoil + .118 * flinch - .086 * launch + .202 * tuck
     model.root.position.set(f.x, 0, f.z)
     model.root.rotation.y = turn - f.yaw
     model.pelvis.position.set(load, height + lift, .39 + shift)
@@ -128,8 +132,9 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
       .12 * strideWave - .19 * bank + lead * (twist + .05 * snap),
       .098 * strideWave - .226 * bank + lead * (.148 * twist - .267 * flinch) - .2 * fall - .63 * collapse, 'YXZ')
     model.head.rotation.set(
-      -.172 + .415 * gape + .177 * flinch + .114 * snap + .144 * fall + .09 * stalk - .147 * recoil,
-      .105 * Math.sin(t * 1.63) * (1 - snap) * (1 - fall) - model.chest.rotation.y + lead * (.264 * recoil + .14 * flinch),
+      -.172 + .415 * gape + .177 * flinch + .114 * snap + .144 * fall + .09 * stalk - .147 * recoil - .112 * tuck,
+      .105 * Math.sin(t * 1.63) * (1 - snap) * (1 - fall) * (1 - .82 * tuck)
+        - model.chest.rotation.y + lead * (.264 * recoil + .14 * flinch + .49 * tuck),
       .14 * Math.sin(t * 1.1) * (1 - fall) + lead * (.65 * snap - .32 * recoil) - .32 * fall, 'YXZ')
     jaw.rotation.x = -.032 - .025 * breath - (attack === 'maul' ? .645 : .89) * gape - .137 * flinch - .145 * recoil
 
