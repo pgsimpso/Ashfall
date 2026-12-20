@@ -1,9 +1,10 @@
 import { Euler, Vector3, type Object3D } from 'three'
 import type { Materials } from '../art/materials.ts'
 import type { XYZ } from '../art/model.ts'
+import type { Rig } from '../art/rig.ts'
 import { watch } from '../art/watch.ts'
-import type { Duel } from '../game/duel.ts'
-import { clamp, ramp } from '../game/math.ts'
+import type { Duel, Foe } from '../game/duel.ts'
+import { clamp, lerp, ramp } from '../game/math.ts'
 import { actions, attacks, staggerDuration } from '../game/moves.ts'
 import { watchBlocks } from '../game/watch.ts'
 import { blend, Gait, mix3, sequence, upperBody, type Pose } from './motion.ts'
@@ -24,9 +25,13 @@ function stance(t: number, choir: boolean): Pose {
   }
 }
 
-const guard: Pose = {
+const braceShaft: Pose = {
   height: .846, torso: [-.183, -.106, -.023], head: [-.074, .098, .15],
   right: [.353, .368, -.532], grip: grip(-1.551, .366), left: [-.28, .59, -.548],
+}
+const parry: Pose = {
+  height: .913, torso: [-.208, .516, -.142], head: [.077, -.497, .231],
+  right: [.176, .276, -.674], grip: grip(-1.21, .94), left: [-.411, .457, -.482],
 }
 const draw: Pose = {
   height: .839, torso: [-.142, -.624, -.106], head: [.054, .54, .09],
@@ -60,6 +65,11 @@ const crossed: Pose = {
   height: .858, torso: [-.347, 1.159, .154], head: [.244, -.929, -.141],
   right: [-.682, .256, -.671], grip: grip(-2.08, -.137), left: [-.183, .431, .635],
 }
+// The low finish of the descending cut is also the start of the backswing.
+const coil: Pose = {
+  height: .774, torso: [-.488, .977, .213], head: [.304, -.817, -.183],
+  right: [-.522, .163, -.658], grip: grip(-1.737, -.272), left: [-.283, .697, .399],
+}
 const stagger: Pose = {
   height: .633, torso: [-.774, .228, .183], head: [-.194, -.132, -.19],
   right: [.456, -.047, -.668], grip: grip(1.15, -.289), left: [-.412, -.199, -.802],
@@ -67,6 +77,25 @@ const stagger: Pose = {
 const fallen: Pose = {
   height: .34, torso: [-1.369, .272, .23], head: [-.351, -.244, .12],
   right: [.382, -.202, -.853], grip: grip(1.287, -.032), left: [-.561, -.21, -.642],
+}
+
+// Pin the planted boot by subtracting the same travel used by the simulation.
+// On a long harpoon bound both boots leave the floor. Short steps transfer
+// weight across the feet, with the forward boot settling first.
+function lunge(model: Rig, f: Foe, u: number, jump: number) {
+  const travel = ramp(0, 1, u)
+  const stride = Math.min(f.stride, 1.38)
+  const swing = .48 + .25 * ramp(.3, 1.38, stride)
+  const reach = ramp(.05, .5, stride)
+  const hips = model.pelvis.position
+  for (let i = 0; i < 2; i++) {
+    const side = i === 0 ? -1 : 1
+    const step = clamp((u - i * (1 - swing)) / swing)
+    const lift = Math.sin(Math.PI * step) * reach
+    const z = side * .153 + stride * (travel - ramp(0, 1, step))
+    model.legs[i].pose([side * .185 - hips.x, .106 - hips.y + .136 * lift + .265 * jump, z - hips.z],
+      [side * .23, 0, -1], [-.316 * lift, -side * .28, 0])
+  }
 }
 
 export function createWatch(scene: Object3D, m: Materials, clock: { value: number }, choir: boolean) {
@@ -81,12 +110,13 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     const dead = f.health <= 0
     model.root.position.set(f.x, 0, f.z)
     model.root.rotation.y = -f.yaw
-    gait.update(f, !dead && !f.attack && !f.stun && !duel.result, dt)
+    gait.update(f, !dead && !f.attack && !f.stun && !duel.result, dt, false, f.attack ? 24 : 14)
     const idle = stance(t, choir)
     gait.walk(idle)
     idle.right[2] -= .16 * gait.amount * Math.cos(gait.phase)
     idle.grip[2] = 0
-    let pose = idle, warning = 0, slide = 0, lead = 0, fold = 0, jump = 0
+    let pose = idle, warning = 0, slide = 0, fold = 0, jump = 0
+    let shift = 0, lean = 0, step: number | undefined, committed = 0
     let brace = choir ? 0 : 1
     if (duel.events.some(e => e.foe === f && (e.kind === 'down' || e.kind === 'win' || e.kind === 'stagger'))) {
       interrupted = previous
@@ -105,32 +135,52 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       const time = f.time + (duel.result === 'lose' ? endTime : 0)
       const at = time - spec.contact, end = spec.duration - spec.contact
       const reverse = f.attack === 'return'
-      const recover = f.followUp ? 0 : ramp(.342, end, at)
-      const ready = reverse ? 1 : ramp(0, .305, time)
+      const recover = f.followUp ? 0 : ramp(.199, end, at)
+      const ready = reverse ? 1 : ramp(0, .234, time)
+      const span = f.attack === 'harpoon' ? .48 : .33
+      const load = ramp(.128, .332, time) * (1 - ramp(-span, -.028, at))
+      const drive = ramp(0, .069, at) * (1 - ramp(.083, .348, at))
+      shift = (reverse ? -1 : 1) * (.061 * load - .053 * drive)
+      lean = .084 * load - .075 * drive
+      if (time > .128) step = clamp(1 + at / span)
+      committed = 1 - ramp(0, .145, Math.abs(at))
       warning = ramp(f.attack === 'harpoon' ? -.66 : -.45, -.244, at) * (1 - ramp(0, .179, at))
       brace *= 1 - ready * (1 - recover)
-      lead = .21 * ramp(-.337, -.018, at) * (1 - ramp(.115, .35, at))
       if (f.attack === 'harpoon') {
         // Settle low and sight along the shaft, then launch. Keep a short
         // thrust grounded if the player moved in before the aim locked.
-        jump = Math.sin(Math.PI * clamp((at + .48) / .48)) * ramp(.81, 3.45, f.stride)
-        pose = sequence(at, [-spec.contact, idle], [-.883, { ...crouch, right: [.534, .35, -.222] }],
-          [-.69, crouch], [-.48, crouch],
-          [-.182, thrust], [0, pierce], [.18, pierce], [.61, draw], [end, idle])
-        lead = .301 * ramp(-.4, -.04, at) * (1 - ramp(.17, .655, at))
+        jump = Math.sin(Math.PI * (step ?? 0)) * ramp(.81, 3.45, f.stride)
+        pose = sequence(at, [-spec.contact, idle], [-.861, { ...crouch, height: .847, right: [.534, .35, -.222] }],
+          [-.528, crouch], [-.14, { ...draw, right: [.388, .328, -.292] }], [0, pierce],
+          [.079, { ...pierce, height: .669, torso: [-.83, .723, -.195], grip: grip(-.205, -.107) }],
+          [.407, thrust], [.742, draw], [end, idle])
       } else if (f.attack === 'jab') {
-        pose = sequence(at, [-spec.contact, idle], [-.352, draw], [-.173, draw],
-          [0, thrust], [.147, thrust], [.4, { ...thrust, right: [.367, .168, -.493] }], [end, idle])
+        pose = sequence(at, [-spec.contact, idle], [-.269, draw],
+          [-.12, { ...draw, height: .792, right: [.417, .301, .073], grip: grip(-.219, .037) }],
+          [0, thrust], [.067, { ...thrust, height: .756, right: [.169, .282, -.897] }],
+          [.308, { ...draw, right: [.412, .235, -.297] }], [end, idle])
       } else {
         // Keep the bill extended and crossed through the chained backswing.
         slide = (.42 - (reverse ? .07 * ramp(0, .3, time) : 0)) * ready * (1 - recover)
-        const windup = f.attack === 'hook' ? raised : reverse ? crossed : opened
-        pose = sequence(at, [-spec.contact, reverse ? crossed : idle],
-          [f.attack === 'hook' ? -.692 : -.376, windup], [-.229, windup],
-          [0, slash], [.234, reverse ? opened : crossed])
-        // Arc around the breastplate to clear the shaft on the return.
-        const arc = (reverse ? 1 : -1) * at
-        if (arc > 0 && arc < .23) pose.right[0] += .26 * Math.sin(arc * Math.PI / .23)
+        const high = f.attack === 'hook'
+        const windup = high ? raised : reverse ? crossed : opened
+        const push: Pose = reverse
+          ? { ...coil, right: [-.591, .157, -.743], grip: grip(-1.945, -.279) }
+          : { ...opened, height: .81, right: [.813, high ? .922 : .407, .04], grip: grip(1.95, high ? .765 : .049) }
+        const finish = reverse ? opened : crossed
+        // Accelerate into a continuous arc. Both halves share peak speed
+        // at the hit frame, then the bill drops into the next guard.
+        const cut = .166
+        if (at < -cut) {
+          pose = sequence(at, [-spec.contact, reverse ? coil : idle], [high ? -.599 : -.339, windup], [-cut, push])
+        } else if (at < cut) {
+          const swing = Math.sin(at / cut * Math.PI / 2)
+          pose = blend(slash, swing < 0 ? push : finish, Math.abs(swing))
+          // Arc around the breastplate to clear the butt of the shaft.
+          if ((reverse ? 1 : -1) * swing > 0) pose.right[0] += .26 * Math.sin(Math.PI * swing) ** 2
+        } else {
+          pose = blend(finish, reverse ? opened : coil, ramp(cut, .36, at))
+        }
         pose = blend(pose, idle, recover)
       }
     }
@@ -142,14 +192,21 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       block = ramp(-actions.burst.contact, -.044, at) * (1 - ramp(.033, .234, at))
     }
     if (block > 0) {
-      pose = blend(pose, guard, block)
-      brace = Math.max(brace, block)
+      pose = blend(pose, choir ? parry : braceShaft, block)
+      if (!choir) brace = Math.max(brace, block)
     }
     if (f.flinch > 0 && !dead && !duel.result) {
-      const recoil = Math.sin(Math.PI * f.flinch / .24)
-      pose.torso[0] += .175 * recoil
-      pose.head[0] += .244 * recoil
-      pose.torso[2] -= .137 * recoil
+      const age = .24 - f.flinch
+      const recoil = ramp(0, .046, age) * (1 - ramp(.051, .24, age))
+      const direction = duel.hero.action === 'return' ? -1 : 1
+      const free = recoil * (1 - committed)
+      pose.height -= .06 * free
+      pose.torso[0] += .218 * free
+      pose.head[0] += .309 * recoil
+      pose.head[1] -= .269 * direction * recoil
+      pose.torso[2] -= .209 * direction * free
+      pose.grip[1] += lerp(.163 * direction, -.421, block) * free
+      pose.right[1] += .082 * free
     }
     previous = { pose, slide }
     upperBody(model, pose, false)
@@ -161,10 +218,11 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
       const hand = mix3(pose.left, [x + offset.x, y + offset.y, z + offset.z], brace)
       model.left.pose(hand, [-.49, -.65, .91], mix3([0, .43, 0], pose.grip, brace))
     }
-    model.pelvis.position.y += .204 * jump
-    gait.legs(model, pose.height, false, fold, lead, .084 * jump)
+    model.pelvis.position.set(shift, pose.height + .204 * jump, lean)
+    if (step !== undefined) lunge(model, f, step, jump)
+    else gait.legs(model, pose.height, false, fold)
     adjust(slide, warning)
-    hem.rotation.x = -.08 - gait.amount * (.19 + .082 * Math.cos(2 * gait.phase)) - .26 * lead - .37 * jump
+    hem.rotation.x = -.08 - gait.amount * (.19 + .082 * Math.cos(2 * gait.phase)) + lean - .37 * jump
     hem.rotation.z = .057 * gait.amount * Math.sin(gait.phase) + .014 * Math.sin(clock.value * 1.7)
     for (let i = 0; i < tabs.length; i++) {
       const { lower, upper } = model.legs[i]
