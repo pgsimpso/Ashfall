@@ -14,7 +14,9 @@ Enemies can chase you across the parish and join another fight. You can run past
 
 At the spillway, watch the Glassbacks from the end of the street. They patrol the middle, the outer rail and the stairs, stopping to sniff and turning at different times. Wait for one to come close while the others turn away. Walk in, then back away when it raises its muzzle and its glass brightens. Locking on is silent. Sprinting, rolling or swinging an axe nearby can attract the others.
 
-Both watchmen make rounds. Walk up directly behind an unsuspecting watchman and **tap light attack** within arm’s reach, just before you bump into him, to bury the axe in his back. Lock-on is optional. A backstab deals 200 damage and leaves a survivor staggered. Votive glass raises it to 240, enough to kill either watchman on your first run. Wider rear hits still get a 20% bonus against an unsuspecting guard, and a heavy opener staggers him. Sprinting, rolling or brushing against him gives you away.
+Walk right up behind an unaware watchman. When the axe icon glows gold, **tap light attack** (left click, **J** or **RB**) to backstab. You can keep walking or stop behind him. Lock-on is optional. Sprinting or rolling nearby gives you away.
+
+A backstab deals 200 damage and staggers a survivor. Votive glass raises it to 240, enough to kill either watchman on your first run. A longer rear hit still gets a 20% bonus against an unsuspecting guard, and a heavy opener staggers him.
 
 The campaign opens by default (`?parish`). For an arena fight against the Ash Fiend, choose **Practice duel** in the pause menu or open `?duel`.
 

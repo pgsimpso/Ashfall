@@ -52,13 +52,7 @@ const RL='roll',HD='hound',RM='roam',BS='burst',FN='fiend',HL='heal',RT='return'
   return k==='bell'?(r>5.3&&i!==12&&i!==2?10:i):(r>5.1&&q&&i!==3?2:i)
  }
 export const watchBlocks=(f:Foe,h:P)=>f.alerted&&!f.attack&&!f.stun&&off(f,h)<1.18
-function canBackstab(d:Duel,f:Foe,yaw:number,g:G) {
- const h=d.hero, facing=B(h,f)
- if(!isG(f.kind)||!f.health||f.alerted||f.attack||f.stun||D(h,f)>A.backstab.reach)return false
- if(abs(ad(f.yaw,facing))>PI/5||abs(ad(yaw,facing))>PI/3)return false
- // Approach along the line between the two actors, including room to brace at point blank.
- return vis(h,f,g)&&visible(f,O(f,facing,-M.backstabDistance),g)
-}
+const inRearArc=(f:Foe,h:P)=>off(f,h)>2*PI/3
 function foe(kind:keyof typeof K,home:Sp,slot:N,lv:N,alerted=false){
  const [base,,,regular]=K[kind]
  // A full boss health increment would more than double a Glassback's health.
@@ -113,8 +107,17 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
   const ha=h.action,a=ha&&A[ha],run=!ha&&m.sprint&&d.canSprint&&mag>.6
   for(const f of fs){
    if(!f.health||f===pinned)continue
-   const k=f.kind,u=f.alerted,hd=k===HD,r=u?16:k===FN?10.9:k==='bell'?7.4
-    :off(f,h)<=(hd?.71:.94)?(hd?6.23:7.4):ha===RL||(a&&a.damage>0&&(hd||h.time>=a.contact))?5.5:run?6.15:hd?3.15:1.12
+   const k=f.kind,u=f.alerted,hd=k===HD
+   let r:number
+   if(u)r=16
+   else if(k===FN)r=10.9
+   else if(k==='bell')r=7.4
+   else if(off(f,h)<=(hd?.71:.94))r=hd?6.23:7.4
+   else if(ha===RL||(a&&a.damage>0&&(hd||h.time>=a.contact)))r=5.5
+   else if(run)r=6.15
+   else if(hd)r=3.15
+   else if(isG(k)&&inRearArc(f,h))continue
+   else r=1.12
    if(D(f,h)<=r&&vis(f,h,g))al(f)
    else if(u&&(f.memory-=T)<=0&&!f.attack)f.alerted=false
   }
@@ -129,9 +132,8 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
   const c=q.c,ha=h.action
   if(ha&&(/hurt|roll|backstab/.test(ha)||A[ha].duration-h.time>(c===RL?.14:.07)))return
   s.q=null
-  const yaw=lk?B(h,hf):mag>.1?d.viewYaw+ang:h.yaw
   const move=c==='light'&&h.comboTime>0?(['light',RT,'cleave']as const)[h.combo]:c
-  const target=g&&!ha&&move==='light'?(lk?[hf]:fs).find(f=>canBackstab(d,f,yaw,g)):null
+  const target=move==='light'?d.backstabOpening(m):undefined
   const ac=target?'backstab':move,a=A[ac],
    bk=h.stamina<a.cost?'stamina':c===HL?(h.health>=100?'healthy':!h.flasks?'flasks':0):c===BS&&h.focus<1?'focus':0
   if(bk)return void ev.push({kind:'blocked',reason:bk})
@@ -175,7 +177,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
     const ts=target?[target]:w||s.m!==RM?fs.filter(f=>f.health&&D(h,f)<=a.reach&&vis(h,f,g)&&((bs&&lk&&f===hf)||off(h,f)<=(bs?.76:1.25))):[]
     if(bs&&!lk)ts.sort((x,y)=>off(h,x)-off(h,y))
     for(const f of ts){
-     const k=f.kind,gd=isG(k),rg=K[k][3],fa=f.attack,bk=bs&&gd&&watchBlocks(f,h),am=!target&&!bs&&!f.alerted&&gd&&off(f,h)>2*PI/3
+     const k=f.kind,gd=isG(k),rg=K[k][3],fa=f.attack,bk=bs&&gd&&watchBlocks(f,h),am=!target&&!bs&&!f.alerted&&gd&&inRearArc(f,h)
      if(w&&!f.alerted)al(f)
      const v=round(a.damage*(bs?d.burstPower*(f===(lk?hf:ts[0])?1:.5):d.axePower*(am||f.stun||(fa&&f.time>X[fa].contact)?1.2:1))*(bk?.4:1))
      f.health=max(0,f.health-v);f.flinch=target?0:.24
@@ -271,7 +273,11 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
   for(let p=0;p<5;p++)for(let i=0;i<fn;i++){
    const f=fs[i],c=K[f.kind][2];if(!f.health)continue
    for(let j=i+1;j<fn;j++){const o=fs[j];if(o.health)sep(f,o,(c+K[o.kind][2])/2+.18,.5)}
-   if(!sk)sep(f,h,c,h.action===RL?1:.52)
+   if(!sk){
+    // Stop a quiet approach at the planted pose. Holding forward must not shove the guard.
+    if(!f.alerted&&isG(f.kind)&&D(f,h)<M.backstabDistance&&inRearArc(f,h))sep(f,h,M.backstabDistance,0)
+    else sep(f,h,c,h.action===RL?1:.52)
+   }
   }
  }
  fs.forEach((f,i)=>vl(f,s0[i]))
@@ -297,6 +303,20 @@ export class Duel{
   for(const f of d.foes)assign(f,foe(f.kind,f.home,f.slot,d.level))
  }
  get inWorld(){return!!this.s.g}
+ backstabOpening(move:Move=still){
+  const h=this.hero,g=this.s.g
+  if(!g||this.result||h.action||(h.combo&&h.comboTime>0)||h.stamina<A.backstab.cost)return
+  const mag=hypot(move.right,move.forward)
+  if(move.sprint&&mag>.6)return
+  const yaw=mag>.1?this.viewYaw+atan2(move.right,move.forward):h.yaw
+  return this.foes.find(f=>{
+   if(!f.health||f.alerted||f.attack||f.stun||!isG(f.kind)||(this.locked&&f!==this.fiend))return false
+   if(D(h,f)>A.backstab.reach||!inRearArc(f,h))return false
+   const facing=B(h,f)
+   if(!this.locked&&abs(ad(yaw,facing))>PI/2)return false
+   return vis(h,f,g)&&visible(f,O(f,facing,-M.backstabDistance),g)
+  })
+ }
  get pinnedWatchman(){return this.hero.time<M.backstabRelease?this.backstabTarget:null}
  get kind(){const d=this,f=d.fiend;return!d.s.g?d.s.m:d.locked||f.alerted?f.kind:RM}
  get fiend(){return this.foes[this.s.i]}

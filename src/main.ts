@@ -53,11 +53,11 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
   if(on||dr||now-pr>=15.5){
    const dt=Math.max(0,Math.min(.067,(now-pr)*.001));pr=now
    if(!off&&!dn){
-    t+=dt;const a=io.look(dt);(p??d).look(a.yaw,a.pitch)
+    t+=dt;const a=io.look(dt),mv=io.move();(p??d).look(a.yaw,a.pitch)
     if(d.result)end+=dt
-    else if(on){acc+=dt;for(const mv=io.move();acc>=tick;acc-=tick){(p??d).step(mv);if(p)d=p.duel}}
+    else if(on){acc+=dt;for(;acc>=tick;acc-=tick){(p??d).step(mv);if(p)d=p.duel}}
     const s=st.draw(d,t,dt,end);if(on)au.update(d,s.hero,s.fiend,p)
-    ui.update(d,t,on,s.target,s.pack,sw());d.events.length=0;if(p)p.signals.length=0
+    ui.update(d,t,on,s.target,s.pack,sw(),mv);d.events.length=0;if(p)p.signals.length=0
     if(end>=(won()?2.41:1.68)){dn=!0;ui.finish(d)}
    }else if(dr)st.draw(d,t,0,end)
    dr=!1

@@ -59,8 +59,9 @@ for (const kind of ['watch', 'choir']) {
   test(kind + ' raises the weapon or staggers after an unseen strike, then resets at a lamp', () => {
     for (const action of ['light', 'heavy']) {
       const { duel, model, draw, foe } = patrol(kind)
-      const { x, z, yaw } = foe
-      Object.assign(duel.hero, { x: x - 2.12 * Math.sin(yaw), z: z + 2.12 * Math.cos(yaw), yaw })
+      const { yaw } = foe
+      // Open from outside critical range so a normal light hit still tests the guard's response.
+      Object.assign(duel.hero, offset(foe, yaw, -2.4), { yaw })
       duel.viewYaw = yaw
       draw(0)
       const joints = [model.weapon.tip, model.head, ...model.legs.map(leg => leg.end)]

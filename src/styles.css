@@ -9,6 +9,12 @@ body{margin:0;overflow:hidden}
 .c{width:5.24em;aspect-ratio:1;z-index:2;background:var(--a) 5.9% 1.6%/222% 222% no-repeat;clip-path:polygon(50% 0,81% 11%,74% 31%,88% 18%,100% 50%,88% 82%,70% 74%,81% 88%,50% 100%,18% 88%,25% 71%,11% 81%,0 50%,11% 18%,28% 25%,18% 11%);filter:saturate(.72) brightness(.96)}
 .S,.R i{background:var(--a) var(--j)/var(--s) no-repeat;mix-blend-mode:screen}
 .M i:last-of-type::before{content:'';position:absolute;inset:0;background:url(./assets/iron.webp) center/9em;mix-blend-mode:soft-light;opacity:.67}
+.w.ready{
+  & .X{filter:drop-shadow(0 0 .32em #ffc253) drop-shadow(0 0 .85em #f27715bb)}
+  & .X .F{background:#ffebac;--q:#a0420d}
+  & .X .S{filter:brightness(1.45)}
+  & .L [data-a=light]{color:#ffe19a;filter:drop-shadow(0 0 .36em #ffa72e)}
+}
 .crest{display:none}
 #restart{margin:auto;max-width:28em;line-height:1.65;color:#ecdeca;text-wrap:pretty}
 #panel.complete{

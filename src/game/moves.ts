@@ -1,9 +1,10 @@
 type N = number
 const a = (cost: N, contact: N, duration: N, reach = 0, step = 0, damage = 0, poise = 0) => ({ cost, contact, duration, reach, step, damage, poise }),
   k = (contact: N, duration: N, damage: N, reach = 2.25, arc = Math.PI, step = 0) => ({ contact, duration, reach, arc, step, damage })
+const light = a(16, .12, .355, 2.2, .72, 29, 12)
 export const actions = {
-  backstab: a(16, .35, 1.24, 1.85, 0, 200),
-  light: a(16, .12, .355, 2.2, .72, 29, 12), return: a(17, .138, .396, 2.28, .54, 34, 16),
+  backstab: a(light.cost, .35, 1.24, light.reach, 0, 200),
+  light, return: a(17, .138, .396, 2.28, .54, 34, 16),
   cleave: a(21, .225, .53, 2.42, .7, 45, 28), heavy: a(32, .325, .69, 2.52, 1, 68, 46),
   burst: a(0, .235, .62, 7.5, 0, 54, 100), heal: a(0, .545, .89), roll: a(21, 0, .4, 0, 2.86), hurt: a(0, 0, .327),
 }, attacks = {

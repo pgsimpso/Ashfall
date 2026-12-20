@@ -69,9 +69,33 @@ test('another attacker cannot push the guard through the embedded axe', () => {
   assert.equal(h.health, 100)
 })
 
+test('a quiet diagonal approach within light attack reach is enough for a critical', () => {
+  for (const kind of ['watch', 'choir']) {
+    const { d, h, guard } = approach(kind, actions.light.reach - .01, .85)
+    h.yaw -= 1.2
+    assert.equal(d.backstabOpening(), guard)
+    d.command('light')
+    for (let i = 0; i < .4 / tick; i++) d.step()
+    assert.equal(h.action, 'backstab')
+    assert.equal(guard.maxHealth - guard.health, actions.backstab.damage)
+    assert.ok(Math.abs(distance(h, guard) - backstabDistance) < .001)
+    assert.ok(Math.abs(angleDelta(h.yaw, guard.yaw)) < .001)
+  }
+})
+
+test('the ready cue and attack agree during an unlocked turn', () => {
+  const { d } = approach('watch')
+  const away = { ...still, forward: -1 }
+  for (let i = 0; i < 4; i++) d.step(away)
+  assert.equal(d.backstabOpening(away), undefined)
+  d.command('light')
+  d.step(away)
+  assert.equal(d.hero.action, 'light')
+})
+
 test('only a close, quiet opener facing an unaware Watchman starts a backstab', () => {
   for (const [kind, gap, angle, facing, sprint] of [
-    ['watch', 1.55, .85, 0], ['watch', 1.45, 0, Math.PI], ['watch', 2, 0, 0],
+    ['watch', 1.55, 1.2, 0], ['watch', 1.45, 0, Math.PI], ['watch', actions.light.reach + .05, 0, 0],
     ['choir', 1.35, 0, 0, true], ['hound', 1.55, 0, 0], ['fiend', 1.55, 0, 0],
   ]) {
     const { d, h } = approach(kind, gap, angle)
@@ -83,6 +107,7 @@ test('only a close, quiet opener facing an unaware Watchman starts a backstab', 
   }
   const { d, h } = approach('watch')
   h.stamina = 0
+  assert.equal(d.backstabOpening(), undefined)
   d.command('light')
   d.step()
   assert.equal(d.events[0].reason, 'stamina')

@@ -74,7 +74,7 @@ pl:any=E('panel'),pm:any=E('p'),H=(e:any,v:any)=>(e.hidden=v),
 [hl,bt0,bn,st,sn,sk0,fs,lk,qe,me]='.l,.q,h1,.z,[data-a=mute],.s [data-a=mute],[data-a=fullscreen],[data-a=lock],[data-a=quality] em,[data-a=motion] em'.split(',').map(G),
 [hp,sp,fp,bs]='hp sp fp bh'.split(' ').map(i=>mt(E(i))),
 lb=us.lastChild,vl=vg.children[1],rc:any=re.firstChild,
-credits=E('credits'),restart=E('restart'),plus=E('plus'),device=hints()
+credits=E('credits'),restart=E('restart'),plus=E('plus'),axe=G('.w'),device=hints()
 let creditTimer:number|undefined
 let bars:any[]=[],ch=1,cu=1,ic=!1,wn=!1,nl=1,sc:Pg='pause',og:Pg|null=null,pt:number|null=null,ex=0,du=0,ac=0,pd:any,rt:any
 const settings=()=>{
@@ -132,7 +132,7 @@ const ss=f?[['Time',dr(f.elapsed)],['Deaths',f.deaths],wn?['Evidence',pa!.clueCo
 rc.innerHTML=ss.map(([k,v])=>`<div><strong>${v}</strong><span>${k}</span></div>`).join('')
 page(pa&&wn?'credits':'result')
 },
-update=(d:Duel,t:number,a:boolean,aim:Pt,mks:Pt[],cs:boolean)=>{
+update=(d:Duel,t:number,a:boolean,aim:Pt,mks:Pt[],cs:boolean,move:Move)=>{
 const{hero:h,fiend:fi,inWorld:iw0,locked:lo,result:r0,level:lv}=d
 if(r0=='lose'&&!BD.dataset.d)BD.dataset.d=EP
 if(pa&&r0==='win')return H(ui,true)
@@ -142,6 +142,7 @@ if(!iw0){const s=pa?en.bell.name:'Ash Fiend'+(lv>1?' · '+lv:'');tx(bn,s);ar(bh,
 }
 if(pa){
 const pr=pa.prompt()
+cl(axe,'ready',a&&!pa.gesture&&!pa.riding&&!!d.backstabOpening(move))
 H(us,!pr||!a||pa.noticeTime>0);if(pr)tx(lb,pr.text)
 }else if(r0)rt??=record(lv,d.elapsed,r0=='win')
 cl(ui,'p',a)

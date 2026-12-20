@@ -3,7 +3,7 @@ import test from 'node:test'
 import { still } from '../src/game/duel.ts'
 import { watchPeriod } from '../src/game/layout.ts'
 import { angleDelta, bearing, distance, offset } from '../src/game/math.ts'
-import { actions, tick } from '../src/game/moves.ts'
+import { actions, backstabDistance, tick } from '../src/game/moves.ts'
 import { newCase, Parish } from '../src/game/parish.ts'
 
 const routes = [
@@ -65,13 +65,42 @@ for (const route of routes) {
     assert.equal(guard.maxHealth - guard.health, Math.round(actions.heavy.damage * 1.2))
     assert.ok(guard.alerted && guard.stun > 1.6)
   })
+
+  test(route.id + ' guard can be backstabbed by walking all the way up, with or without lock', () => {
+    for (const lock of [false, true]) {
+      const trial = observe(route, 7.5)
+      const { guard, game } = trial
+      approach(trial, route.lane, route.start[1])
+      approach(trial, route.lane, route.ambush[1])
+      approach(trial, ...route.ambush)
+      if (lock) game.acquire()
+      const { duel, hero } = game
+      const start = { x: guard.x, z: guard.z }
+      const yaw = lock ? 0 : bearing(hero, guard) - duel.viewYaw
+      const forward = { ...still, forward: Math.cos(yaw), right: Math.sin(yaw) }
+      assert.equal(duel.backstabOpening(), undefined)
+      for (let i = 0; i < 1 / tick; i++) game.step(forward)
+      assert.ok(distance(guard, start) < .001, 'holding forward pushed the guard')
+      assert.ok(Math.abs(distance(hero, guard) - backstabDistance) < .001)
+      assert.equal(guard.alerted, false)
+      if (!lock) for (let i = 0; i < .25 / tick; i++) game.step(still)
+      assert.equal(duel.backstabOpening(), guard)
+      game.command('light')
+      game.step(lock ? forward : still)
+      assert.equal(hero.action, 'backstab')
+      assert.equal(duel.backstabOpening(), undefined)
+      for (let i = 0; i < .5 / tick; i++) game.step(still)
+      assert.equal(guard.maxHealth - guard.health, actions.backstab.damage)
+    }
+  })
 }
 
-test('a wider unlocked axe opener gets the ordinary bonus, while dodging or bumping him gives you away', () => {
+test('a longer axe opener gets the ordinary bonus, while dodging or bumping a flank gives you away', () => {
   for (const action of ['light', 'roll', 'bump']) {
     const { guard, game } = observe(routes[0], 10)
-    const gap = { light: 2, roll: 1.35, bump: 1 }[action]
-    Object.assign(game.hero, offset(guard, guard.yaw, -gap), { yaw: guard.yaw })
+    const gap = { light: 2.4, roll: 1.35, bump: 1 }[action]
+    const yaw = action === 'bump' ? guard.yaw + Math.PI / 2 : guard.yaw
+    Object.assign(game.hero, offset(guard, yaw, -gap), { yaw })
     if (action !== 'bump') game.command(action)
     for (let i = 0; i < .2 / tick; i++) game.step(still)
     assert.ok(guard.alerted)
