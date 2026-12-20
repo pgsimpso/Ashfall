@@ -4,13 +4,14 @@ import type { Actor } from './enemies.ts'
 import type { Investigator } from '../art/investigator.ts'
 import type { XYZ } from '../art/model.ts'
 import type { Cue, Duel } from '../game/duel.ts'
-import { clamp, distance, lerp, ramp, randomSource } from '../game/math.ts'
+import { bearing, clamp, distance, lerp, ramp, randomSource } from '../game/math.ts'
 import { actions, attacks, isSweep } from '../game/moves.ts'
+import { descent, steps } from '../game/stairs.ts'
 import type { Ripples } from './atmosphere.ts'
 import type { ChaseCamera } from './camera.ts'
 import { flame, halo } from './flame.ts'
 import { Particles } from './particles.ts'
-import { fireRings, Shockwave, soulFire, WeaponTrail } from './spells.ts'
+import { fireRings, soulFire, WeaponTrail } from './spells.ts'
 
 const orange = 0xff912a, ice = 0x50c5ff, gold = 0xffca6c
 const rnd = randomSource(9081)
@@ -24,8 +25,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
   const axeTrail = new WeaponTrail(scene)
   const maceTrail = new WeaponTrail(scene, true)
   const blast = soulFire(scene)
-  const blueRing = new Shockwave(scene, time, true)
-  const drawFireRings = fireRings(scene, time)
+  const drawFireRings = fireRings(scene, time, camera.district)
   const light = new PointLight(0xff902c, 0, 6)
   const shatter = new PointLight(0x198cff, 0, 9)
   const smolder = new Group()
@@ -35,8 +35,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     flame(smolder, [rnd() * 1.07 - 0.54, rnd() * 0.86, rnd() * 0.9 - 0.45],
       0.92, 1.43 + rnd() * 1.17, time, 349 * i)
   }
-  const blank = new Vector3()
-  let damage = 0, blue = 5, burstX = 0, burstZ = 0
+  let damage = 0, blue = 5, burstScale = 1
   let previous: Duel | null = null
   let emberTime = 0, ashTime = 0
 
@@ -46,7 +45,51 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     light.position.copy(at)
     flare.position.copy(at)
     flare.material.color.copy(light.color).multiplyScalar(1.27)
-    flare.material.opacity = intensity / 7
+    flare.material.opacity = intensity / (camera.reducedMotion ? 23 : 11)
+  }
+
+  function burst(duel: Duel) {
+    blue = 0
+    const { source, destination, floor } = blast
+    floor.value = 0
+    const h = duel.hero
+    hero.lamp.lamp.getWorldPosition(source)
+    // The selected hound may already have changed if this cast killed it.
+    // Follow the strongest struck target, not the newly selected survivor.
+    let strongest = 0
+    for (const hit of duel.events) {
+      if (hit.kind !== 'strike' || hit.action !== 'burst' || hit.damage <= strongest) continue
+      strongest = hit.damage
+      destination.set(hit.at.x, duel.kind === 'hound' ? .91 : 1.29, hit.at.z)
+    }
+    if (!strongest) {
+      // On a miss, trace to the edge of the floor so the bolt cannot jump
+      // through a closed door or light up the far side of a wall.
+      const yaw = duel.locked ? bearing(h, duel.fiend) : h.yaw
+      const dx = Math.sin(yaw), dz = -Math.cos(yaw)
+      const end = { x: h.x, z: h.z }
+      const before = { ...end }
+      const step = .125
+      for (let d = step; d <= actions.burst.reach; d += step) {
+        end.x = h.x + d * dx
+        end.z = h.z + d * dz
+        duel.boundary(end, before)
+        if (distance(before, end) < step - .0001) break
+        Object.assign(before, end)
+      }
+      // The world is drawn relative to the hero's floor. On either flight
+      // follow the change in tread height so an uphill shot stays visible.
+      if (duel.kind === 'roam') {
+        const flight = [steps, descent].find(f => Math.min(Math.abs(h.x - f.x), Math.abs(end.x - f.x)) < f.width / 2)
+        if (flight) floor.value = flight.height(end.z) - flight.height(h.z)
+      }
+      destination.set(end.x, floor.value + 1.29, end.z)
+    }
+    burstScale = !strongest ? .58 : duel.kind === 'hound' ? .76 : duel.regular ? .88 : 1
+    sparks.burst(destination, 138, ice, 8.8 * burstScale, 3.77, .051, 1.04, floor.value)
+    sparks.burst(destination, 102, 0x168cff, 11.5 * burstScale, 1.7, .077, .74, floor.value)
+    sparks.burst(source, 39, 0xa7fbff, 3.65, 2.7, .047, .74)
+    camera.kick(.095)
   }
 
   function cue(event: Cue, duel: Duel) {
@@ -55,7 +98,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     const at = point.set(x, 0.135, z)
     switch (event.kind) {
       case 'impact': {
-        if (isSweep(event.attack) || event.attack === 'maul' || event.attack === 'jab') return
+        if (isSweep(event.attack) || event.attack === 'maul' || event.attack === 'jab' || event.attack === 'harpoon') return
         if (event.attack === 'pounce') {
           sparks.burst(at, 52, 0x9ec5d8, 3.8, 11, .042, .48)
           ripples.spawn(x, z, 1.06)
@@ -70,8 +113,11 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
         break
       }
       case 'strike':
-        if (event.action === 'burst') return
         at.y = duel.kind === 'hound' ? .91 : duel.fiend.stun ? 1.135 : 1.51
+        if (event.action === 'burst') {
+          if (distance(at, blast.destination) > .01) sparks.burst(at, 75, ice, 5.1, 4.5, .049, .74)
+          return
+        }
         sparks.burst(at, 89, orange, 6.8, 8, 0.052, 0.6)
         sparks.burst(at, 35, gold, 4.5, 14, 0.089, 0.32)
         flash(at, 0xff8c24, 16)
@@ -93,24 +139,9 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
         sparks.burst(at, 91, gold, 1.82, -1.3, 0.036, 1.2)
         flash(at, gold, 10)
         break
-      case 'burst': {
-        burstX = x
-        burstZ = z
-        blue = 0
-        const target = duel.locked || duel.events.some(e => e.kind === 'strike' && e.action === 'burst')
-          ? duel.fiend : { x: x + Math.sin(duel.hero.yaw) * actions.burst.reach, z: z - Math.cos(duel.hero.yaw) * actions.burst.reach }
-        const dir = blank.set(target.x - x, 0, target.z - z)
-        const range = Math.min(dir.length(), actions.burst.reach)
-        dir.normalize()
-        blast.position.set(x, 1.29, z).addScaledVector(dir, range - 0.26)
-        shatter.position.copy(blast.position)
-        sparks.burst(blast.position, 350, ice, 8.8, 3.77, 0.061, 1.54)
-        sparks.burst(blast.position, 216, 0x168cff, 11.5, 1.7, 0.091, 0.74)
-        hero.lamp.lamp.getWorldPosition(at)
-        sparks.burst(at, 60, 0xa7fbff, 3.65, 2.7, 0.062, 0.74)
-        camera.kick(0.123)
+      case 'burst':
+        burst(duel)
         break
-      }
       case 'stagger':
         at.y = duel.kind === 'hound' ? 1 : 1.75
         sparks.burst(at, 104, blue < 0.5 ? ice : 0xff5211, 4.34, 5.1, 0.038, 0.9)
@@ -120,6 +151,11 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
         at.y = 1.25
         sparks.burst(at, 184, 0xff4920, 5.34, -1.7, 0.041, 1.7)
         break
+      case 'down':
+        at.y = .91
+        sparks.burst(at, 96, 0xff6020, 4.1, -2.2, .045, 1.32)
+        sparks.burst(at, 42, 0xffd985, 5.65, 9.6, .074, .84)
+        break
     }
   }
 
@@ -128,7 +164,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     const boot = rig.legs[step === 1 ? 1 : 0].end
     boot.getWorldPosition(point)
     point.y = 0.043
-    ripples.spawn(point.x, point.z, rig === hero ? 0.46 : 0.623)
+    if (!ripples.spawn(point.x, point.z, rig === hero ? 0.46 : 0.623)) return
     sparks.burst(point, rig === hero ? 12 : 22, 0x59788c, 1.8, 10, 0.02, 0.275)
   }
 
@@ -149,15 +185,14 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
     for (const event of duel.events) cue(event, duel)
 
     drawFireRings(duel)
-    blueRing.show(burstX, burstZ, 0.35 + Math.sqrt(clamp(blue / 0.76)) * actions.burst.reach,
-      1.24 * (1 - ramp(0.225, 1.16, blue)), 0.87)
-    blast.visible = blue < 0.84
-    blast.material.uniforms.progress.value = clamp(blue / 0.84)
-    shatter.intensity = 33 * (1 - ramp(0.06, 0.745, blue)) ** 2
-    if (blue < 0.4) shatter.position.lerpVectors(hero.lamp.lamp.getWorldPosition(point), blast.position, ramp(0, 0.146, blue))
+    blast.update(blue, burstScale)
+    shatter.intensity = 19 * burstScale * (1 - ramp(.052, .58, blue)) ** 2
+    shatter.position.lerpVectors(blast.source, blast.destination, ramp(0, .088, blue))
 
-    const striking = h.action && actions[h.action].step > 0 && h.action !== 'roll'
-      && Math.abs(h.time - actions[h.action].contact) < 0.144 && !duel.result
+    // Leave the backswing clean. A light attack draws the axe in for the
+    // first .055 s, then releases it through the enemy.
+    const striking = h.action && actions[h.action].step > 0 && h.action !== 'roll' && !duel.result
+      && h.time > Math.max(.05, actions[h.action].contact - .12) && h.time < actions[h.action].contact + .10
     hero.axe.edge.getWorldPosition(blade)
     axeTrail.update(now, !!striking, hero.right.end.getWorldPosition(hand), blade)
     emberTime += dt
@@ -171,6 +206,18 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
       }
       if (f.phase === 2 && !duel.result) sparks.cinder(point.set(f.x + (rnd() - 0.5) * 1.2, 1.89, f.z))
       if (h.action === 'heal') sparks.cinder(hero.lamp.lamp.getWorldPosition(point))
+      if (!duel.result) for (const wave of duel.waves) {
+        // Lift ash out of the wake, only on the arena side of the railing.
+        for (let i = 0; i < wave.radius; i++) {
+          const a = rnd() * Math.PI * 2, radius = wave.radius - .22
+          const x = wave.x + Math.cos(a) * radius, z = wave.z + Math.sin(a) * radius
+          point.set(x, .17, z)
+          duel.boundary(point, wave)
+          if (point.x !== x || point.z !== z) continue
+          const ash = sparks.emit(point, orange, 6.2, .025 + .022 * rnd(), .28 + .33 * rnd(), 5, .023)
+          ash.velocity.set(rnd() - .5, 1.64 + rnd() * 3.32, rnd() - .5)
+        }
+      }
     }
     const swinging = actor && !duel.result && f.attack && Math.abs(f.time - attacks[f.attack].contact) < 0.197
     if (swinging) {
@@ -203,7 +250,7 @@ export function makeEffects(scene: Scene, camera: ChaseCamera, time: { value: nu
       if (endTime < 1.75) sparks.burst(light.position, Math.round(190 * dt), orange, 3.19, -1.4, 0.045, 1.36)
     }
     sparks.update(dt)
-    return { hurt: damage * (camera.reducedMotion ? 0.35 : 1), flash: camera.reducedMotion ? 0 : 0.14 * Math.exp(-14 * blue) }
+    return { hurt: damage * (camera.reducedMotion ? 0.35 : 1), flash: camera.reducedMotion ? 0 : .045 * Math.exp(-14 * blue) }
   }
   return { draw, footfall }
 }

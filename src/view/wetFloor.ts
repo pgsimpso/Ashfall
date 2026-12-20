@@ -51,6 +51,22 @@ export class WetFloor {
     camera.getWorldDirection(this.direction)
     this.direction.y *= -1
     this.mirror.lookAt(this.direction.add(this.mirror.position))
+    // Use the walkable surface as the mirror's near plane. Without this the
+    // reflected camera looks into the solid foundations beneath the parish.
+    this.mirror.updateMatrixWorld()
+    const world = this.mirror.matrixWorld.elements
+    const projection = this.mirror.projectionMatrix.elements
+    // Row two of the camera transform gives world height in view coordinates.
+    // Scale it to the far corner of the frustum (oblique near-plane clipping).
+    const span = Math.abs(world[1] / projection[0]) + Math.abs(world[5] / projection[5])
+      - world[9] + world[13] / camera.far
+    if (span <= 0) return // The entire floor is below the view.
+    const scale = 2 / span
+    projection[2] = world[1] * scale
+    projection[6] = world[5] * scale
+    projection[10] = world[9] * scale + 1
+    projection[14] = world[13] * scale
+    this.mirror.projectionMatrixInverse.copy(this.mirror.projectionMatrix).invert()
     this.ground.visible = false
     renderer.shadowMap.autoUpdate = false
     renderer.setRenderTarget(this.target)
@@ -68,32 +84,56 @@ export class WetFloor {
       Object.assign(shader.uniforms, {
         tMirror: { value: this.target.texture }, tRelief: { value: maps('flagstone-height') },
         tNoise: { value: maps('basalt-n') }, uScreen: { value: this.size }, uReflection: this.enabled, uTime: this.time,
+        // The flat areas of the slate map are centred on 136/255, not 128/255.
+        uSlopeBias: { value: normalMap.name === 'slate-n' ? 0.055 : 0 },
       })
+      shader.vertexShader = 'varying float vFloorHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vFloorHeight = (modelMatrix * vec4(position, 1.)).y;
+      `)
       shader.fragmentShader = `
+        varying float vFloorHeight;
         uniform sampler2D tMirror, tRelief, tNoise;
         uniform vec2 uScreen;
-        uniform float uReflection, uTime;
+        uniform float uReflection, uTime, uSlopeBias;
       ` + shader.fragmentShader
         .replace('#include <roughnessmap_fragment>', `
           #include <roughnessmap_fragment>
           float low = texture2D(tRelief, vMapUv).r;
           vec2 grain = texture2D(tNoise, vMapUv * 0.38).xy - 0.5;
-          float wet = 1.0 - smoothstep(0.36, 0.72, low + grain.x * 0.4);
-          roughnessFactor = mix(0.42, 0.15, wet);
+          float wet = 1.0 - smoothstep(0.43, 0.72, low + grain.x * 0.48);
+          roughnessFactor = mix(0.44, 0.16, wet);
           diffuseColor.rgb *= 0.86 + 0.48 * grain.y - wet * 0.31;
         `)
+        .replace('#include <normal_fragment_maps>', `
+          #include <normal_fragment_maps>
+          normal = normalize(normal - (tbn[0] + tbn[1]) * uSlopeBias);
+        `)
         .replace('#include <opaque_fragment>', `
-          vec2 distort = texture2D(normalMap, vNormalMapUv).xy - 0.5;
-          vec2 coords = gl_FragCoord.xy / uScreen;
-          coords.y = 1.0 - coords.y;
-          vec2 ripple = texture2D(tNoise, vMapUv * 4. + vec2(-0.009, 0.014) * uTime).xy - 0.5;
-          coords += (distort * vec2(0.23, 0.7) + 0.024 * grain + 0.007 * ripple) * (1.0 - wet * 0.45);
-          float grazing = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
-          vec3 reflected = texture2D(tMirror, clamp(coords, 0.001, 0.999)).rgb;
-          float weight = (0.035 + 0.42 * pow(grazing, 2.4)) * (0.30 + wet * 0.83);
           outgoingLight -= reflectedLight.directSpecular * (0.91 - wet * 0.28);
           outgoingLight -= reflectedLight.indirectSpecular * 0.998;
-          outgoingLight += min(vec3(3.5), reflected) * weight * uReflection;
+          // Avoid projecting the near deck onto a different storey across
+          // the stairwell or lift shaft.
+          float onDeck = 1. - smoothstep(.02, .42, abs(vFloorHeight));
+          if (uReflection > 0.) {
+            vec2 coords = gl_FragCoord.xy / uScreen;
+            coords.y = 1. - coords.y;
+            // Project the perturbed reflection back through the flat mirror.
+            // Highlights follow the slab normals as the camera turns.
+            vec3 view = normalize(vViewPosition);
+            vec3 bend = reflect(reflect(-view, normal), nonPerturbedNormal) + view;
+            vec2 ripple = texture2D(tNoise, vMapUv * 4. + vec2(-0.009, 0.014) * uTime).xy - 0.5;
+            vec2 offset = bend.xy * vec2(.35 * uScreen.y / uScreen.x, -.21) + .018 * grain + .008 * ripple;
+            offset = clamp(offset, -.065, .065) * (1. - wet * .62);
+            coords += offset * smoothstep(vec2(0.), vec2(.08), min(coords, 1. - coords));
+            // A short vertical lobe softens bright subpixel lights on rough stone.
+            vec2 blur = vec2(0., roughnessFactor * .014);
+            vec3 reflected = texture2D(tMirror, coords).rgb * .5
+              + (texture2D(tMirror, coords - blur).rgb + texture2D(tMirror, coords + blur).rgb) * .25;
+            float grazing = 1. - clamp(dot(view, normal), 0., 1.);
+            float weight = (.038 + .42 * pow(grazing, 2.4)) * (.25 + wet * .86);
+            outgoingLight += min(vec3(2.8), reflected) * weight * onDeck;
+          }
           #include <opaque_fragment>
         `)
     }

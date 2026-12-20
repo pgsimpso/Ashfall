@@ -46,8 +46,8 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
   const hero = investigator(scene, m, clock)
   const updateEnemies = createEnemies(scene, floor.ground, m, clock, parish)
   const heroMotion = new HeroMotion()
-  const air = atmosphere(scene, floor.ground, clock, !!parish)
-  const shadeHero = contactShadows(floor.ground, hero, 1)
+  const air = atmosphere(floor.ground, clock, parish)
+  const shadeHero = contactShadows(floor.ground, hero, 1, false, parish)
   const fx = makeEffects(scene, chase, clock, chapel?.sources ?? [], air.ripples, hero)
 
   function resize() {
@@ -89,10 +89,7 @@ export async function createStage(canvas: HTMLCanvasElement, parish?: Parish) {
     if (active) fx.footfall(active.model, step)
     const { hurt, flash } = fx.draw(duel, dt, endTime, active)
     shadeHero()
-    if (parish) {
-      const cover = parish.height < -3 || parish.area === 'nave' || parish.area === 'porch'
-      air.update(dt, duel.hero.x, duel.hero.z, cover ? 0 : 1)
-    } else air.update(dt)
+    air.update(dt)
     floor.render(renderer, scene, camera, clock.value)
     renderer.setRenderTarget(film.input)
     renderer.render(scene, camera)

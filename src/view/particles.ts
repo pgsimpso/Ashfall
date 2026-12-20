@@ -13,6 +13,7 @@ class Particle {
   velocity = new Vector3()
   color = new Color()
   gravity = 0
+  floor = 0
   drag = 0
   age = 0
   life = 0
@@ -48,13 +49,16 @@ export class Particles {
         attribute float size;
         varying vec2 vUv;
         varying vec3 vLight;
+        varying float stretch;
         void main() {
           vec4 eye = viewMatrix * vec4(origin,1.);
           vec2 v = (viewMatrix * vec4(speed,0.)).xy;
-          vec2 dir = normalize(v + vec2(0.,0.0001));
+          float tail = length(v);
+          vec2 dir = tail > .0001 ? v / tail : vec2(0.,1.);
           vec2 across = vec2(-dir.y, dir.x);
           float width = max(size, -eye.z * 0.0022);
-          eye.xy += across * position.x * width + dir * position.y * (width + length(v));
+          stretch = tail / max(.0001, width + tail);
+          eye.xy += across * position.x * width + dir * (position.y * width + (position.y - .5) * tail);
           gl_Position = projectionMatrix * eye;
           vLight = rgb * smoothstep(0.25,1.45,-eye.z);
           vUv = uv;
@@ -63,10 +67,18 @@ export class Particles {
       fragmentShader: `
         varying vec2 vUv;
         varying vec3 vLight;
+        varying float stretch;
         void main() {
           vec2 d = vUv * 2. - 1.;
+          // Low-speed motes stay round. At speed the hottest point is at the
+          // leading end and the tail thins as it cools.
+          float head = 1. - stretch;
+          d.y = max(d.y - stretch, 0.) / max(.08, head)
+              + min(d.y - stretch, 0.) / (1. + stretch);
+          d.x *= 1. - .94 * min(0.,d.y) * stretch;
           float a = max(1. - dot(d,d), 0.);
-          gl_FragColor = vec4(vLight, a*a);
+          vec3 glint = .12 * stretch * a*a * vec3(max(max(vLight.r,vLight.g),vLight.b));
+          gl_FragColor = vec4(vLight + glint, a*a);
         }
       `,
     }))
@@ -85,17 +97,19 @@ export class Particles {
     p.age = 0
     p.life = life
     p.gravity = gravity
+    p.floor = 0
     p.trail = trail
     p.drag = drag
     return p
   }
 
-  burst(at: Vector3, n: number, color: number, velocity: number, gravity: number, size: number, duration: number) {
+  burst(at: Vector3, n: number, color: number, velocity: number, gravity: number, size: number, duration: number, floor = 0) {
     for (let i = 0; i < n; i++) {
       const p = this.emit(at, color, 1.5 + rnd() * 6, size * (0.38 + 0.83 * rnd()),
         duration * (0.24 + rnd() * 0.81), gravity, 0.017 + rnd() * 0.029, 1.59)
+      p.floor = floor
       const angle = rnd() * Math.PI * 2
-      const y = at.y < 0.3 ? 0.15 + rnd() * 0.85 : rnd() * 1.61 - 0.56
+      const y = at.y - floor < 0.3 ? 0.15 + rnd() * 0.85 : rnd() * 1.61 - 0.56
       const r = Math.sqrt(Math.max(0, 1 - y * y))
       p.velocity.set(r * Math.sin(angle), y, r * Math.cos(angle)).multiplyScalar(velocity * (0.35 + 0.8 * rnd()))
     }
@@ -116,8 +130,8 @@ export class Particles {
       p.age += dt
       p.velocity.y -= dt * p.gravity
       p.position.addScaledVector(p.velocity, dt)
-      if (p.position.y < 0.015 && p.velocity.y < 0) {
-        p.position.y = 0.015
+      if (p.position.y < p.floor + 0.015 && p.velocity.y < 0) {
+        p.position.y = p.floor + 0.015
         p.velocity.y *= -0.36
         p.velocity.multiplyScalar(0.8)
       }
@@ -126,7 +140,8 @@ export class Particles {
       const lum = f * (0.83 + 0.17 * Math.cos(p.age * 35))
       this.origin.setXYZ(n, p.position.x, p.position.y, p.position.z)
       this.rgb.setXYZ(n, p.color.r * lum, p.color.g * lum, p.color.b * lum)
-      this.speed.setXYZ(n, p.velocity.x * p.trail, p.velocity.y * p.trail, p.velocity.z * p.trail)
+      const trail = Math.min(p.age, p.trail)
+      this.speed.setXYZ(n, p.velocity.x * trail, p.velocity.y * trail, p.velocity.z * trail)
       this.size.setX(n, p.size * (0.33 + 0.67 * f))
       n++
     }
