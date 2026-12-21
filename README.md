@@ -6,7 +6,7 @@ A third-person action game built with Three.js and TypeScript. Play a Houston ar
 
 ## Play
 
-Open **`dist/Ashfall.html`** in a browser with WebGL 2 and hardware acceleration. The single file works offline and can be copied on its own. If you have a source checkout, follow the build steps below to create it.
+Play online at **[pgsimpso.github.io/Ashfall](https://pgsimpso.github.io/Ashfall/)**, or open **`dist/Ashfall.html`** in a browser with WebGL 2 and hardware acceleration. The single file works offline and can be copied on its own. If you have a source checkout, follow the build steps below to create it.
 
 Press **Enter** or move to start. Explore at your own pace. Use **E** at a nearby prompt to collect evidence, rest or operate machinery.
 
