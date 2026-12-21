@@ -2,13 +2,27 @@ import{newCase,type CaseFile}from'../game/parish.ts'
 import{areaAt}from'../game/layout.ts'
 const S:any={},{isInteger:I,isFinite:F}=Number,P='ashfall.',
 rd=(k:any)=>{try{return k in S?S[k]:localStorage.getItem(P+k)}catch{return null}},
-wr=(k:any,v:any)=>{const s=''+v;try{localStorage.setItem(P+k,s);delete S[k]}catch{S[k]=s}}
+wr=(k:any,v:any)=>{const s=''+v;try{localStorage.setItem(P+k,s);delete S[k]}catch{S[k]=s}},
+rm=(k:string)=>{delete S[k];try{if(typeof localStorage.removeItem==='function')localStorage.removeItem(P+k);else localStorage.setItem(P+k,'')}catch{S[k]=null}}
 export const preferences={muted:rd('muted')=='true',reduced:(rd('reduced')??''+matchMedia('(prefers-reduced-motion: reduce)').matches)=='true',low:rd('low')=='true'},
 toggle=(k:keyof typeof preferences)=>wr(k,preferences[k]=!preferences[k]),
 progress={get unlocked(){let l=1;while(+rd('best.'+l)!>0)l++;return l},get selected(){const n=+rd('selected')!;return I(n)&&n>0?Math.min(n,this.unlocked):1},set selected(n:number){wr('selected',n)}},
 record=(l:number,s:number,w:boolean)=>{const k='best.'+l,b=+rd(k)!||0;return w&&(!b||s<b)?(wr(k,s),{best:s,improved:b>0}):{best:b,improved:!1}},
 duration=(s:number)=>{const t=Math.round(s*10);return(t/600|0)+':'+((t%600)/10).toFixed(1).padStart(4,'0')},
 saveCase=(f:CaseFile)=>wr('case.1',JSON.stringify(f)),
+clearProgress=()=>{
+  for(const k of Object.keys(S))if(/^(case\.|selected$|best\.)/.test(k))delete S[k]
+  for(let l=1;rd('best.'+l)!=null;l++)rm('best.'+l)
+  rm('case.1');rm('selected')
+  try{
+    const keys:string[]=[]
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i)
+      if(k?.startsWith(P)&&/^(case\.|selected$|best\.)/.test(k.slice(P.length)))keys.push(k.slice(P.length))
+    }
+    for(const k of keys)rm(k)
+  }catch{}
+},
 loadCase=():CaseFile=>{
 const r=newCase(),w=rd('case.1')
 if(w)try{

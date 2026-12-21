@@ -40,6 +40,10 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
     b(f)
     return true
   },
+  resetProgress=()=>{
+    Z(f,newCase())
+    respawn()
+  },
   prompt=()=>{
     if(E()||d.result||B())return null
     const {x,z}=h(),c=I.findIndex((e,i)=>!(f.clues&1<<i)&&H(x-e.x,z-e.z)<2.65),i=W.findIndex(e=>H(x-e.x,z-e.z)<2.82)
@@ -83,7 +87,7 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
   }
   respawn()
   return{
-    file:f,gates:g,signals:s,respawn,newGamePlus,alive,prompt,interact,step,
+    file:f,gates:g,signals:s,respawn,newGamePlus,resetProgress,alive,prompt,interact,step,
     get duel(){return d},set duel(x){d=x},get gesture(){return q},get inspecting(){return k},get notice(){return m},get noticeTime(){return t},
     get hero(){return h()},get enemy(){return E()?'bell':null},get area(){return A()},get defeated(){return new Set(L.enemyIds.filter(i=>!alive(i)))},
     get opening(){return O()},get height(){return Y()},get riding(){return R()},get inspect(){return k!=null},

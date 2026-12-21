@@ -7,9 +7,15 @@ globalThis.matchMedia = () => ({ matches: false })
 const saved = new Map()
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
-  value: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) },
+  value: {
+    get length() { return saved.size },
+    key: i => [...saved.keys()][i] ?? null,
+    getItem: key => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, value),
+    removeItem: key => saved.delete(key),
+  },
 })
-const { duration, progress, record, loadCase, saveCase } = await import('../src/ui/preferences.ts')
+const { clearProgress, duration, preferences, progress, record, loadCase, saveCase, toggle } = await import('../src/ui/preferences.ts')
 
 test('case progress survives a reload and invalid saves cannot strand the investigator', () => {
   const clean = loadCase()
@@ -143,6 +149,56 @@ test('only victories unlock the next vigil and improve that vigil’s best time'
   assert.equal(duration(59.98), '1:00.0')
 })
 
+test('deleting saved progress wipes campaign and practice records while keeping preferences intact', () => {
+  const rich = {
+    ...newCase(4), rest: 2, clues: 7, fiend: true, sluice: true, doors: true, bell: true,
+    deaths: 9, elapsed: 412, fallen: { fiend: { x: 25, z: -42, yaw: 1 }, bell: { x: 0, z: -20, yaw: 0 } },
+  }
+  saveCase(rich)
+  record(1, 20, true)
+  record(2, 24, true)
+  progress.selected = 2
+  saved.set('ashfall.best.7', '33')
+  const prevMuted = preferences.muted
+  toggle('muted')
+
+  const game = new Parish(loadCase(), saveCase)
+  const gates = game.gates
+  assert.equal(game.file.level, 4)
+  assert.equal(game.file.bell, true)
+  assert.equal(progress.unlocked, 3)
+
+  clearProgress()
+  game.resetProgress()
+
+  // Storage has no progress keys left, while user preferences remain intact.
+  assert.equal(saved.has('ashfall.case.1'), false)
+  assert.equal(saved.has('ashfall.selected'), false)
+  assert.equal(saved.has('ashfall.best.1'), false)
+  assert.equal(saved.has('ashfall.best.2'), false)
+  assert.equal(saved.has('ashfall.best.7'), false)
+  assert.equal(saved.get('ashfall.muted'), '' + !prevMuted)
+  assert.equal(preferences.muted, !prevMuted)
+  toggle('muted')
+
+  // Both reloaded and live parish state match a brand-new first-time run.
+  assert.deepEqual(loadCase(), newCase())
+  assert.equal(progress.unlocked, 1)
+  assert.equal(progress.selected, 1)
+  assert.equal(game.gates, gates)
+  assert.deepEqual(game.file, newCase())
+  assert.deepEqual(game.gates, { doors: false, sluice: false, lift: -9, veil: false })
+  assert.equal(game.rested, 'Engine 7')
+  assert.equal(game.clueCount, 0)
+  assert.equal(game.opening, 1)
+  assert.equal(game.duel.axePower, 1)
+  assert.equal(game.duel.burstPower, 1)
+  assert.equal(game.hero.flasks, 3)
+  assert.equal(game.defeated.size, 0)
+  assert.equal(game.alive('fiend'), true)
+  assert.equal(game.alive('bell'), true)
+})
+
 test('a browser that denies storage still has a working session', () => {
   Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('storage denied') } })
   assert.equal(progress.selected, 1)
@@ -150,4 +206,10 @@ test('a browser that denies storage still has a working session', () => {
   progress.selected = 2
   assert.equal(progress.selected, 2)
   assert.equal(record(1, 20, true).best, 15)
+  saveCase({ ...newCase(3), rest: 1, clues: 5 })
+  assert.equal(loadCase().level, 3)
+  clearProgress()
+  assert.deepEqual(loadCase(), newCase())
+  assert.equal(progress.unlocked, 1)
+  assert.equal(progress.selected, 1)
 })

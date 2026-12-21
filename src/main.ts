@@ -5,7 +5,7 @@ import{Duel}from'./game/duel.ts'
 import{Parish}from'./game/parish.ts'
 import{tick}from'./game/moves.ts'
 import{hud}from'./ui/hud.ts'
-import{loadCase,progress,saveCase,toggle}from'./ui/preferences.ts'
+import{clearProgress,loadCase,progress,saveCase,toggle}from'./ui/preferences.ts'
 import{sound}from'./audio/sound.ts'
 const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as const
 ;(async()=>{
@@ -14,6 +14,12 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
  const ok=()=>!off&&!dn&&!d.result,won=()=>d.result=='win'||(dn&&!d.result&&!!p?.file.bell),sw=()=>on&&ok()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
   io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p),rm=()=>{off=!1;io.clear();ui.close()},
   play=(next:Duel)=>{d=next;end=acc=0;dn=false;on=true;rm();ui.releaseStick()},
+  wipe=()=>{
+   clearProgress()
+   if(p){p.resetProgress();d=p.duel}
+   else d=new Duel(1)
+   end=acc=0;dn=false;on=false;dr=true;rm();ui.reset();ui.releaseStick();au.sync(true)
+  },
   rs=(lv:number)=>{
    if(!p)return play(new Duel(progress.selected=lv))
    p.respawn()
@@ -37,11 +43,18 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
    if(a==='pause')ui.back()
    else if(a==='beginPlus'&&p?.newGamePlus())play(p.duel)
   }
+  else if(ui.screen==='wipe'){
+   if(a==='pause')ui.back()
+   else if(a==='confirmWipe')wipe()
+  }
   else if(a==='explore'){
    if(p&&dn&&won()&&ui.screen==='result'){p.leaveBattle();play(p.duel)}
   }
   else if(a==='plus'||a==='beginPlus'){
    if(a==='plus'&&p?.file.bell&&(dn||off))ui.page('plus')
+  }
+  else if(a==='wipe'||a==='confirmWipe'){
+   if(a==='wipe'&&off)ui.page('wipe')
   }
   else if(a=='pause'||a=='help'){off||dn?(a!='pause'&&a!=ui.screen?ui.page(a):!ui.back()&&off&&rm()):ps(a)}
   else if(a=='retry')(off||dn||end>.72)&&rs(d.level)

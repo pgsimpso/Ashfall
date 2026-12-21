@@ -6,7 +6,7 @@ import{clamp}from'../game/math.ts'
 import{enemies as en}from'../game/layout.ts'
 import type{Parish}from'../game/parish.ts'
 import{duration as dr,preferences as pf,progress,record}from'./preferences.ts'
-type S=string;type Pt={x:number;y:number;z:number};type Pg='pause'|'help'|'result'|'credits'|'plus'
+type S=string;type Pt={x:number;y:number;z:number};type Pg='pause'|'help'|'result'|'credits'|'plus'|'wipe'
 const creditTime=5600
 const EP='LIFE EXTINGUISHED',IN=new Set(['roll','heal','burst','light','heavy']),W={flasks:'Empty',stamina:'Exhausted',focus:'Axe hits recharge',healthy:'Full health'},
 D=document,{abs,min,max,round,hypot}=Math,E=(s:S)=>D.getElementById(s)!,G=(s:S)=>D.querySelector<HTMLElement>(s)!,
@@ -58,7 +58,7 @@ const pr:[S,S,number?][]=[
 E('panel').innerHTML=`<div class=A>
 <div class=crest aria-hidden=true>${U('or')}<div class=c></div>${U('or')}</div>
 <div id=cycle hidden></div><h2 id=hd></h2><div class=V></div>`+
-Sc('id=op',`<div class=k>${B('help',U('kb')+'Controls')}${B('mode','Parish','','',' id=md')}${B('plus','New Game Plus','','',' id=plus hidden')}</div><div class=s>${B('mute',U(''),'Mute')}${B('motion','Motion <em></em>')}${B('quality','Graphics <em></em>')}</div><div id=v hidden>${B('','‹','Previous vigil')}<span aria-live=polite></span>${B('','›','Next vigil')}</div>`)+
+Sc('id=op',`<div class=k>${B('help',U('kb')+'Controls')}${B('mode','Parish','','',' id=md')}${B('plus','New Game Plus','','',' id=plus hidden')}</div><div class=s>${B('mute',U(''),'Mute')}${B('motion','Motion <em></em>')}${B('quality','Graphics <em></em>')}</div><div id=v hidden>${B('','‹','Previous vigil')}<span aria-live=polite></span>${B('','›','Next vigil')}</div><div class=wipe-row>${B('wipe','Delete progress','','',' id=wipeBtn')}</div>`)+
 Sc('id=g hidden',`<div id=pn></div><div class=R>${pr.map(([l,v,j])=>`<div${j?' class=j':''}>${l} ${v}</div>`).join('')}</div>`)+
 Sc('id=credits hidden',`<div style="--roll:${creditTime}ms">
 <p><span>Rendering</span>Three.js</p>
@@ -67,6 +67,7 @@ Sc('id=credits hidden',`<div style="--roll:${creditTime}ms">
 <p><span>Typeface</span>Cinzel</p>
 </div>`,'Credits')+
 Sc('id=restart hidden',`Every enemy and boss grows stronger. Restarting at Engine&nbsp;7 replaces this save and resets your evidence, upgrades and checkpoints.`)+
+Sc('id=wipe hidden',`This permanently deletes all saved progress, including your campaign save, checkpoints, evidence, New Game Plus progress, and Practice Duel records. You will start completely fresh as though you have never played before. This cannot be undone.`)+
 Sc('id=r hidden','<div class=C></div>')+`<div class=D>${B('start','','','',' id=p autofocus')}${B('retry','','','',' id=rs')}</div>`+
 `<div class=N>${Sv(P('M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z'))}${K('start')} Select <span>${K('roll')} Back</span></div></div>`
 const BD=D.body,[ui,hd,rs,op,gd,re,fl,cg,bh,nt,dm,tg,md,sk,us,vg,fc,sw]='h hd rs op g r fl cg bh n d t md s u v f sw'.split(' ').map(E),
@@ -74,7 +75,7 @@ pl:any=E('panel'),pm:any=E('p'),H=(e:any,v:any)=>(e.hidden=v),
 [hl,bt0,bn,st,sn,sk0,fs,lk,qe,me]='.l,.q,h1,.z,[data-a=mute],.s [data-a=mute],[data-a=fullscreen],[data-a=lock],[data-a=quality] em,[data-a=motion] em'.split(',').map(G),
 [hp,sp,fp,bs]='hp sp fp bh'.split(' ').map(i=>mt(E(i))),
 lb=us.lastChild,vl=vg.children[1],rc:any=re.firstChild,
-credits=E('credits'),restart=E('restart'),plus=E('plus'),cycle=E('cycle'),axe=G('.w'),device=hints()
+credits=E('credits'),restart=E('restart'),wipeMsg=E('wipe'),plus=E('plus'),cycle=E('cycle'),axe=G('.w'),device=hints()
 let creditTimer:number|undefined
 let bars:any[]=[],ch=1,cu=1,ic=!1,wn=!1,nl=1,sc:Pg='pause',og:Pg|null=null,pt:number|null=null,ex=0,du=0,ac=0,pd:any,rt:any
 const settings=()=>{
@@ -100,7 +101,7 @@ bt(pm,!df&&ic?'Resume':'Fight','start');bt(rs,'Restart','retry',df||!ic)
 page=(v:Pg)=>{
 clearTimeout(creditTimer)
 const complete=pa&&wn
-og=(v==='help'||v==='plus')&&pl.open?sc:null
+og=(v==='help'||v==='plus'||v==='wipe')&&pl.open?sc:null
 if(v==='help'){
  tx(hd,'Controls');bt(pm,og||!ic?'Back':'Resume','pause');H(rs,true)
 }else if(v==='pause'){
@@ -108,6 +109,9 @@ if(v==='help'){
 }else if(v==='plus'&&pa){
  tx(hd,'New Game Plus')
  bt(pm,'Begin NG+'+pa.file.level,'beginPlus');bt(rs,'Back','pause')
+}else if(v==='wipe'){
+ tx(hd,'Delete progress')
+ bt(pm,'Cancel','pause');bt(rs,'Delete progress','confirmWipe')
 }else if(v==='credits'){
  tx(hd,'Game Complete');bt(pm,'Skip credits','pause');H(rs,true)
  creditTimer=window.setTimeout(()=>page('result'),creditTime)
@@ -123,10 +127,11 @@ const ending=!!complete&&(v==='credits'||v==='result')
 cl(pl,'complete',ending)
 if(!H(cycle,!ending||!pa||pa.file.level===1))tx(cycle,'NG+'+(pa!.file.level-1))
 H(op,v!='pause');H(gd,v!='help');H(re,v!='result')
-H(credits,v!=='credits');H(restart,v!=='plus')
+H(credits,v!=='credits');H(restart,v!=='plus');H(wipeMsg,v!=='wipe')
 H(ui,!0);if(!pl.open)pl.showModal();pm.focus({preventScroll:!0});pl.scrollTop=0
 },
 back=()=>sc==='credits'?(page('result'),true):og?(page(og),true):false,
+reset=()=>{clearTimeout(creditTimer);wn=false;ic=false;ch=cu=1;og=null;pd=undefined;rt=undefined;tx(nt,'');tx(dm,'');ex=du=ac=0},
 pause=(a:boolean,v:'pause'|'help',l:number)=>{ic=a;cu=ch=l;og=null;page(v)},
 finish=(d:Duel,restored=false)=>{
 wn=restored||d.result=='win';nl=d.level+1;const{best:b0,improved:im}=rt??{best:0,improved:!1},f=pa?.file,s=d.stats
@@ -192,5 +197,5 @@ on(vg,'click',e=>{const b=e.target?.closest?.('button');if(b)select(ch+(b===vg.f
 on(D,'pointerdown',e=>{const a=ab(e)?.dataset.a;if(a&&IN.has(a)&&!e.button){e.preventDefault();dp(a)}})
 on(D,'click',e=>{const b=ab(e),a=b?.dataset.a;if(!a)return;if(!IN.has(a)||!e.detail)dp(a);if(!pl.open)b.blur()})
 on(pl,'cancel',e=>{e.preventDefault();dp('pause')});on(D,'fullscreenchange',settings)
-return{ready,device,update,close,pause,page,back,get screen(){return sc},finish,settings,message,releaseStick,get choice(){return ch}}
+return{ready,device,update,close,pause,page,back,reset,get screen(){return sc},finish,settings,message,releaseStick,get choice(){return ch}}
 }
