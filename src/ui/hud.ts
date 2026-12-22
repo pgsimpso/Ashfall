@@ -55,10 +55,10 @@ const pr:[S,S,number?][]=[
 ['Lock',S0(Sv(mr+P('M2 10h14M9 4v3',' stroke-width=2.4'),' class=K'+A('Middle click'),'18 24')+K('lock')+Uf('lk'))],
 ['Light',S0(U('ms',' class=K'+A('Left click'))+K('light')+I('X'))],['Heavy',S0(U('ms',' class="K n"'+A('Right click'))+K('heavy')+Uf('cp'))],
 ['Dodge',K('roll')+Uf('rl')],['Heal',K('heal')+I('l')],['Burst',S0(K('burst')+K('alt',' class=O')+I('q'))],['Pack / Menu',K('pause')+Uf('pa')],
-['Toggle Lore',S0('<kbd>F</kbd> / <kbd>L</kbd>','K')+C('X / □')+F('Tap')],
-['Switch Tab',S0('<kbd>Q</kbd><kbd>E</kbd> · <kbd>[</kbd><kbd>]</kbd>','K')+C('LB/RB · LT/RT')+F('Tap')],
-['Compact View',S0('<kbd>Tab</kbd> / <kbd>V</kbd>','K')+C('R3 / RS')+F('Tap')],
-['Explain Stats',S0('<kbd>H</kbd>','K')+C('Back / Select')+F('Tap')],
+['Toggle Lore',S0('<kbd>F</kbd> / <kbd>L</kbd>','K')+C(K('heal'))+F('Tap')],
+['Switch Tab',S0('<kbd>Q</kbd><kbd>E</kbd> · <kbd>[</kbd><kbd>]</kbd>','K')+C(K('lb')+K('rb')+' · '+K('lt')+K('rt'))+F('Tap')],
+['Compact View',S0('<kbd>Tab</kbd> / <kbd>V</kbd>','K')+C(K('lock'))+F('Tap')],
+['Explain Stats',S0('<kbd>H</kbd>','K')+C(K('back'))+F('Tap')],
 ['Interact',K('start',' data-u')+F('Tap'),1],['Switch target',S0('<kbd>Tab</kbd> / Wheel','K')+C('Flick R ↔')+F('Swipe ↔'),1]]
 const controlsHtml=`<div id=pn></div><div class=R>${pr.map(([l,v,j])=>`<div${j?' class=j':''}>${l} ${v}</div>`).join('')}</div>`
 E('panel').innerHTML=`<div id=ds-root hidden></div><div class=A>
@@ -97,7 +97,7 @@ if(pl.open&&(sc==='pause'||sc==='help'))dsMenu.refresh(ld)
 },
 ready=()=>{cl(BD,'Q',!!pa);if(pa){tx(G('.z b'),'Explore')}E('loading').remove();H(ui,!1);settings()},
 message=(t:S,n:number,s=1.4)=>{ex=n+s;tx(nt,t)},
-close=()=>{delete BD.dataset.d;sc='pause';backStack.length=0;dsMenu.onClose();cl(pl,'ds-live',false);cl(pl,'ds-is-compact',false);pl.close();H(ui,!1);(D.activeElement as any)?.blur?.()},
+close=()=>{delete BD.dataset.d;sc='pause';backStack.length=0;dsMenu.onClose();cl(pl,'ds-live',false);cl(pl,'ds-is-compact',false);cl(BD,'ds-menu-open',false);cl(BD,'ds-menu-compact',false);pl.close();H(ui,!1);(D.activeElement as any)?.blur?.()},
 nextRun=()=>pa&&pa.file.level>1?'Start NG+'+pa.file.level:'New Game Plus',
 page=(v:Pg,fromBack=false)=>{
 clearTimeout(creditTimer)
@@ -109,6 +109,8 @@ if(!fromBack){
 }
 sc=v;pl.dataset.p=v
 cl(pl,'ds-live',liveMenu)
+cl(BD,'ds-menu-open',liveMenu)
+if(!liveMenu)cl(BD,'ds-menu-compact',false)
 if(liveMenu){
  H(panelBox,true);H(dsRoot,false)
  cl(pl,'d',false);cl(pl,'complete',false)

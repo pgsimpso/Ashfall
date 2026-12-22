@@ -375,7 +375,42 @@ test('hud() death-screen Controls preserves back navigation through nested wipe/
 
   // close() clears any stale back history (e.g. dying while wipe modal is open).
   ui.pause(true, 'pause', 1, deadDuel)
+  assert.equal(doc.body.classList.contains('ds-menu-open'), true)
   ui.page('wipe')
+  assert.equal(doc.body.classList.contains('ds-menu-open'), false)
+  assert.equal(doc.body.classList.contains('ds-menu-compact'), false)
   ui.close()
+  assert.equal(doc.body.classList.contains('ds-menu-open'), false)
+  assert.equal(doc.body.classList.contains('ds-menu-compact'), false)
   assert.equal(ui.back(), false)
+})
+
+test('live menu [data-mb] prompts synchronize accurately across Xbox, PlayStation, and Nintendo controllers', () => {
+  const menuKbds = ['start', 'roll', 'heal', 'lock', 'lb', 'rb', 'lt', 'rt', 'back'].map(mb => ({
+    dataset: { mb },
+    textContent: '',
+  }))
+  const body = { classList: classList(), dataset: {} }
+  const doc = {
+    body,
+    activeElement: null,
+    fullscreenEnabled: false,
+    hasFocus: () => true,
+    getElementById: () => null,
+    querySelectorAll(sel) {
+      if (sel === '[data-mb]') return menuKbds
+      return []
+    },
+  }
+  globalThis.document = doc
+  const device = hints()
+
+  device('xbox')
+  assert.deepEqual(menuKbds.map(k => k.textContent), ['A', 'B', 'X', 'RS', 'LB', 'RB', 'LT', 'RT', 'View'])
+
+  device('playstation')
+  assert.deepEqual(menuKbds.map(k => k.textContent), ['×', '○', '□', 'R3', 'L1', 'R1', 'L2', 'R2', 'Pad'])
+
+  device('nintendo')
+  assert.deepEqual(menuKbds.map(k => k.textContent), ['B', 'A', 'Y', 'RS', 'L', 'R', 'ZL', 'ZR', '-'])
 })

@@ -86,6 +86,29 @@ const SLOT_TITLES: Record<EquipSlot, string> = {
   quick: 'Quick Belt Slot',
 }
 
+const SLOT_SHORT_NAMES: Record<string, string> = {
+  axe: 'Halligan Axe',
+  lantern: 'Parish Lantern',
+  flask: 'Crimson Flask',
+  badge: 'Bureau Crest',
+  sallet: 'Inquisitor Sallet',
+  clue0: 'Brass Coupling',
+  clue1: 'Stained Glass',
+  clue2: 'Bell Wire',
+  pike_pole: 'Ash-Hook Pike',
+  sledge: 'Breaching Maul',
+  thurible: 'St. Jude Censer',
+  coat_choir: 'Oilskin Surcoat',
+  plate_bell: 'Belfry Plate',
+  oil_vial: 'Ash-Salt Phial',
+  parish_key: 'Narthex Passkey',
+  remnant_fiend: 'Fiend Cinder',
+  remnant_bell: 'Bell Clapper',
+}
+
+const slotShortName = (item: LoreItem) =>
+  SLOT_SHORT_NAMES[item.id] ?? item.name.split(' ').slice(0, 2).join(' ')
+
 const iconStyle = (atlasCell: 0 | 1 | 2 | 3) => {
   const col = atlasCell & 1
   const row = atlasCell >> 1
@@ -586,8 +609,8 @@ export function createDarkSoulsMenu(
         </div>
       </div>
       <div class="ds-side-bar">
-        <button type="button" class="ds-mini-btn${state.showLore ? ' on' : ''}" data-ds-lore="side"><kbd class="K">F</kbd><kbd class="O">X</kbd> ${modeToggleLabel}</button>
-        <button type="button" class="ds-mini-btn${state.explainMode ? ' on' : ''}" data-ds-explain="side"><kbd class="K">H</kbd><kbd class="O">Back</kbd> Explain</button>
+        <button type="button" class="ds-mini-btn${state.showLore ? ' on' : ''}" data-ds-lore="side"><kbd class="K">F</kbd><kbd class="O" data-mb="heal">X</kbd> ${modeToggleLabel}</button>
+        <button type="button" class="ds-mini-btn${state.explainMode ? ' on' : ''}" data-ds-explain="side"><kbd class="K">H</kbd><kbd class="O" data-mb="back">View</kbd> Explain</button>
         ${eqBtnHtml}
         ${drinkBtnHtml}
       </div>
@@ -609,7 +632,7 @@ export function createDarkSoulsMenu(
         grid += `<button type="button" class="ds-slot ds-pick-slot${active ? ' sel' : ''}${eq ? ' is-eq' : ''}" data-ds-pick="${it.id}" data-ds-item="${it.id}"${active ? ' autofocus' : ''}>
           <span class="ds-slot-tag">${eq ? 'EQUIPPED' : it.slot}</span>
           <span class="ds-slot-art">${iconHtml(it)}</span>
-          <span class="ds-slot-lbl">${it.name.split(' ').slice(0, 2).join(' ')}</span>
+          <span class="ds-slot-lbl">${slotShortName(it)}</span>
           ${cnt > 1 || it.id === 'flask' ? `<span class="ds-cnt">${cnt}</span>` : ''}
         </button>`
       } else {
@@ -632,10 +655,38 @@ export function createDarkSoulsMenu(
             </div>
             <div class="ds-sub-actions">
               <button type="button" class="ds-cmd ds-cmd-eq" data-ds-equip-now="${sel.id}">Confirm Swap</button>
-              <button type="button" class="ds-cmd" data-ds-lore="main"><kbd class="K">F</kbd><kbd class="O">X</kbd> ${state.showLore ? 'Show Stats' : 'Read Lore'}</button>
+              <button type="button" class="ds-cmd" data-ds-lore="main"><kbd class="K">F</kbd><kbd class="O" data-mb="heal">X</kbd> ${state.showLore ? 'Show Stats' : 'Read Lore'}</button>
               <button type="button" class="ds-cmd" data-ds-cancel-pick="1">Back to Loadout</button>
             </div>`
       }
+    </div>`
+  }
+
+  const renderLoadoutBar = () => {
+    const wt = totalWeightNum()
+    const pctLoad = Math.min(100, Math.max(0, (wt / MAX_EQUIP_LOAD) * 100))
+    const tier = loadTier(wt)
+    const tierCls = tier === 'Fast' ? 'tier-fast' : tier === 'Heavy' ? 'tier-heavy' : 'tier-mid'
+    const armor = findItem(state.equipped.armor) ?? ITEMS[4]
+    const insignia = findItem(state.equipped.insignia) ?? ITEMS[3]
+    const poise = armor.numericStats.poise + insignia.numericStats.poise
+    const fireDef = armor.numericStats.fireDef + insignia.numericStats.fireDef
+    return `<div class="ds-load-panel" aria-label="Equip Load Summary">
+      <div class="ds-load-top">
+        <span class="ds-load-k">EQUIP LOAD RATIO</span>
+        <span class="ds-load-v"><b>${totalWeight()}</b> / ${MAX_EQUIP_LOAD.toFixed(1)} · <em class="ds-load-tier ${tierCls}">${tier.toUpperCase()} ROLL</em></span>
+      </div>
+      <div class="ds-load-track" aria-hidden="true">
+        <i class="ds-load-fill ${tierCls}" style="width:${pctLoad.toFixed(1)}%"></i>
+        <span class="ds-load-tick" style="left:30%"></span>
+        <span class="ds-load-tick" style="left:70%"></span>
+      </div>
+      <div class="ds-load-meta">
+        <span>POISE <b>${poise}</b></span>
+        <span>PHYS DEF <b>${armor.numericStats.physDef}</b></span>
+        <span>FLAME DEF <b>${fireDef}</b></span>
+        <span>FLOOD DEF <b>${armor.numericStats.floodDef}</b></span>
+      </div>
     </div>`
   }
 
@@ -654,9 +705,9 @@ export function createDarkSoulsMenu(
           const cnt = itemCount(it, d)
           const swappable = !!def.equipSlot && pickerCandidates(def.equipSlot).length > 1
           return `<button type="button" class="ds-slot${active ? ' sel' : ''}${has ? '' : ' locked'}" data-ds-slot="${def.slotKey}" data-ds-item="${it.id}"${active ? ' autofocus' : ''}${!has ? ' disabled' : ''}>
-            <span class="ds-slot-tag">${def.tag}${swappable ? ' ⇄' : ''}</span>
-            <span class="ds-slot-art">${has ? iconHtml(it) : '<i class="ds-empty-mark">—</i>'}</span>
-            <span class="ds-slot-lbl">${has ? it.name.split(' ').slice(0, 2).join(' ') : 'Unrecovered'}</span>
+            <span class="ds-slot-tag">${def.tag}${swappable ? ' <i class="ds-swap-mark" aria-hidden="true">⇄</i>' : ''}</span>
+            <span class="ds-slot-art">${has ? iconHtml(it) : '<i class="ds-empty-mark">◇</i>'}</span>
+            <span class="ds-slot-lbl">${has ? slotShortName(it) : 'Unrecovered'}</span>
             ${has && it.id === 'flask' ? `<span class="ds-cnt" data-live="fl-cnt">${cnt}</span>` : has && it.id === 'lantern' ? `<span class="ds-cnt" data-live="fp-cnt">${cnt}</span>` : has && cnt > 1 ? `<span class="ds-cnt">${cnt}</span>` : ''}
           </button>`
         }).join('')}
@@ -664,13 +715,14 @@ export function createDarkSoulsMenu(
       ${
         state.compactMode
           ? renderCompactDeltaStrip(sel, d)
-          : `<div class="ds-eff-strip">
+          : `${renderLoadoutBar()}
+            <div class="ds-eff-strip">
               <span class="ds-eff-k">${sel.name}</span>
               <span class="ds-eff-v">${sel.effect(pa, d)}</span>
             </div>
             <div class="ds-sub-actions">
               ${sel.equipSlot && pickerCandidates(sel.equipSlot).length > 1 ? `<button type="button" class="ds-cmd ds-cmd-eq" data-ds-open-pick="${sel.equipSlot}">Swap ${sel.slot}</button>` : ''}
-              <button type="button" class="ds-cmd" data-ds-lore="main"><kbd class="K">F</kbd><kbd class="O">X</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Inspect Item Lore'}</button>
+              <button type="button" class="ds-cmd" data-ds-lore="main"><kbd class="K">F</kbd><kbd class="O" data-mb="heal">X</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Inspect Item Lore'}</button>
               ${sel.id === 'flask' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="heal" data-live-drink="main"${canDrink(d) ? '' : ' disabled'}>${canDrink(d) ? 'Use Tincture Now' : drinkReason(d)}</button>` : ''}
               ${sel.id === 'oil_vial' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="oil"${canUseOilVial(d) ? '' : ' disabled'}>${canUseOilVial(d) ? 'Snap Ash-Salt Phial' : itemCount(sel, d) <= 0 ? 'Depleted' : 'Stamina Full'}</button>` : ''}
               <button type="button" class="ds-cmd" data-a="pause">Close Pack</button>
@@ -708,14 +760,14 @@ export function createDarkSoulsMenu(
 
     return `<div class="ds-pane">
       <div class="ds-subtabs-bar">
-        <span class="ds-bumper-hint" aria-hidden="true"><kbd class="K">Q</kbd><kbd class="O">LB</kbd></span>
+        <span class="ds-bumper-hint" aria-hidden="true"><kbd class="K">Q</kbd><kbd class="O" data-mb="lb">LB</kbd></span>
         <div class="ds-subtabs" role="tablist">
           ${INV_FILTERS.map(
             f =>
               `<button type="button" role="tab" aria-selected="${state.invFilter === f.id}" class="ds-subtab${state.invFilter === f.id ? ' on' : ''}" data-ds-filter="${f.id}">${f.label}</button>`,
           ).join('')}
         </div>
-        <span class="ds-bumper-hint" aria-hidden="true"><kbd class="K">E</kbd><kbd class="O">RB</kbd></span>
+        <span class="ds-bumper-hint" aria-hidden="true"><kbd class="K">E</kbd><kbd class="O" data-mb="rb">RB</kbd></span>
       </div>
       <div class="ds-inv-grid">${grid}</div>
       ${
@@ -729,7 +781,7 @@ export function createDarkSoulsMenu(
               </div>
               <div class="ds-sub-actions">
                 ${sel.equipSlot && !isEquipped(sel.id) ? `<button type="button" class="ds-cmd ds-cmd-eq" data-ds-equip-now="${sel.id}">Equip ${sel.slot}</button>` : ''}
-                <button type="button" class="ds-cmd" data-ds-lore="main"><kbd class="K">F</kbd><kbd class="O">X</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Read Lore Entry'}</button>
+                <button type="button" class="ds-cmd" data-ds-lore="main"><kbd class="K">F</kbd><kbd class="O" data-mb="heal">X</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Read Lore Entry'}</button>
                 ${sel.id === 'flask' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="heal" data-live-drink="main"${canDrink(d) ? '' : ' disabled'}>${canDrink(d) ? 'Use Item' : drinkReason(d)}</button>` : ''}
                 ${sel.id === 'oil_vial' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="oil"${canUseOilVial(d) ? '' : ' disabled'}>${canUseOilVial(d) ? 'Snap Phial' : itemCount(sel, d) <= 0 ? 'Depleted' : 'Stamina Full'}</button>` : ''}
                 <button type="button" class="ds-cmd" data-a="pause">Close Pack</button>
@@ -797,7 +849,7 @@ export function createDarkSoulsMenu(
     return `<div class="ds-status-full">
       <div class="ds-status-cols">
         <section class="ds-ledger">
-          <div class="ds-sec-hd"><span>INVESTIGATOR RECORD</span><span>${cycleLabel(d)}</span></div>
+          <div class="ds-sec-hd"><span class="ds-sec-with-crest"><i class="ds-status-crest" aria-hidden="true"></i>INVESTIGATOR RECORD</span><span>${cycleLabel(d)}</span></div>
           ${recTop}
           <div class="ds-sec-hd ds-sec-live"><span>ATTRIBUTES</span><span>LVL ${12 + clues * 4 + (lv - 1) * 3}</span></div>
           <div class="ds-kv-grid">
@@ -821,8 +873,8 @@ export function createDarkSoulsMenu(
               )
               .join('')}
           </div>
-          <div class="ds-sub-actions" style="margin-top:auto">
-            <button type="button" class="ds-cmd${state.explainMode ? ' on' : ''}" data-ds-explain="status"><kbd class="K">H</kbd><kbd class="O">Back</kbd> Explain Stats</button>
+          <div class="ds-sub-actions ds-status-actions">
+            <button type="button" class="ds-cmd${state.explainMode ? ' on' : ''}" data-ds-explain="status"><kbd class="K">H</kbd><kbd class="O" data-mb="back">View</kbd> Explain Stats</button>
             <button type="button" class="ds-cmd" data-a="pause" autofocus>Close Ledger</button>
           </div>
         </section>
@@ -839,20 +891,20 @@ export function createDarkSoulsMenu(
     const nextRunLabel = pa && pa.file.level > 1 ? 'Start NG+' + pa.file.level : 'New Game Plus'
 
     const subNav = `<div class="ds-subtabs-bar">
-      <span class="ds-bumper-hint" aria-hidden="true"><kbd class="K">Q</kbd><kbd class="O">LB</kbd></span>
+      <span class="ds-bumper-hint" aria-hidden="true"><kbd class="K">Q</kbd><kbd class="O" data-mb="lb">LB</kbd></span>
       <div class="ds-subtabs" role="tablist">
         <button type="button" role="tab" aria-selected="${state.sysSub === 'session'}" class="ds-subtab${state.sysSub === 'session' ? ' on' : ''}" data-ds-sys="session">Session</button>
-        <button type="button" role="tab" aria-selected="${state.sysSub === 'display'}" class="ds-subtab${state.sysSub === 'display' ? ' on' : ''}" data-ds-sys="display">Retro Display &amp; Physics</button>
+        <button type="button" role="tab" aria-selected="${state.sysSub === 'display'}" class="ds-subtab${state.sysSub === 'display' ? ' on' : ''}" data-ds-sys="display">Display &amp; Physics</button>
         <button type="button" role="tab" aria-selected="${state.sysSub === 'controls'}" class="ds-subtab${state.sysSub === 'controls' ? ' on' : ''}" data-ds-sys="controls">Bindings</button>
       </div>
-      <span class="ds-bumper-hint" aria-hidden="true"><kbd class="K">E</kbd><kbd class="O">RB</kbd></span>
+      <span class="ds-bumper-hint" aria-hidden="true"><kbd class="K">E</kbd><kbd class="O" data-mb="rb">RB</kbd></span>
     </div>`
 
     let body = ''
     if (state.sysSub === 'session') {
       body = `<div class="ds-sys-list">
-        <button type="button" class="ds-sys-btn primary" data-a="start" autofocus><span>${pa ? (inRun ? 'Return to Parish' : 'Enter Parish') : !diff && inRun ? 'Return to Duel' : 'Begin Vigil ' + choice}</span><kbd>Esc</kbd></button>
-        ${inRun && !diff ? `<button type="button" class="ds-sys-btn" data-a="retry"><span>${pa ? 'Respawn at Last Lantern' : 'Restart Vigil'}</span><kbd>R</kbd></button>` : ''}
+        <button type="button" class="ds-sys-btn primary" data-a="start" autofocus><span>${pa ? (inRun ? 'Return to Parish' : 'Enter Parish') : !diff && inRun ? 'Return to Duel' : 'Begin Vigil ' + choice}</span><kbd class="K">Esc</kbd><kbd class="O" data-mb="start">A</kbd></button>
+        ${inRun && !diff ? `<button type="button" class="ds-sys-btn" data-a="retry"><span>${pa ? 'Respawn at Last Lantern' : 'Restart Vigil'}</span><kbd class="K">R</kbd></button>` : ''}
         <button type="button" class="ds-sys-btn" data-a="mode"><span>${pa ? 'Switch to Practice Duel' : 'Return to St. Jude Parish'}</span><span>MODE</span></button>
         ${
           !pa && unlocked > 1
@@ -884,7 +936,7 @@ export function createDarkSoulsMenu(
         <button type="button" class="ds-sys-btn" data-a="motion"><span>Camera Motion</span><b>${preferences.reduced ? 'Reduced' : 'Full'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="mute"><span>Parish Audio</span><b>${preferences.muted ? 'Muted' : 'Active'}</b></button>
         ${document.fullscreenEnabled ? `<button type="button" class="ds-sys-btn" data-a="fullscreen"><span>Display Viewport</span><b>${document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen'}</b></button>` : ''}
-        <button type="button" class="ds-sys-btn primary" data-a="pause"><span>Close Menu</span><kbd>Esc</kbd></button>
+        <button type="button" class="ds-sys-btn" data-a="pause"><span>Close Menu</span><kbd class="K">Esc</kbd><kbd class="O" data-mb="roll">B</kbd></button>
       </div>`
     } else {
       body = `<div class="ds-controls-wrap">${controlsMarkup}
@@ -902,7 +954,7 @@ export function createDarkSoulsMenu(
     const cv = document.getElementById('game') as HTMLCanvasElement | null
     const resStr = cv ? `${cv.width} × ${cv.height}` : '540p'
     return `<aside class="ds-side" aria-label="System telemetry">
-      <div class="ds-sec-hd"><span>RENDER &amp; SIMULATION PIPELINE</span><span>NEO-RETRO</span></div>
+      <div class="ds-sec-hd"><span>DISPLAY &amp; SIMULATION</span><span>ST. JUDE</span></div>
       <div ${explainRowAttrs('renderScale', 'ds-kv')}><span>Internal Buffer</span><b>${resStr}</b></div>
       <div ${explainRowAttrs('renderScale', 'ds-kv')}><span>Resolution Preset</span><b class="ds-amber">${preferences.retroScale.toUpperCase()}</b></div>
       <div ${explainRowAttrs('dither', 'ds-kv')}><span>Color Quantization</span><b>${preferences.dither ? '4×4 Bayer · 15-bit' : 'Smooth Filmic'}</b></div>
@@ -911,8 +963,8 @@ export function createDarkSoulsMenu(
       <div ${explainRowAttrs('combatTick', 'ds-kv')}><span>Combat Tick</span><b>120 Hz Fixed Step</b></div>
       <div ${explainRowAttrs('pausePolicy', 'ds-kv')}><span>Menu Pause Policy</span><b class="ds-amber">Disabled (Live World)</b></div>
       <div ${explainRowAttrs('shadowMap', 'ds-kv')}><span>Shadow Map</span><b>${preferences.low ? '1024² PCF' : '2048² PCF'}</b></div>
-      <div class="ds-sec-hd ds-sec-live"><span>DIEGETIC NOTICE</span><span>ST. JUDE</span></div>
-      <div class="ds-lore-box">
+      <div class="ds-sec-hd ds-sec-live"><span>VIGIL WARNING</span><span>LIVE WORLD</span></div>
+      <div class="ds-lore-box ds-notice-text">
         <p>Opening your pack or ledger does not stay the hand of any creature in the parish. Listen for footsteps, iron chains, and the flare of glass behind the veil.</p>
       </div>
     </aside>`
@@ -983,8 +1035,9 @@ export function createDarkSoulsMenu(
       }
     }
 
-    // Toggle panel compact positioning class on parent #panel dialog
+    // Toggle panel compact positioning class on parent #panel dialog and body HUD-visibility sync
     root.parentElement?.classList?.toggle('ds-is-compact', compactActive)
+    if (typeof document !== 'undefined') document.body?.classList?.toggle('ds-menu-compact', compactActive)
 
     const hasSubtabs = state.tab === 'inventory' || state.tab === 'system'
     const selForHint = selectedItem()
@@ -999,27 +1052,26 @@ export function createDarkSoulsMenu(
         : 'Swap'
 
     root.innerHTML = `<div class="ds-shell${inHitFlash ? ' ds-hit' : ''}${compactActive ? ' ds-compact' : ''}${state.explainMode ? ' ds-explaining' : ''}">
-      <span class="ds-corner tl" aria-hidden="true"></span>
-      <span class="ds-corner tr" aria-hidden="true"></span>
-      <span class="ds-corner bl" aria-hidden="true"></span>
-      <span class="ds-corner br" aria-hidden="true"></span>
       <header class="ds-ribbon">
         <div class="ds-tabs" role="tablist">
           <span class="ds-crest-mini" aria-hidden="true"></span>
-          <span class="ds-cat-hint" aria-hidden="true"><kbd class="K">[</kbd><kbd class="O">LT</kbd></span>
+          <span class="ds-cat-hint" aria-hidden="true"><kbd class="K">[</kbd><kbd class="O" data-mb="lt">LT</kbd></span>
           ${TABS.map(
             t =>
               `<button type="button" role="tab" aria-selected="${state.tab === t}" class="ds-tab${state.tab === t ? ' on' : ''}" data-ds-tab="${t}"><i class="ds-tab-ico" aria-hidden="true">${TAB_ICONS[t]}</i><span>${TAB_LABELS[t]}</span></button>`,
           ).join('')}
-          <span class="ds-cat-hint" aria-hidden="true"><kbd class="K">]</kbd><kbd class="O">RT</kbd></span>
+          <span class="ds-cat-hint" aria-hidden="true"><kbd class="K">]</kbd><kbd class="O" data-mb="rt">RT</kbd></span>
         </div>
         <div class="ds-live-strip">
-          ${canCompact ? `<button type="button" class="ds-compact-btn${compactActive ? ' on' : ''}" data-ds-compact="1"><kbd class="K">Tab</kbd><kbd class="O">R3</kbd> ${compactActive ? 'Full' : 'Compact'}</button>` : ''}
-          <span class="ds-live-dot" aria-hidden="true"></span>
-          ${compactActive ? '' : `<span class="ds-live-loc" data-live="area">${locationLabel()}</span>`}
-          <span class="ds-live-stat">HP <b data-live="hp-mini">${hpStr}</b></span>
-          <span class="ds-live-stat">SP <b data-live="sp-mini">${spStr}</b></span>
-          <span class="ds-live-stat">FLK <b data-live="fl-mini">${flStr}</b></span>
+          ${canCompact ? `<button type="button" class="ds-compact-btn${compactActive ? ' on' : ''}" data-ds-compact="1"><kbd class="K">Tab</kbd><kbd class="O" data-mb="lock">RS</kbd> ${compactActive ? 'Full View' : 'Simple View'}</button>` : ''}
+          ${
+            compactActive
+              ? ''
+              : `<span class="ds-live-loc" data-live="area">${locationLabel()}</span>
+                 <span class="ds-live-stat">HP <b data-live="hp-mini">${hpStr}</b></span>
+                 <span class="ds-live-stat">SP <b data-live="sp-mini">${spStr}</b></span>
+                 <span class="ds-live-stat">FLK <b data-live="fl-mini">${flStr}</b></span>`
+          }
         </div>
       </header>
       <div class="ds-main${showItemSide || showSysSide ? ' two-col' : ''}">
@@ -1032,21 +1084,21 @@ export function createDarkSoulsMenu(
           ${
             state.explainMode
               ? `<span><kbd class="K">↑↓←→</kbd><kbd class="O">D-Pad</kbd> Inspect Stat</span>
-                 <span><kbd class="K">H</kbd>/<kbd class="K">Esc</kbd><kbd class="O">Back / B</kbd> Exit Explanation</span>`
+                 <span><kbd class="K">H</kbd>/<kbd class="K">Esc</kbd><kbd class="O" data-mb="back">View</kbd><kbd class="O" data-mb="roll">B</kbd> Exit Explanation</span>`
               : compactActive
-                ? `<span><kbd class="K">Enter</kbd><kbd class="O">A</kbd> ${compactConfirmLabel}</span>
-                   <span><kbd class="K">Tab</kbd><kbd class="O">R3</kbd> Expand View</span>
-                   <span><kbd class="K">Esc</kbd><kbd class="O">B</kbd> ${state.pickerSlot ? 'Back' : 'Close'}</span>`
+                ? `<span><kbd class="K">Enter</kbd><kbd class="O" data-mb="start">A</kbd> ${compactConfirmLabel}</span>
+                   <span><kbd class="K">Tab</kbd><kbd class="O" data-mb="lock">RS</kbd> Expand View</span>
+                   <span><kbd class="K">Esc</kbd><kbd class="O" data-mb="roll">B</kbd> ${state.pickerSlot ? 'Back' : 'Close'}</span>`
                 : `${
                     hasSubtabs
-                      ? `<span><kbd class="K">[</kbd><kbd class="K">]</kbd><kbd class="O">LT / RT</kbd> Categories</span>
-                         <span><kbd class="K">Q</kbd><kbd class="K">E</kbd><kbd class="O">LB / RB</kbd> Sub-Tabs</span>`
-                      : `<span><kbd class="K">Q</kbd><kbd class="K">E</kbd><kbd class="O">LB / RB</kbd> Tabs</span>`
+                      ? `<span><kbd class="K">[</kbd><kbd class="K">]</kbd><kbd class="O" data-mb="lt">LT</kbd><kbd class="O" data-mb="rt">RT</kbd> Categories</span>
+                         <span><kbd class="K">Q</kbd><kbd class="K">E</kbd><kbd class="O" data-mb="lb">LB</kbd><kbd class="O" data-mb="rb">RB</kbd> Sub-Tabs</span>`
+                      : `<span><kbd class="K">Q</kbd><kbd class="K">E</kbd><kbd class="O" data-mb="lb">LB</kbd><kbd class="O" data-mb="rb">RB</kbd> Tabs</span>`
                   }
-                   ${canCompact ? `<span><kbd class="K">F</kbd><kbd class="O">X</kbd> Lore</span><span><kbd class="K">Tab</kbd><kbd class="O">R3</kbd> Compact</span>` : ''}
-                   <span><kbd class="K">H</kbd><kbd class="O">Back</kbd> Explain</span>
-                   <span><kbd class="K">Enter</kbd><kbd class="O">A</kbd> Confirm</span>
-                   <span><kbd class="K">Esc</kbd><kbd class="O">B</kbd> ${state.pickerSlot ? 'Back' : 'Close'}</span>`
+                   ${canCompact ? `<span><kbd class="K">F</kbd><kbd class="O" data-mb="heal">X</kbd> Lore</span><span><kbd class="K">Tab</kbd><kbd class="O" data-mb="lock">RS</kbd> Simple View</span>` : ''}
+                   <span><kbd class="K">H</kbd><kbd class="O" data-mb="back">View</kbd> Explain</span>
+                   <span><kbd class="K">Enter</kbd><kbd class="O" data-mb="start">A</kbd> Confirm</span>
+                   <span><kbd class="K">Esc</kbd><kbd class="O" data-mb="roll">B</kbd> ${state.pickerSlot ? 'Back' : 'Close'}</span>`
           }
         </div>
         <div class="ds-tension" data-live="tension">${inHitFlash ? 'STRUCK IN PACK · WORLD LIVE' : 'LIVE WORLD · UNPAUSED'}</div>
@@ -1877,6 +1929,7 @@ export function createDarkSoulsMenu(
       state.subActionOpen = false
       state.focusZone = 'grid'
       root.parentElement?.classList?.toggle('ds-is-compact', false)
+      if (typeof document !== 'undefined') document.body?.classList?.toggle('ds-menu-compact', false)
     },
     refresh(d?: Duel) {
       render(d)

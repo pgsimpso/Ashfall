@@ -823,3 +823,57 @@ test('async AudioContext.resume() delivers first menu SFX upon unlock and reuses
   assert.equal(delta2, 2)
   audio.dispose()
 })
+
+test('FromSoft full-screen veil syncs body.ds-menu-compact cleanly across compact toggle, non-compact tabs, and onClose, with semantic slot labels', () => {
+  const { root, parentClassList } = makeFakeRoot()
+  const bodyClasses = makeClassList()
+  globalThis.document = {
+    activeElement: null,
+    fullscreenEnabled: false,
+    body: { classList: bodyClasses },
+    getElementById: () => null,
+  }
+  const duel = new Duel()
+  const menu = createDarkSoulsMenu(root, '', () => {}, () => {}, () => 1, () => 1, () => true)
+  menu.render(duel)
+
+  // Full menu renders clean semantic slot names, Equip Load gauge, and omits boxy CSS corner-bracket/SaaS dot scaffolding
+  assert.ok(root.innerHTML.includes('Halligan Axe'))
+  assert.ok(root.innerHTML.includes('Parish Lantern'))
+  assert.ok(root.innerHTML.includes('Crimson Flask'))
+  assert.ok(root.innerHTML.includes('Bureau Crest'))
+  assert.ok(root.innerHTML.includes('ds-load-panel'))
+  assert.ok(root.innerHTML.includes('MID ROLL'))
+  assert.ok(root.innerHTML.includes('data-mb="start"'))
+  assert.ok(root.innerHTML.includes('data-mb="roll"'))
+  assert.equal(root.innerHTML.includes('ds-corner'), false)
+  assert.equal(root.innerHTML.includes('ds-live-dot'), false)
+  assert.equal(bodyClasses.contains('ds-menu-compact'), false)
+
+  // Entering Simple/Compact view sets both parent ds-is-compact and body ds-menu-compact, omitting redundant mini vitals
+  menu.toggleCompact()
+  assert.equal(parentClassList.contains('ds-is-compact'), true)
+  assert.equal(bodyClasses.contains('ds-menu-compact'), true)
+  assert.equal(root.innerHTML.includes('ds-live-stat'), false, 'compact view should not duplicate HUD vitals')
+  assert.equal(root.innerHTML.includes('ds-load-panel'), false, 'compact view keeps panel lean')
+
+  // Stepping to Status (non-compact tab) clears ds-menu-compact while preserving compactMode preference
+  menu.openTab('status', undefined, duel)
+  assert.equal(parentClassList.contains('ds-is-compact'), false)
+  assert.equal(bodyClasses.contains('ds-menu-compact'), false)
+  assert.ok(root.innerHTML.includes('ds-live-stat'))
+
+  // System -> Display & Physics does not falsely highlight Close Menu with .primary
+  menu.openTab('system', 'display', duel)
+  assert.equal(root.innerHTML.includes('ds-sys-btn primary" data-a="pause"'), false)
+
+  // Stepping back to Inventory restores compact body class so HUD returns immediately
+  menu.openTab('inventory', undefined, duel)
+  assert.equal(parentClassList.contains('ds-is-compact'), true)
+  assert.equal(bodyClasses.contains('ds-menu-compact'), true)
+
+  // Closing clears transient body & parent compact classes
+  menu.onClose()
+  assert.equal(parentClassList.contains('ds-is-compact'), false)
+  assert.equal(bodyClasses.contains('ds-menu-compact'), false)
+})
