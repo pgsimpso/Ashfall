@@ -131,19 +131,37 @@ const mk=(g:Gait,
   sx=C(lag*(sx+.92*(hd[0]-p.left[0])),-.282,.074); sz=C(lag*(sz+.97*(p.left[2]-hd[2])),-.329,.313); pv0=p
   if (st&&(df||fo<1)) {
     p={ ...p,height:p.height-o*(1-fo)*(.038+.033*A+max(0,p.height-.86)*(lg?1:R(0,.1,abs(ld)))) }
-    const { flight:f }=st, [rx,ry,rz]=p.right
+    const { flight:f }=st, [rx,ry,rz]=p.right, probes=ae.probes??bl
     or.set(...p.grip,'YXZ')
     let lf=0
-    for (const c of bl) {
+    for (const c of probes) {
       v.set(...c).applyEuler(or); v.x+=rx; v.y+=ry; v.z+=rz; v.applyQuaternion(pq)
       const at=rp.z+(v.x+pp.x)*zx+(v.z+pp.z)*zz, mg=R(-.4,0,min(at-f.z1,f.z2-at))
       lf=max(lf,st.grade(at)+mg*.5*abs(f.rise)+max(o,mg)*.045-p.height-v.y)
     }
     if (lf>0) {
-      p.right=[rx,ry+lf*(1-R(.35,1,df?0:fo)),rz]
+      const w=1-R(.35,1,df?0:fo), dy=lf*w, alt=!!m.equipped?.rhand&&m.equipped.rhand!=='axe'
+      let ny=ry+dy, nz=rz
+      if (alt) {
+        const dx=rx-.219, sy=ny-.5, dz=nz+.017, len=hypot(dx,sy,dz)
+        if (len>.655) {
+          const tuck=min(abs(nz),max(0,(len-.655)*1.6+dy*.22))
+          nz-=sign(nz)*tuck
+        }
+      }
+      p.right=[rx,ny,nz]
       if (!ac&&!df&&!kn&&!(h.combo&&h.comboTime>0)&&rdW<=0) realignRightAxeGrip(p,cg.ulnar,cg.cant)
     }
     if (lg||(!ac&&h.comboTime>0)) { const [x,y,z]=p.left; p.left=[x,y+.065*o*(1-R(.1,.262,y)),z] }
+  } else if (!st&&m.equipped?.rhand&&m.equipped.rhand!=='axe'&&(df||kn>0||(ac&&ac!=='roll'))) {
+    const [rx,ry,rz]=p.right, probes=ae.probes??bl
+    or.set(...p.grip,'YXZ')
+    let lf=0
+    for (const c of probes) {
+      v.set(...c).applyEuler(or); v.x+=rx; v.y+=ry; v.z+=rz; v.applyQuaternion(pq)
+      lf=max(lf,.015-p.height-v.y)
+    }
+    if (lf>0) p={ ...p,right:[rx,ry+lf*(1-R(.35,1,df?0:fo)),rz] }
   }
   upperBody(m,p,false)
   const hw=A*(1-kn)*(1-o)*(ac?1-R(0,.072,bt):1)
@@ -212,7 +230,7 @@ const mk=(g:Gait,
   else if (ir) { if (bt<.071) pp.y=rh(m,nm,0,st); pp.y=max(pp.y,ly-3.1*dt) }
   m.mantle(h.yaw,dt,A,rt,fo,st)
   lp.light.intensity=1.67*pw; lp.glass.opacity=.124*pw; lp.aura.material.opacity=pw; lp.core.visible=h.focus>0||ca>0
-  ae.light.intensity=2.3+.21*sin(12*t)+.17*cos(21.5*t)
+  ae.light.intensity=(2.3+.21*sin(12*t)+.17*cos(21.5*t))*(ae.lightScale??1)
   for (const f of ae.fires) f.material.uniforms.drift.value=-.31*A-.139*sp
 }
 export class HeroMotion { readonly gait=new Gait(); update=mk(this.gait) }

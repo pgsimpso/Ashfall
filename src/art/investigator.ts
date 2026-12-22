@@ -1,8 +1,34 @@
-import {DoubleSide,Mesh,MeshStandardMaterial,Vector3,type Object3D} from 'three'
+import {Bone,DoubleSide,Group,Mesh,MeshStandardMaterial,Skeleton,Vector3,type Object3D} from 'three'
 import {flame,halo} from '../view/flame.ts'
-import {abs,B,bg,C,cs,fieldGear,fr,G,garment,grid,H,k,L,link,lp,max,mesh,O,P,PI,pi2,rp,S,sn,sy,tau,tint,U,type M,type Materials,type N,type V,type XYZ} from './gear.ts'
+import {
+  ARMOR_HEAD_SPHERES,
+  buildArmSleeve,
+  buildBelfryArmor,
+  buildBreachingMaul,
+  buildHipFlask,
+  buildHipVial,
+  buildPikePole,
+  buildSluiceArmor,
+  buildThurible,
+  CATALYST_FX,
+  MANTLE_THEMES,
+  normalizeSlot,
+  VALID_ARMOR,
+  VALID_LHAND,
+  VALID_QUICK,
+  VALID_RHAND,
+  WEAPON_FX,
+  type ArmorBundle,
+  type ArmorId,
+  type ArmSkinTarget,
+  type EquipmentLoadout,
+  type LeftHandId,
+  type QuickId,
+  type RightHandId,
+} from './equipment.ts'
+import {abs,B,bg,C,cs,fieldGear,fr,G,grid,H,k,L,link,lp,max,mesh,O,P,PI,pi2,rp,S,sn,sy,tau,tint,U,type M,type Materials,type N,type V,type XYZ} from './gear.ts'
 import {batch,ptLight,type Clock} from './model.ts'
-import {clothLimb,rig} from './rig.ts'
+import {clothLimb,rig,skinBind} from './rig.ts'
 
 // Split the loft seams at every facet before batching. Cloth keeps its smooth normals.
 function facet(part:Mesh){
@@ -25,7 +51,9 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
     hp=lg.map(l=>l.upper.position.clone()),z0:XYZ=[0,0,0],
     shiftWeight=(yaw:N,bank:N)=>{ws.rotation.set(0,yaw,bank,'YXZ');lg.forEach((l,i)=>l.upper.position.copy(hp[i]).applyQuaternion(ws.quaternion))}
   b.root.scale.set(.92,1,.966)
-  bg(b.chest,g=>{
+
+  const chestMount=G(b.chest),salletChest=G(chestMount)
+  bg(salletChest,g=>{
     const pt=(mt:M,c:N,r:N,fn:(u:N,v:N)=>[N,N],l=0,cl=false)=>mesh(g,grid(c,r,(u,v,p)=>coat(p,...fn(u,v),l),cl),mt),q=new Vector3()
     pt(J,22,16,(u,v)=>[tau*(u-.5),v],0,true)
     pt(Y,14,2,(u,v)=>[PI+(u-.5)*3.6,lp(.434,.506,v)],.004)
@@ -57,17 +85,40 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
     const tk=G(g,-116,-29,144,[0,0,-.12]);C(tk,Z,0,0,0,40,40,155);sy(s=>{O(tk,E,0,s*77,0,40,31,40);C(tk,R,0,s*49,0,44,44,24)});C(tk,I,0,115,0,14,17,32)
     S(g,K,[-102,93,144,9,-143,112,119,11,-190,53,81,11,-194,34,54,10],6,18,1,(_,v)=>1+.096*sn(v*87));O(g,V,0,-43,0,184,145,136,12)
   })
-  const tl=G(ws),tlM=[J,Y,W,T].map(mt=>tint(mt,U,{side:DoubleSide}))
+  const tl=G(ws),tlM=[J,Y,W,T].map(mt=>tint(mt,U,{side:DoubleSide})),salletTails=G(tl),tailsTmp=new Group()
   sy(s=>{([[0,1,tlM[0]],[.814,.892,tlM[1]],[.837,.872,tlM[2]],[.97,1.006,tlM[3]]] as const).map(([f,to,mt])=>{
-    mesh(tl,grid(20,f===0?10:2,(u,v,p)=>{
+    mesh(tailsTmp,grid(20,f===0?10:2,(u,v,p)=>{
       const t=lp(to,f,v),a=s*(.046*t+u*(PI-.21*t)),z=cs(a),o=f===0?0:mt===tlM[2]?.004:.002,
         r=.016*sn(a*9+t*1.3)+.006*sn(a*17-t)+.005*cs(a*23),d=.268+z*.034-.052*abs(z)**30-(.009*sn(a*9)+t**16*(.013*sn(a*33)+.006*sn(a*42)))
       p.set(sn(a)*(.186+r*t+.057*t+o),.026-t*d,(.127+.067*t+r*t+o)*z+.026*t*t)
     }),mt)
   })})
-  batch(tl);const bind=garment(tl,...lg.map(l=>l.upper));[...tl.children].map(p=>{if(p instanceof Mesh){tl.remove(p);bind(p.geometry,p.material,q=>[q.x<0?1:2,rp(.018,.178,-q.y)*(.42+.49*(1-rp(0,.18,q.z)))])}})
-  const mantle=fieldGear(b.chest,b.head,m)
-  const hl=bg(b.head,g=>{
+  batch(tailsTmp)
+  b.root.updateMatrixWorld(true)
+  const tailsBones=[tl,...lg.map(l=>l.upper)].map(p=>{const bn=new Bone();p.add(bn);bn.updateWorldMatrix(true,false);return bn})
+  const tailsSkeleton=new Skeleton(tailsBones),tailsBindMatrix=tl.matrixWorld.clone()
+  const makeArmTarget=(arm:typeof b.left):ArmSkinTarget=>{
+    const bones=[arm.upper,arm.lower].map(p=>{const bn=new Bone();p.add(bn);bn.updateWorldMatrix(true,false);return bn})
+    return {skeleton:new Skeleton(bones),bindMatrix:arm.upper.matrixWorld.clone(),upperLen:-arm.lower.position.y,lowerLen:-arm.end.position.y}
+  }
+  const armTargets=[makeArmTarget(b.left),makeArmTarget(b.right)] as const
+  for(const p of [...tailsTmp.children]){
+    if(!(p instanceof Mesh))continue
+    const q=p.geometry.attributes.position,a:N[]=[],bw:N[]=[],pt=new Vector3()
+    for(let i=0;i<q.count;i++){
+      pt.fromBufferAttribute(q,i)
+      const bk=pt.x<0?1:2,w=rp(.018,.178,-pt.y)*(.42+.49*(1-rp(0,.18,pt.z)))
+      a.push(0,bk,0,0);bw.push(1-w,w,0,0)
+    }
+    const sm=skinBind(salletTails,p.geometry,p.material,a,bw)
+    sm.bind(tailsSkeleton,tailsBindMatrix)
+  }
+  const quickMount=G(ws),flaskMesh=buildHipFlask(m)
+  quickMount.add(flaskMesh)
+
+  const fg=fieldGear(b.chest,b.head,m,salletChest)
+  const headMount=G(b.head)
+  const hl=bg(headMount,g=>{
     O(g,V,0,128,14,118,166,137,14)
     L(g,T,[-126,124,136,51,-40,117,123,45,23,108,119,36,73,109,126,41,184,124,142,27],16,4,(p,a,v)=>{
       p.z+=(sn(a*7)*.01+sn(a*5+v*3)*.01)*(1-v);p.y+=sn(a*4)*.017*(1-v)
@@ -113,9 +164,12 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
     fr(5,i=>B(mask,K,0,14-i*11,-80,42-abs(2-i)*9,6,6))
   },0,.041,0,U,.79)
   sy(s=>halo(hl,[s*.075,.144,-.193],0xffcf89,.065,.11))
+
+  const pauldronL=G(b.left.upper),pauldronR=G(b.right.upper),sleeveL=G(b.left.upper),sleeveR=G(b.right.upper)
+  let salletPauldronL!:Group,salletPauldronR!:Group,salletSleeveL!:Group,salletSleeveR!:Group
   sy(s=>{
-    const arm=s<0?b.left:b.right,leg=lg[s<0?0:1]
-    bg(arm.upper,g=>{
+    const arm=s<0?b.left:b.right,leg=lg[s<0?0:1],pHost=s<0?pauldronL:pauldronR,sHost=s<0?sleeveL:sleeveR,armTgt=armTargets[s<0?0:1]
+    const pMesh=bg(pHost,g=>{
       const cap=G(g,s*14)
       // Each overlapping lame comes to a point on the outside of the arm.
       fr(3,i=>{
@@ -133,7 +187,9 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
       P(G(crest,0,2,10,U,.86),K,escutcheon,5,2)
       P(G(crest,0,7,15,U,.69),A,maltese,5,1)
     })
-    clothLimb(arm,J,false,s,.73,m)
+    const sMesh=buildArmSleeve(J,s,.73,armTgt,{stripe:Y,tape:W})
+    sHost.add(sMesh)
+    if(s<0){salletPauldronL=pMesh;salletSleeveL=sMesh}else{salletPauldronR=pMesh;salletSleeveR=sMesh}
     bg(arm.lower,g=>{
       const flute=(p:V,a:N)=>{
         p.y+=.026*max(0,s*sn(a))**4
@@ -182,8 +238,8 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
       fr(4,i=>{const y=-.013+i*.021,z=-.116+i*.021-.003*i*i;sy(j=>link(g,T,[j*.037,y,z+.008],[0,y+.009,z-.009],.005))});B(g,T,s*53,42,12,14,95,48,6)
     })
   })
-  const head=G(re,32,648)
-  bg(re,g=>{
+  const head=G(re,32,648),rhandMount=G(re)
+  const axeMesh=bg(rhandMount,g=>{
     const char=tint(m.wood,0x482b20)
     facet(S(g,char,[-33,-247,0,35,-8,-157,0,30,0,40,0,26,0,230,0,30,25,436,0,26,32,708,0,38],10,16))
     fr(13,i=>{const y=-210+i*28;C(g,D,-max(-y-100,0)*.17,y,0,34,32,28,10).rotation.z=-.19})
@@ -212,10 +268,11 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
     })
   })
   const fires=[[.205,-.035,0,.32,.53,19],[.182,.102,.026,.29,.39,52],[.137,-.115,.035,.22,.29,86],[.091,.015,-.036,.21,.32,81]].map(([x,y,z,w,h,sd])=>flame(head,[x,y,z],w,h,clock,sd)),
-    edge=G(head,195,30),al=ptLight(edge,z0,0xff6926,2.52,3.4,1.6),hanger=G(b.left.end),lm=G(hanger,0,-264),glass=tint(m.aqua,U,{transparent:true,opacity:.14,depthWrite:false})
+    edge=G(head,195,30),al=ptLight(edge,z0,0xff6926,2.52,3.4,1.6),axeHalo=halo(edge,z0,0xff5716,1.3,.31),
+    hanger=G(b.left.end),lm=G(hanger,0,-264),lhandMount=G(lm),lanternMesh=G(lhandMount),
+    glass=tint(m.aqua,U,{transparent:true,opacity:.14,depthWrite:false})
   glass.userData.dynamicMat=true
-  halo(edge,z0,0xff5716,1.3,.31)
-  bg(lm,f=>{
+  bg(lanternMesh,f=>{
     H(f,Z,0,211,0,62,9,12)
     facet(L(f,I,[77,120,93,127,104,110,140,44,158,29,171,26],6,2))
     facet(C(f,Z,0,151,0,40,28,20,6))
@@ -236,9 +293,144 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
       })
     })
   })
-  C(lm,glass,0,-10,0,98,105,187,6);const core=G(lm);flame(core,[0,-.11,0],.155,.26,clock,622,true)
-  b.root.userData.rigMeta={exclude:[]}
-  return {...b,tails:tl,shiftWeight,mantle,axe:{head,edge,fires,light:al},lamp:{hanger,lamp:lm,light:ptLight(lm,z0,0x2c96ff,1.7,3.2,1.55),core,aura:halo(lm,z0,0x208cff,.99,.87),glass}}
+  C(lanternMesh,glass,0,-10,0,98,105,187,6)
+  const core=G(lm),lanternFlame=flame(core,[0,-.11,0],.155,.26,clock,622,true),
+    lampLight=ptLight(lm,z0,0x2c96ff,1.7,3.2,1.55),lampAura=halo(lm,z0,0x208cff,.99,.87)
+
+  const axeState={
+    head,edge,fires,light:al,halo:axeHalo,lightScale:1,
+    trailTip:WEAPON_FX.axe.trailTip,trailHeel:WEAPON_FX.axe.trailHeel,
+    probes:WEAPON_FX.axe.probes,rollSpheres:WEAPON_FX.axe.rollSpheres,
+  }
+  const lampState={hanger,lamp:lm,light:lampLight,core,aura:lampAura,glass}
+  const rollBounds={head:ARMOR_HEAD_SPHERES.sallet}
+
+  // Equipment caches (default gear is built eagerly above; reserve variants build lazily on first equip)
+  const rhandCache=new Map<RightHandId,Group>([['axe',axeMesh]])
+  const lhandCache=new Map<LeftHandId,Group>([['lantern',lanternMesh]])
+  const quickCache=new Map<QuickId,Group>([['flask',flaskMesh]])
+  const armorCache=new Map<ArmorId,ArmorBundle>([
+    ['sallet',{head:hl,chest:salletChest,pauldronL:salletPauldronL,pauldronR:salletPauldronR,sleeveL:salletSleeveL,sleeveR:salletSleeveR,tails:salletTails}],
+  ])
+
+  const equipped={rhand:'axe' as RightHandId,lhand:'lantern' as LeftHandId,armor:'sallet' as ArmorId,insignia:'badge',quick:'flask' as QuickId}
+  let prepareGroup:((obj:Object3D)=>void)|null=null
+  const optGroup=(g:Object3D)=>{prepareGroup?.(g);return g}
+
+  const swapChild=(mount:Group,prev:Group,next:Group)=>{
+    if(prev===next)return
+    prev.visible=false
+    if(prev.parent===mount)mount.remove(prev)
+    next.visible=true
+    mount.add(next)
+  }
+
+  function equip(loadout:EquipmentLoadout){
+    if(loadout.rhand!==undefined){
+      const id=normalizeSlot(loadout.rhand,VALID_RHAND,'axe')
+      if(id!==equipped.rhand){
+        let next=rhandCache.get(id)
+        if(!next){
+          next=id==='pike_pole'?buildPikePole(m):buildBreachingMaul(m)
+          optGroup(next)
+          rhandCache.set(id,next)
+        }
+        swapChild(rhandMount,rhandCache.get(equipped.rhand)!,next)
+        equipped.rhand=id
+        const fx=WEAPON_FX[id]
+        head.position.set(...fx.head)
+        edge.position.set(...fx.edge)
+        axeState.trailTip=fx.trailTip
+        axeState.trailHeel=fx.trailHeel
+        axeState.probes=fx.probes
+        axeState.rollSpheres=fx.rollSpheres
+        axeState.lightScale=fx.lightScale
+        al.color.setHex(fx.lightColor)
+        if(fx.lightScale===0)al.intensity=0
+        for(const f of fires)f.visible=fx.fires
+        axeHalo.visible=fx.haloVisible
+        axeHalo.scale.set(fx.haloScale,fx.haloScale,1)
+        axeHalo.material.color.setHex(fx.haloColor).multiplyScalar(fx.haloIntensity)
+      }
+    }
+    if(loadout.lhand!==undefined){
+      const id=normalizeSlot(loadout.lhand,VALID_LHAND,'lantern')
+      if(id!==equipped.lhand){
+        let next=lhandCache.get(id)
+        if(!next){
+          next=buildThurible(m)
+          optGroup(next)
+          lhandCache.set(id,next)
+        }
+        swapChild(lhandMount,lhandCache.get(equipped.lhand)!,next)
+        equipped.lhand=id
+        const fx=CATALYST_FX[id]
+        lampLight.color.setHex(fx.lightColor)
+        lampAura.material.color.setHex(fx.auraColor).multiplyScalar(fx.auraIntensity)
+        lanternFlame.position.set(...fx.flamePos)
+        lanternFlame.scale.set(...fx.flameScale)
+        ;(lanternFlame.material.uniforms.S.value as number[])[3]=fx.flameBlue
+      }
+    }
+    if(loadout.armor!==undefined){
+      const id=normalizeSlot(loadout.armor,VALID_ARMOR,'sallet')
+      if(id!==equipped.armor){
+        let next=armorCache.get(id)
+        if(!next){
+          next=id==='coat_choir'?buildSluiceArmor(m,tailsSkeleton,tailsBindMatrix,armTargets):buildBelfryArmor(m,tailsSkeleton,tailsBindMatrix,armTargets)
+          optGroup(next.head);optGroup(next.chest);optGroup(next.pauldronL);optGroup(next.pauldronR);optGroup(next.sleeveL);optGroup(next.sleeveR);optGroup(next.tails)
+          armorCache.set(id,next)
+        }
+        const prev=armorCache.get(equipped.armor)!
+        swapChild(headMount,prev.head,next.head)
+        swapChild(chestMount,prev.chest,next.chest)
+        swapChild(pauldronL,prev.pauldronL,next.pauldronL)
+        swapChild(pauldronR,prev.pauldronR,next.pauldronR)
+        swapChild(sleeveL,prev.sleeveL,next.sleeveL)
+        swapChild(sleeveR,prev.sleeveR,next.sleeveR)
+        swapChild(tl,prev.tails,next.tails)
+        fg.hose.visible=id==='sallet'
+        const mantleTheme=MANTLE_THEMES[id]
+        fg.setTheme(mantleTheme?mantleTheme.cloth:null,mantleTheme?.border)
+        rollBounds.head=ARMOR_HEAD_SPHERES[id]
+        equipped.armor=id
+      }
+    }
+    if(loadout.quick!==undefined){
+      const id=normalizeSlot(loadout.quick,VALID_QUICK,'flask')
+      if(id!==equipped.quick){
+        let next=quickCache.get(id)
+        if(!next){
+          next=buildHipVial(m)
+          optGroup(next)
+          quickCache.set(id,next)
+        }
+        swapChild(quickMount,quickCache.get(equipped.quick)!,next)
+        equipped.quick=id
+      }
+    }
+    if(loadout.insignia!==undefined){
+      equipped.insignia=loadout.insignia||'badge'
+    }
+  }
+
+  // Exclude swappable default gear groups from mergeRig so each consolidates in-place and swaps cleanly at runtime.
+  b.root.userData.rigMeta={
+    exclude:[axeMesh,lanternMesh,hl,salletChest,salletPauldronL,salletPauldronR,salletSleeveL,salletSleeveR,salletTails,flaskMesh,fg.hose],
+  }
+  return {
+    ...b,
+    tails:tl,
+    shiftWeight,
+    mantle:fg.update,
+    axe:axeState,
+    lamp:lampState,
+    rollBounds,
+    mounts:{rhand:rhandMount,lhand:lhandMount,head:headMount,chest:chestMount,pauldronL,pauldronR,sleeveL,sleeveR,quick:quickMount,tails:tl},
+    get equipped(){return {...equipped}},
+    equip,
+    setOptimizer(fn:(obj:Object3D)=>void){prepareGroup=fn},
+  }
 }
 
 export type Investigator=ReturnType<typeof investigator>

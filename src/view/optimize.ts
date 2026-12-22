@@ -873,7 +873,7 @@ function consolidateInstancedGroups(scene: T.Scene, uber: UberPbrContext | null)
  * (e.g. doors, lift, pews, piers, cages, hound tail) onto the shared Uber-PBR materials
  * so they reuse the exact same WebGL shader programs and slash startup compile time.
  */
-function upgradeRemainingToUberPbr(scene: T.Scene, uber: UberPbrContext): void {
+function upgradeRemainingToUberPbr(scene: T.Object3D, uber: UberPbrContext): void {
   const geoRefCount = new Map<T.BufferGeometry, number>()
   scene.traverse(obj => {
     if (obj instanceof T.Mesh) {
@@ -1395,6 +1395,10 @@ export function optimizeScene(scene: T.Scene, clock: { value: number }, isParish
     shadows,
     lights,
     rigEntries,
+    prepareGroup(root: T.Object3D) {
+      consolidateGroupMaterials(root, [root], false, uber)
+      if (uber) upgradeRemainingToUberPbr(root, uber)
+    },
     async compileAsync(renderer: T.WebGLRenderer, cam: T.Camera) {
       // Three.js compile() ignores layers and compiles hidden layer-31 originals unless their materials are temporarily detached.
       const hidden: Array<{ obj: T.Mesh | T.Sprite; mat: T.Material | T.Material[] }> = []

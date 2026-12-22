@@ -30,10 +30,10 @@ let burstTarget:Cue['foe']
 const mp=(n:T.Object3D,o:V3)=>{n.getWorldPosition(o);o.y-=ly.position.y;return o}
 const clip=(d:Duel,a:M.Point,b:M.Point,bd=!1)=>{if(d.inWorld&&pg){const t=clearFraction(a,b,pg);b.x=M.lerp(a.x,b.x,t);b.z=M.lerp(a.z,b.z,t)}else if(bd)d.boundary(b,a)}
 const flash=(at:V3,c:N,w:N)=>{if(w<lt.intensity)return;lc.setHex(c);lt.intensity=w;lp.copy(at);fl.position.copy(at);fm.color.copy(lc).multiplyScalar(1.72);fm.opacity=w/(rm?23:11)}
-const trace=(t:WeaponTrail,sw:boolean,f:N)=>{
+const trace=(t:WeaponTrail,sw:boolean,f:N,cool=!1)=>{
 t.update(tm.value,sw,bl,hd,rm);if(!t.travel||rm)return
-const n=min(20,floor(t.travel*7+R()))
-for(let i=0;i<n;i++){pt.lerpVectors(t.from,t.to,(i+R())/n);ad(sp.emit(pt,R()<.5?G:0xff5619,4+R()*3,.013+.017*R(),.19+R()*.45,1.4,.028,3.7,f).velocity.set(R()-.5,R()*1.52,R()-.5),t.velocity,.018+.054*R())}
+const n=min(20,floor(t.travel*(cool?3.5:7)+R()))
+for(let i=0;i<n;i++){pt.lerpVectors(t.from,t.to,(i+R())/n);ad(sp.emit(pt,cool?(R()<.6?0xcfd8e3:0xffa860):(R()<.5?G:0xff5619),4+R()*3,.013+.017*R(),.19+R()*.45,1.4,.028,3.7,f).velocity.set(R()-.5,R()*1.52,R()-.5),t.velocity,.018+.054*R())}
 }
 const contact=(at:V3,t:WeaponTrail|undefined,y:N,ar=!1)=>{
 iw.set(sin(y),0,-cos(y));if(!t?.travel)return iw
@@ -82,7 +82,7 @@ break
 }
 case'strike':{
 const a=e.action;at.y=f+(hn?.91:fo.stun?1.135:1.51)
-if(a==='burst'){if(fo!==burstTarget)B(75,I,5.1,4.5,.049,.74);return}
+if(a==='burst'){if(fo!==burstTarget)B(75,bls.warm.value>.5?0xff9430:I,5.1,4.5,.049,.74);return}
 sp.impact(at,contact(at,at0,M.bearing(h,fo),!0),f,material,/heavy|cleave/.test(a),rm);flash(at,hn?0x8cdfff:0xffa644,12);ck(a==='heavy'?.091:.048,a);break
 }
 case'damage':at.y=f+1.02;sp.impact(at,contact(at,tr[d.foes.indexOf(fo)],M.bearing(fo,at)),f,'hurt',!1,rm);flash(at,0xff3e15,4.6);dm=1;ck(.151);break
@@ -90,19 +90,22 @@ case'evade':B(38,I,3.7,7,.034,.7);rp.spawn(x,z,.78);break
 case'heal':B(91,G,1.82,-1.3,.036,1.2,.88);flash(at,G,10);break
 case'burst':{
   // The primary may have died or blocked more damage than a nearby enemy.
+  const warm=hero.equipped?.lhand==='thurible'
+  bls.warm.value=warm?1:0;sh.color.setHex(warm?0xff7a1e:0x198cff)
+  const c0=warm?0xffe198:0xa7fbff,c1=warm?0xff9430:I,c2=warm?0xff5214:0x168cff
   bu=0;burstTarget=e.foe;bf.value=f;mp(hero.lamp.lamp,so)
   ds.set(x,f+(burstTarget&&hn?.91:1.29),z)
-  sb(so,39,0xa7fbff,3.65,2.7,.047,.74,d.height(h))
+  sb(so,39,c0,3.65,2.7,.047,.74,d.height(h))
   if(!burstTarget){
     bs=.16
-    sb(ds,18,I,1.76,3.4,.028,.31,f)
+    sb(ds,18,c1,1.76,3.4,.028,.31,f)
     break
   }
   bs=hn?.76:/watch|choir/.test(fk)?.88:1
-  sb(ds,138,I,8.8*bs,3.77,.051,1.04,f);sb(ds,102,0x168cff,11.5*bs,1.7,.077,.74,f)
+  sb(ds,138,c1,8.8*bs,3.77,.051,1.04,f);sb(ds,102,c2,11.5*bs,1.7,.077,.74,f)
   ck(.095);break
 }
-case'stagger':B(52,bu<.5||hn?I:0xff5211,4.34,5.1,.038,.9,hn?1:1.75);break
+case'stagger':B(52,bu<.5?(bls.warm.value>.5?0xff8a26:I):hn?I:0xff5211,4.34,5.1,.038,.9,hn?1:1.75);break
 case'rage':case'win':B(184,0xff4920,5.34,-1.7,.041,1.7,1.25);break
 case'down':if(fo===d.backstabTarget)break;B(96,0xff6020,4.1,-2.2,.045,1.32,hn?.91:1.25);B(42,0xffd985,5.65,9.6,.074,.84);break
 }
@@ -121,10 +124,12 @@ ly.position.y=-gr;dm*=dk(4.2);lt.intensity*=dk(19);fm.opacity*=dk(29);bu+=dt
 const st=h.time+(result==='win'?et:0),ac=ha&&V.actions[ha],sk=ac&&ha!=='roll'&&result!=='lose'&&(
   ha==='backstab' ? st>ac.contact-.14&&st<ac.contact+.04||st>V.backstabRelease-.045&&st<V.backstabRelease+.12
                   : ac.step>0&&st>max(.05,ac.contact-.12)&&st<ac.contact+.1)
-if(sk){head.localToWorld(bl.set(.256,.123,0));head.localToWorld(hd.set(.168,-.18,0));bl.y+=gr;hd.y+=gr}
-trace(at0,!!sk,gr);mp(edge,bl);eT+=dt;const em=floor(eT/.017);eT-=em*.017
+const cool=(hero.axe.lightScale??1)<=.1
+at0.cool.value=cool?1:0
+if(sk){const tp=hero.axe.trailTip??[.256,.123,0],th=hero.axe.trailHeel??[.168,-.18,0];head.localToWorld(bl.set(tp[0],tp[1],tp[2]));head.localToWorld(hd.set(th[0],th[1],th[2]));bl.y+=gr;hd.y+=gr}
+trace(at0,!!sk,gr,cool);mp(edge,bl);eT+=dt;const em=floor(eT/.017);eT-=em*.017
 for(let k=0;k<em;k++){
-ci(bl)
+if((hero.axe.lightScale??1)>.1)ci(bl)
 if(ha==='roll')sb(pt.set(h.x,gr+.07,h.z),4,0x628fb0,2.36,7.82,.034,.23,gr)
 if(ha==='heal')ci(mp(hero.lamp.lamp,pt))
 if(!result)for(const w of waves)for(let i=0;i<w.radius;i++){

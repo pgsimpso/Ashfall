@@ -6,7 +6,7 @@ type S=T.MeshStandardMaterial
 export const retroTiles=new Set(['ashlar','flagstone','slate','iron','basalt','cloth','wood','ashlar-n','flagstone-n','slate-n','iron-n','basalt-n','cloth-n','wood-n'])
 export const loadMaps=async()=>{
  const l=new T.TextureLoader(),m=new Map<Z,T.Texture>()
- await Promise.all(Object.entries(import.meta.glob<Z>(['../assets/*.webp','!../assets/equipment.webp','!../assets/relics.webp','!../assets/print.webp'],{eager:true,query:'?url',import:'default'})).map(async([f,u])=>{
+ await Promise.all(Object.entries(import.meta.glob<Z>(['../assets/*.webp','!../assets/equipment.webp','!../assets/relics.webp','!../assets/armory.webp','!../assets/print.webp'],{eager:true,query:'?url',import:'default'})).map(async([f,u])=>{
   const n=f.slice(10,-5),t=await l.loadAsync(u);t.name=n
   if(!/-(n|height)$/.test(n))t.colorSpace='srgb'
   if(n!=='angel'&&n!=='sky')t.wrapS=t.wrapT=T.RepeatWrapping

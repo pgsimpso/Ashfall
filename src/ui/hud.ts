@@ -5,6 +5,7 @@ import{attacks,maxFocus}from'../game/moves.ts'
 import{clamp}from'../game/math.ts'
 import{enemies as en}from'../game/layout.ts'
 import type{Parish}from'../game/parish.ts'
+import{findItem,type EquipSlot}from'./lore.ts'
 import{createDarkSoulsMenu,type MenuAudioHooks,type NavDir}from'./menu.ts'
 import{duration as dr,preferences as pf,progress,record}from'./preferences.ts'
 type S=string;type Pt={x:number;y:number;z:number};type Pg='pause'|'help'|'result'|'credits'|'plus'|'wipe'
@@ -19,7 +20,7 @@ mt=(bar:any)=>{let p=-1,m=0;return(v:number,l=100)=>{if(m!==l)ar(bar,'valuemax',
 CT="background:|width:|var(--|em|linear-gradient(|font-size:|height:|;box-shadow:|;letter-spacing:|color:#|{display:|;border:1px solid #|bottom:|padding:|button|::after|margin|font:500 |px #000|inset|filter:drop-shadow(|::before|gap:.|[data-|;border|radial-gradient(|0 0 |}@media(|%90deg,#0000,#|top:|0 1px |max(|none|calc(|right|tion:|filter:|;stroke|left:|min-|text-shadow:|:env(safe-area-|pointer-events:| span|1px solid #|100%|,#0000|}}.|trans|:center|aspect-ratio|}@keyframes | svg|gap:1.|{opacity:|{justify-content|:not(|width<=|%,#|px |min(|;rotate:45deg|;--|0px){|saturate(|flex|line|color:|{scale:-1 1}|50%|1.1|;0 .| :is(|block|-radius:|backdrop|height<=|s ease-out}|column|clip-path:|white-space:nowrap|auto;|.p .b| strong|*ff".split("|"),
 CS=":root{--g:Georgia,serif^eu:clamp(.8px,^c.071vw,.131vh),1.58px)^ei:^C35*_u))^et^K^4-top)^eb^K^4-bottom)^ee^K^4-left)^er^K^4-^D)}.p .i,body^Z.Q) .j,.W^o.B,.r,.H),.P^o.x,.i .o,.K),.m .K^+^B!important}.T,.O,.G,#pn,.y,.H,.N^+^B}.v,.u,.b,.I,.w,#t,#f .M,.t b,.S,#d,#n,.T ^/,#s,#s^M{posi^Eabsolute}.M^6,.M .ls,.f^0,#t^0,#f .lt^0,#f .rt^0,.F^6,.r^6,.r^0,.r .M^0,.V^6{content:'';posi^Eabsolute}.M,.M i,.t,.F,.r,.A,.V{posi^Erelative}.v,.u,.I,.w,.B,.R div,.k,.s,#v^+^h;align-it`s^S}.i,.D,.C^+^h}^/,kbd,.i>*,.R^M^Z.G,.O),.P .N^M^+in^i-^h;align-it`s^S}^/,kbd,.B,.i,.k,.s,#v,.D,.C,.H,.N^Y^S}.F,.C^z,.M i^+^p}.t{^h-direc^E^u}h1,#n,.i,#u,.R^M,.R .O,.C^z,.P .H,.P .N{^w}.T ^/,#s,#s^M{border^q^l}#t,.r^6,.r^0,.V^6{^Rlate:-^l -^l^d}.b,#n{^H^l;^Rlate:-^l}#h,#t{^L^B}.b,dialog{text-align^S}#h,.d .A{^J^@3^3,0 2^b12^3,^;18^3a}.k^V,.s `,#v ^/,#pn{^*dbb981}^/{^.0^9:0;$^B;font:inherit^)inherit;^jinherit;cursor:pointer;^L^x^Ri^Ecolor .16s,filter .16s,opacity .16s,background .16s;&:hover{^^{f;^Fb^Dness(1.27)}&:active{^Fb^Dness(1.7)}}^/:focus-visible,.P dialog ^/:focus{out^i:^Nffe4bb;out^i-offset:4px}^/^V,.R^V,.N^V{fill:^B^G:currentColor^G-^icap:round^G-^ijoin:round}^/^V{?1.28`;^'1.28`^G-?1.65;^5^@3^3) drop-shadow(^@9^3)}#h{^&^C16*_u));$^%#03070a91^P 18% 76^a050608b8)}.v>div+div{?^c22.5vw,21.8`);^1-^H-1.08`}.M{^'1`;^..155`;$^%#322619,#ccac76 11^a31271c 21^a382b1e 75^abb975f 90^a211b14)^(^@4^3;isola^Eisolate;&^6{^4:.132`;$#0c0b0ada^(^4 ^@4^3}& i{?^O;^'^O;scale:_v,1) 1;^Rform-origin:0;$_n)^(^;2^39 ^4,^@1^b#fff4 ^4}.ls{^4:.155`;?^x^'^x$#be792e;^Ri^Escale .52s .18s^Qh{--n:^%#e98267,#ba2f27 29^a8c1613 82^adc5844)}.a{--n:^%#b4db83,#789e4e 34^a3f622f 88^a7ea252);?83%}.f{--n:^%#a9e6ff,#4bafd6 38^a24679e 81^a68badd);?63%;&^0{^4-^p:.09`;^H^C^l - .07`);?.14`;$#110f0b^(1^b0 #a78f6f^Qv{^>^A1.65`,_t));^H^A_i),_e));^50 3^b5^39);.M{^vpolygon(0 0,^C^O - .7`) 0,^O ^l,^C^O - .7`) ^O,0 ^O);padding-^D:.705`;&^6{^D:.44`^Qh{^'^m`}.ls{^D:.7`}.a,.f{^1-^>.26`;^'.87`}.f{^'.74`^Qu{^>^A1.9`,_t));^D:^A_i),_r));^768`;^*ead9bd;& ^/{^I?2.38`;^I^'2.38`}[aria-pressed=false]{--p:0}[aria-pressed=true]{^^{e1a6}}#t{?.63`;^'.63`^,fff7d6^(^;3^b#040408,^4 ^;3^b#040408,^;.34` #ffe7b8cc;&^0{^4:25%;$#fff^(^;.4` #fff^Qg^V{?1.51`}#f{.M{^>0;^H0;?clamp(49px,9vw,105px);^'clamp(7px,.61`,12px);^.1px^(^@4^3,^;^@#130e08;$#b89b72;&^6{^4:1px}}[aria-current=true]{out^i:^Nffedb9^(^;7^b#ffcc75,^;0 2^b#1f1007;& b{posi^Eabsolute;$#fff4cd^(^@4^3;?6px;^'6px^d;^H^C^l - 3px);^>-10px^Qig{--n:^%#fff198,#ff943c 47^abd3f0e);$#ffd889}.lt^0,.rt^0{^>^l;?7px;^'7px;^1-^>-5px^9:solid #ffe6af^9-?2^b2^b0 0;^5^@1^3)}.lt^0{^H-12px;rotate:-135deg}.rt^0{^D:-12px^d}}#sw{^755`;^I^'2.1`;^.0 1`;^^{efce^).04`}.I,.w{^768`;^-2.22`}.I{^H^A_i),_e))}.w{^D:^A_i),_r));^W05`;^-2.73`}.t{^732`;^50 .21` .28` #000b);& b{^-.06`;^D:.37`;^21.27` _g);^J^;4^3,^@2^3,^;7^3}&.e .S{^F^g0) b^Dness(.45)}&.e b{^*d69b84^QF{?4.6`;^T:1;$^%130deg,#654b30,#ffe4a4 16^a7b6039 34^a58452c 70^ad5b47c 88^a5a3d27)^ec:polygon(0 13%,13% 0,87% 0,^O 13%,^O 87%,87% ^O,13% ^O,0 87%);^v_c);&^6{^4:.1`;^v_c);$^:at ^l 60%,_q,#652c07),#100e0c 72%)^(^4 ^;0 2^b#15110d,^4 ^;0 3^b#816945a1^QX .F{?5.3`}.S{^4:8%;^F^g.95)}.R i{?2.2`;^'2.2`}.l{--q:#641018^es:200%^ej:100% 0%}.q{--q:#12334d^es:200%^ej:0% 100%}.X{--s:200%^ej:100% 100%}kbd{^2.77`/1.35 _g);text-^Rform:uppercase;^'1.72`;^I?1.76`;^.0 .37`^9^q3px^,bfaa86a1^(^@3^38,^4 0 -1^b#d4c19f47;^J^@2^3;$#110f0cc9;^*efe2c8}.L^+grid;^771`;& ^/^Y:^h-end;^769`;^&.978`;^*ecddc6;^i-^'1}&^V{?^m3`;^'1.42`^Qn^k.b{?^c50vw,51`);^-2.22`;^Ri^Ebottom .48s}.B{^795`;^1-^-.41`;&^V{?6`;^'^m`;fill:#ceaa72;^51^b1^b2^3);&:last-child^k}}h1{^21.55`/^m8 _f);^^{f0d9^).1`;^1:0}.r{^50 2^b6^3b);&^6,&^0{^>^l;?.76`;^'.76`;z-index:2^9:.091` solid #ba9566;$^%140deg,#e4c98e,#8c592e)^(^4 ^^n15` #281812,^^n075` #21140f}&^6{^H-.045`}&^0{^H^C^O + .045`)}.M{^'^m45`;^..203`^en:^%#ea8d66,#b22e20 20^a811211 74^aaa3021);&^0{^4:.2`;$repeating-^%90deg,#000^;^C10% - 1px),#17060191 0 10%)^Qls{^4:.203`}}#d{^-1.23`;^D:0;^&^m8`;^^{dfa1;font-variant-numeric:tabular-nums}#n{^-^C^O + ^m`);^^{e1a7;^&1.04`^).056`}.i{^1-^>^m`;^W95`;^&.96`;^*e7d8c2;&>*{^72`}& ^/.z{^^{e2ad^Qi ^/,.H ^/{^756`}.z{& b{^21.02` _f)^).08`}& kbd{^^{e8bd^9-^*dcb579^QW^y{^-3.6`}#u{^..64` 2.2`;^773`;^2.99` _f)^).044`^9-^p:^Nc49e60a3;^^{ebc9;$^^=130f0bdd 17% 83%^P)}dialog{^&clamp(14px,^c^m7vw,1.97vh),22px);?^c92vw,40`);max-?^B;max-^'94dvh;^..38`^,947046;$#0c0d0edb;^*f3e6d1^(0 1` 7` #000c,^^n21` #0e0c0a9e;scrollbar-?thin;scrollbar-^*96784b #0b0c0d;&[open]^Z.d){anima^Ea .23^t&::^r{$#0305097d;^r-^Fblur(5px) ^g.75)}^Ua{from^X0;^Rlate:0 6px^QA{^.2.2` 2.9` 2.4`;$^:at top,#2e2822ba,#0c1012d9 61^a08080a)^,b4935c66}h2{^22.44`/1 _f)^).07`;^1:^;.55`;^^{f1d5;^J^;.73` #eeaf663d}.V{^'1px;$^^=96784b^P);^1:^;1.52`;&^6{^H^l;^>^l;?.45`;^'.45`;$#d3ad6b^(^;0 3^b#211f1a,^;0 4^b#735739^QR^+grid;grid-t`plate-^us:1fr 1fr;^718` 2.45`;text-align:left;^i-^'2.45`;& div^Y:space-between^9-^-^Nc5a57624}&^M,.O{^&.91`;^*e6d6b8}&^M^Z.G,.O){^726`}& kbd{^1-^H.18`;^&.9`^QR^V,.N^V{?1.54`;^'1.6`^G-?1.53}.k,.s{^W8`;^h-wrap:wrap;& ^/{^762`;^..65` 0^Qk{border-^-^N96784b59;^..24` 0 1.05`;^1-^-.92`;& ^/{^2.92` _f)^).06`^Qs{& ^/{^&.96`;^*e3d7c6}& `{font-style:normal^9-^-1^bdotted #96784b}}#v{^785`;^1-^>.65`;^2.95` _f)^).05`;&^M{^I?8`}& ^/{?1.65`;^'1.42`;font:1.91`/1 _g)^QD{^W14`;^1-^>1.6`;& ^/{^I?11`;^I^'3.16`^,775e3e;^..75` ^m9`;^*e9d4af;^2.92`/1.3 _f)^).072`;$#08070870}#p{box-shadow:^4 ^^n2` #281d1280,^4 ^^n254` #edd1a150^9-^*c6a367;$^%#6a4d30,#3e2b1b);^^{f4d0}}:where(.D) ^/:hover{background-^*7150335c}.C{gap:2.35`;& div{^2.81` _f)^).071`;^*ccb994}&^z{font:400 1.79`/1.68 _g);^^{f1d9^QP{.y,#pn^+^p}.O^+in^i-^h}.H,.N{^752`;align-it`s^S;^1-^>.93`;^&.91`;^*eee2cb}.p .H,.N^+^h}.N^M{^744`}& kbd^8b]{font:700 .89`/1 Arial,sans-serif;^I?2.1`;^I^'1.58`;^..22` .49`;^*f3e3cc^,d6c8af^9^q.48`;$#151515ec^(^@3^b#070605,^4 0 -2^b3^b#61493250}& kbd:is(^8b=start],^8b=roll],^8b=heal],^8b=burst]){border^q^l;?_k,1.7`);^'_k,1.7`);^I?0;^I^'0;^&_z,.89`);^.0^9-^jcurrentColor}&^Z^8i=nintendo]){^8b=start]{^j_1)}^8b=roll]{^j_2)}^8b=heal]{^j_3)}^8b=burst]{^j_4)}}}^8i=xbox]{--1:#97e484^e2:#ff897f^e3:#82caff^e4:#fbd36b}^8i=playstation]{--1:#a2beff^e2:#ff9080^e3:#ffc4e6^e4:#7aedd2^ek:1.44`^ez:^m2`}#r^Z[hidden])~.N^M^+^B}.H ^/+^/,.N>kbd,.N^M{^1-^H1`}#pn{^2.94` _f);^1-^-.6`^<^T<=5/4){.b{?48vw}.L{^&.91`}.w{^761`}.i{^W1`;^&.91`}^<^[92^f:root{--i:18px}.L{^763`}.u{^722`}.b{?48vw}^<^[760px),(^s49^f:root{--i:14px^eu:.72px}.v{^>1.24`}.u{^>1.25`;^738`;& ^/{^I?2.8`;^I^'2.8`^QL{^&1`}.F{?4.12`}.X .F{?4.6`}.I,.w,.b{^-1.23`}.i{^791`;^&.96`}.L .K,.i .o^+^B}.B^V{?4.6`}.A{^.1.46`}.R{^718` ^m7`}.C{^W16`^Qm{.G^+in^i-^h}#sw{^I^'44px;^&^m`}.L,& kbd,.i>^Z.z)^+^B}.i{^1:0}.z{^21.08` _f)^).07`;^I^'2.78`}.T^+^p}.u{^>^A.74`,_t));& ^/{^I?3.18`;^I^'3.36`^Qw{^D:^A1.73`,_r));^-^A1.96`,_b))}.I{^-^x^>^A6.86`,^C_t) + 6.4`));.F{?4.68`^Qb,^y{^-^A1.34`,_b));?^c46vw,38`)^QT{& ^/{^'5`;?5`^,d6ba80c9^(^^n21` #0e0b076e,^4 ^^n25` #0a0c10a1;$^:#201c18bd,#060606b3);^21` _f);&^V{?2.3`;^'2.3`^QJ{^-^A1.53`,_b));^D:^A8.48`,^C_r) + 8`))}.Y{^-^A8.61`,^C_b) + 8.1`));^D:^A1.9`,_r))}}#s{?9.2`;^T:1;^L^x^H^A2.9`,_e));^-^A2.75`,_b))^,e5ca9d75;$#0c0f117d^(^^n27` #0a0a0b4f,^4 ^;18^37;&^M{?45%;^'45%;^>^l;^H^l;^Rform:^Rlate(-^l,-^l) ^Rlate(_x,0),_y,0));$^:circle at 42% 18^a84755eaf,#181713b0)^(^4 ^^n19` #1c1208a3^,d8b77c}^<^[67^f.m{.b,^y{?77vw;^-^A16`,^C_b) + 15`))}#h^Z.p) .b{^-^A13`,^C_b) + 12`))}.I{^>11`;^75`}.u ^/{^I?3`}.u ^8a=mute],.g^+^B}}^<^s525px){.m{.I{^>^A6.49`,^C_t) + 6`));^h-direc^E^u;.F{?4`^Qb,^y,#h^Z.p) .b{?39vw;^-^A^m3`,_b))}#s{?8.46`;^-^A1.9`,_b))}}^<^[60^f.u{^&1.08`;^705`}.v .c{?4.58`}.v>div+div{?27vw}.b{?^c81vw,32`);^-10.56`}.B{&^V{?5.6`}& h1{^&1.61`^QI,.w{^-2.33`}.i{^&^m2`;gap:2`}.R{grid-t`plate-^us:1fr}.k{^W05`;& ^/{^&.89`^QA{^.1.5` ^m7`}.C{gap:1`;^h-wrap:wrap;&^z{^&1.47`}& div{^&.72`^Qs{^72` 1.07`}.D{^777`;& ^/{^I?8.56`}}h2{^&1.98`}.k^V,.u^o^8a=mute],^8a=fullscreen])^+^B}^y,.W^y{^-10.7`}.L{^777`}}^8d]{#game{^F^g.12) b^Dness(.85);anima^Eaf 1.42^t#h{visibility:hidden}&^Z:has([open]))^0{content:attr(data-d);anima^Eex .94s .72s both}}^8d]^0,.d h2{posi^Efixed;^4:0;^1:0;^L^B;display:grid;place-it`s^S;padding-^-8dvh;$^:49% 10% at ^l 46^a1e050687^P),^%#0000 27^a0704058c 41^a040303ac 46^a0704058c 51%^P 65%),^:at ^l 44%^P 44^a0303059e);^2^c6.45vw,12dvh)/1 _f);^*c83c35^).046`;^w;^J0 .02` .04` #2b0101,^;.36` #820b0b96,^;.07` #000^Uaf{from{^F^B}^Uex{from^X0;^Fblur(.072`)^).013`}65%^X1;^*e74d3c;^Fblur(0)^Qd{?^O;max-^'38dvh;^4:auto 0 0;^.0^9:0^(^B;^1:0;$^%#0000,#040404c4 76%);&::^r{$^B;^r-^F^B}.A{$^B^9:0;^..86` .4` ^A4dvh,_b))}.V^+^B}&^o#r,.D,.N){anima^Eaa .43^t.D{^1-^>.95`}& ^/{$^^=1a1613b3 24% 76%^P)^(^B^9:0;^I^'^A44px,3`);^I?^c11`,41vw)}#p{$^^=97552e80^P)^9-image:^^=e9b27d^P) 1^9-^p:1^bsolid}^Uaa{from^X0}^<^s49^fdialog{?^c87vw,56`);^&12.5px}.A{^.1.24` 2.44`}h2{^&1.93`;^1:^;.59`}.V{^1-^-1`}.R{^i-^'1.89`;^u-gap:3.16`}.D{^1-^>.94`}#n{^-^C^O + .41`)}.d{.A{padding-^p:.1` ^A2dvh,_b))}&^o.D,.N){^1-^>.3`}}^<^s319px){.d .C^+^B^QZ^8d]^0,.Z^8d] #game,.Z .d^o#r,.D,.N){anima^E^B!important}"
 
-export function hud(dp:(r:Request)=>void,an:Move,pa?:Parish,menuAudio?:MenuAudioHooks){
+export function hud(dp:(r:Request)=>void,an:Move,pa?:Parish,menuAudio?:MenuAudioHooks,onEquip?:(equipped:Readonly<Record<EquipSlot,string>>)=>void,initialEquipped?:Partial<Record<EquipSlot,string>>){
 let cs=CS;for(let i=CT.length;i--;)cs=cs.replaceAll(i<4?'$?_`'[i]:'^'+String.fromCharCode(i<30?i+33:i<58?i+34:i+39),CT[i])
 D.head.append(Object.assign(D.createElement('style'),{textContent:cs}))
 const f0=' fill=currentColor',ah=' aria-hidden=true',P=(d:any,a='')=>`<path${a} d="${d}"/>`,cn=P('M3 9H7L12 5V19L7 15H3Z',f0),mr='<rect x=2 y=1 width=14 height=22 rx=7 />',kr='h1m3 0'.repeat(4)+'h1',
@@ -68,7 +69,7 @@ Sc('id=credits hidden',`<div style="--roll:${creditTime}ms">
 <p><span>Rendering</span>Three.js</p>
 <p><span>Physics</span>crashcat Ragdoll Solver</p>
 <p><span>Motion capture</span>CMU Graphics Lab</p>
-<p><span>Typeface</span>Cinzel</p>
+<p><span>Typeface</span>Ashfall Condensed (Linux Libertine)</p>
 </div>`,'Credits')+
 Sc('id=restart hidden',`Every enemy and boss grows stronger. Restarting at Engine&nbsp;7 replaces this save and resets your evidence, upgrades and checkpoints.`)+
 Sc('id=wipe hidden',`This permanently deletes all saved progress, including your campaign save, checkpoints, evidence, New Game Plus progress, and Practice Duel records. You will start completely fresh as though you have never played before. This cannot be undone.`)+
@@ -79,7 +80,7 @@ pl:any=E('panel'),pm:any=E('p'),panelBox=G('#panel .A'),H=(e:any,v:any)=>(e.hidd
 [hl,bt0,bn,st,sn,fs,lk]='.l,.q,h1,.z,[data-a=mute],[data-a=fullscreen],[data-a=lock]'.split(',').map(G),
 [hp,sp,fp,bs]='hp sp fp bh'.split(' ').map(i=>mt(E(i))),
 lb=us.lastChild,rc:any=re.firstChild,
-credits=E('credits'),restart=E('restart'),wipeMsg=E('wipe'),cycle=E('cycle'),axe=G('.w'),device=hints()
+credits=E('credits'),restart=E('restart'),wipeMsg=E('wipe'),cycle=E('cycle'),axe=G('.w'),axeBtn=D.querySelector<HTMLElement>('.X'),device=hints()
 let creditTimer:number|undefined
 let bars:any[]=[],ch=1,cu=1,ic=!1,wn=!1,nl=1,sc:Pg='pause',pt:number|null=null,ex=0,du=0,ac=0,pd:any,ld:Duel|undefined,rt:any
 const backStack:Pg[]=[]
@@ -88,7 +89,31 @@ const selectVigil=(delta:number)=>{
  const la=progress.unlocked
  ch=ch+delta<1?la:ch+delta>la?1:ch+delta
 }
-const dsMenu=createDarkSoulsMenu(dsRoot,controlsHtml,dp,selectVigil,()=>ch,()=>cu,()=>ic,pa,()=>device.sync(dsRoot),menuAudio)
+const applySlotArt=(btn:HTMLElement|null,itemId:string,glowHex:string,label:string,title:string)=>{
+ if(!btn)return
+ const it=findItem(itemId)
+ if(!it)return
+ const cols=it.atlas==='ar'?3:2,col=it.cell%cols,row=Math.floor(it.cell/cols)
+ const x=cols>1?(col/(cols-1))*100:0,y=cols>1?(row/(cols-1))*100:0
+ btn.style?.setProperty('--atlas',it.atlas==='ar'?'var(--ar)':it.atlas==='rl'?'var(--rl)':'var(--a)')
+ btn.style?.setProperty('--s',`${cols*100}%`)
+ btn.style?.setProperty('--j',`${x}% ${y}%`)
+ btn.style?.setProperty('--q',glowHex)
+ btn.title=title
+ ar(btn,'label',label)
+}
+const applyEquippedArt=(eq:Readonly<Record<EquipSlot,string>>)=>{
+ const rh=findItem(eq.rhand),lh=findItem(eq.lhand),qk=findItem(eq.quick)
+ if(rh)applySlotArt(axeBtn,rh.id,rh.id==='pike_pole'?'#1a2026':rh.id==='sledge'?'#281812':'#221814','Swing '+rh.name,rh.name)
+ if(lh)applySlotArt(bt0,lh.id,lh.id==='thurible'?'#301b0d':'#0f2332',lh.name,lh.name+' (Q)')
+ if(qk)applySlotArt(hl,qk.id,qk.id==='oil_vial'?'#0d2832':'#2d1114',qk.name,qk.name+' (F)')
+}
+const syncEquipped=(eq:Readonly<Record<EquipSlot,string>>)=>{
+ applyEquippedArt(eq)
+ onEquip?.(eq)
+}
+const dsMenu=createDarkSoulsMenu(dsRoot,controlsHtml,dp,selectVigil,()=>ch,()=>cu,()=>ic,pa,()=>device.sync(dsRoot),menuAudio,syncEquipped,initialEquipped)
+applyEquippedArt(dsMenu.state.equipped)
 const settings=()=>{
 const m=pf.muted,t=m?'Enable sound (M)':'Mute (M)',i=m?'a0':'a1',fe=D.fullscreenElement
 ib(sn,t,i);cl(BD,'Z',pf.reduced)
@@ -157,7 +182,7 @@ const prev=backStack.pop()
 if(prev){page(prev,true);return true}
 return false
 },
-reset=()=>{clearTimeout(creditTimer);wn=false;ic=false;ch=cu=1;backStack.length=0;pd=undefined;ld=undefined;rt=undefined;tx(nt,'');tx(dm,'');ex=du=ac=0},
+reset=()=>{clearTimeout(creditTimer);wn=false;ic=false;ch=cu=1;backStack.length=0;pd=undefined;ld=undefined;rt=undefined;tx(nt,'');tx(dm,'');ex=du=ac=0;dsMenu.resetEquipped()},
 pause=(a:boolean,v:'pause'|'help',l:number,d?:Duel)=>{ic=a;cu=ch=l;backStack.length=0;if(d)ld=d;page(v)},
 finish=(d:Duel,restored=false)=>{
 ld=d;cu=ch=pa?.file.level??d.level;ic=!restored
@@ -206,7 +231,8 @@ while(y>=110&&ov())y-=22;while(ov())y+=22;px.push({x,y});cl(n,'lt',pr<x);cl(n,'r
 n.style.transform=`translate(${round(x-w/2)}px,${round(y)}px)`
 }
 }
-tx(fl,h.flasks);tx(cg,h.focus|0);cl(hl,'e',!h.flasks);cl(bt0,'e',h.focus<1)
+if(dsMenu.state.equipped.quick==='oil_vial'){const ov=dsMenu.state.consumableCounts.oil_vial??0;tx(fl,ov);cl(hl,'e',!ov)}else{tx(fl,h.flasks);cl(hl,'e',!h.flasks)}
+tx(cg,h.focus|0);cl(bt0,'e',h.focus<1)
 for(const e of d.events){const k=e.kind;k=='blocked'?message(W[e.reason],t,.88):k=='evade'?message('Perfect dodge',t,.71):k=='stagger'?message('Staggered',t,.88):k=='strike'&&(tx(dm,ac=(t<du?ac:0)+e.damage),du=t+1.05)}
 if(t>ex)tx(nt,'')
 if(pa&&pa.noticeTime>0&&nt.textContent!==pa.notice)message(pa.notice,t,pa.noticeTime)
@@ -235,6 +261,13 @@ return{
  menuMove:(dir:NavDir)=>dsMenu.move(dir),
  menuConfirm:()=>dsMenu.confirm(),
  menuCancel:()=>dsMenu.cancel(),
+ get equipped(){return{...dsMenu.state.equipped}},
+ refillQuick:()=>dsMenu.refillConsumables(),
+ useQuick(d:Duel,now:number){
+  const res=dsMenu.useOilVial(d)
+  message(res==='ok'?'Ash-Salt Phial (+30 SP)':res==='empty'?'Phials depleted':'Stamina full',now,.88)
+  return res==='ok'
+ },
  get screen(){return sc},finish,settings,message,releaseStick,get choice(){return ch},
 }
 }

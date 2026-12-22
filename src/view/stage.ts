@@ -2,6 +2,7 @@ import*as T from'three'
 import{makeChapel}from'../art/chapel.ts'
 import{makeDistrict}from'../art/district.ts'
 import{investigator}from'../art/investigator.ts'
+import type{EquipmentLoadout}from'../art/equipment.ts'
 import{glow,loadMaps,materials}from'../art/materials.ts'
 import{box}from'../art/model.ts'
 import type{Duel}from'../game/duel.ts'
@@ -19,7 +20,7 @@ import{WetFloor}from'./wetFloor.ts'
 type N=number
 const{abs,floor,max,min,sqrt}=Math,A=Object.assign,S=T.Scene,C=T.Color,D=T.DirectionalLight
 const retroTargetHeight={ '480p':480, '540p':540, '720p':720, native:0 } as const
-export async function createStage(canvas:HTMLCanvasElement,p?:Parish){
+export async function createStage(canvas:HTMLCanvasElement,p?:Parish,initialLoadout?:EquipmentLoadout){
 const r=new T.WebGLRenderer({canvas,powerPreference:'high-performance',alpha:!1,depth:!1,stencil:!1}),rt=r.setRenderTarget.bind(r)
 r.shadowMap.enabled=!0;r.shadowMap.type=T.PCFShadowMap
 const hdr=r.extensions.has('EXT_color_buffer_float'),s=new S(),cam=new T.PerspectiveCamera(46,1,.065,180),ch=new ChaseCamera()
@@ -41,6 +42,8 @@ const map=await loadMaps(),m=materials(map),wf=new WetFloor(s,map,hdr,!p),fm=new
 const cp=p?void 0:makeChapel(s,m,clk),ds=p?makeDistrict(s,m,clk,wf,p,mn):void 0,hero=investigator(s,m,clk),upE=createEnemies(s,gr,m,clk,p)
 const hm=new HeroMotion(),air=atmosphere(gr,clk,p),shH=contactShadows(gr,hero,1,!1,p),fx=makeEffects(s,ch,clk,cp?.sources??[],air.ripples,hero,p)
 const opt=optimizeScene(s,clk,!!p)
+hero.setOptimizer(opt.prepareGroup)
+if(initialLoadout)hero.equip(initialLoadout)
 const resize=()=>{
 const W=max(1,innerWidth),H=max(1,innerHeight),{low,reduced,dither,retroScale}=preferences,sz=low?1024:2048
 if(sh.mapSize.x!==sz){sh.map?.dispose();sh.map=null;sh.mapSize.set(sz,sz)}
@@ -59,7 +62,7 @@ canvas.classList.toggle('retro-px',pixelated)
 cam.aspect=W/H;cam.updateProjectionMatrix();r.setSize(w,h,!1);fm.setRetro(dither,pixelated,retroScale==='480p'?28:36);fm.resize(w,h,low);wf.resize(w,h,!low);air.quality(!low);ch.reducedMotion=reduced
 }
 rt(fm.input);await opt.compileAsync(r,cam);rt(null);resize();window.addEventListener('resize',resize)
-return{resize,draw(d:Duel,t:N,dt:N,et:N){
+return{resize,equip(loadout:EquipmentLoadout){hero.equip(loadout)},draw(d:Duel,t:N,dt:N,et:N){
 clk.value=t;ch.update(cam,d,dt,t,et,p?.opening);if(p)sl.adjust(cam,d.hero,p.height,p.gates,dt,d.locked?d.kind:void 0);hm.update(hero,d,t,dt,et,p)
 const{active,actors,steps}=upE(d,t,dt,et),st=t%19.4,gs=hm.gait.step,lt=ch.reducedMotion?0:max(0,1-abs(st-9.05)*12,.62-abs(st-9.28)*6)
 mn.intensity=1.32+2.1*lt;cp?.update(t,lt,cam.position,d.hero);ds?.update(cam,lt)

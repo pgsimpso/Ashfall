@@ -109,10 +109,14 @@ const SLOT_SHORT_NAMES: Record<string, string> = {
 const slotShortName = (item: LoreItem) =>
   SLOT_SHORT_NAMES[item.id] ?? item.name.split(' ').slice(0, 2).join(' ')
 
-const iconStyle = (atlasCell: 0 | 1 | 2 | 3) => {
-  const col = atlasCell & 1
-  const row = atlasCell >> 1
-  return `--ic-x:${col ? '100%' : '0%'};--ic-y:${row ? '100%' : '0%'}`
+const iconStyle = (atlas: 'eq' | 'rl' | 'ar', atlasCell: number) => {
+  const cols = atlas === 'ar' ? 3 : 2
+  const rows = atlas === 'ar' ? 3 : 2
+  const col = atlasCell % cols
+  const row = Math.floor(atlasCell / cols)
+  const x = cols > 1 ? (col / (cols - 1)) * 100 : 0
+  const y = rows > 1 ? (row / (rows - 1)) * 100 : 0
+  return `--ic-x:${x}%;--ic-y:${y}%`
 }
 
 const iconHtml = (item: LoreItem, cls = '', scope = 'g') => {
@@ -121,8 +125,8 @@ const iconHtml = (item: LoreItem, cls = '', scope = 'g') => {
     const svg = raw.replaceAll('id="', `id="${scope}-`).replaceAll('url(#', `url(#${scope}-`)
     return `<i class="ds-ico ds-ico-svg ${cls}" aria-hidden="true">${svg}</i>`
   }
-  const atlasCls = item.icon.atlas === 'rl' ? 'ds-rl' : 'ds-eq'
-  return `<i class="ds-ico ${atlasCls} ${cls}" style="${iconStyle(item.icon.cell)}" aria-hidden="true"></i>`
+  const atlasCls = item.icon.atlas === 'rl' ? 'ds-rl' : item.icon.atlas === 'ar' ? 'ds-ar' : 'ds-eq'
+  return `<i class="ds-ico ${atlasCls} ${cls}" style="${iconStyle(item.icon.atlas, item.icon.cell)}" aria-hidden="true"></i>`
 }
 
 const statIconHtml = (key?: string) =>
@@ -163,12 +167,21 @@ export function createDarkSoulsMenu(
   pa?: Parish,
   onRender?: () => void,
   audioHooks?: MenuAudioHooks,
+  onEquipChange?: (equipped: Readonly<Record<EquipSlot, string>>) => void,
+  initialEquipped?: Partial<Record<EquipSlot, string>>,
 ) {
+  const initEquipped: Record<EquipSlot, string> = { ...DEFAULT_EQUIPPED }
+  if (initialEquipped) {
+    for (const slot of Object.keys(DEFAULT_EQUIPPED) as EquipSlot[]) {
+      const id = initialEquipped[slot]
+      if (id && findItem(id)?.equipSlot === slot) initEquipped[slot] = id
+    }
+  }
   const state: DarkSoulsMenuState = {
     tab: 'equipment',
     sysSub: 'session',
     invFilter: 'all',
-    selectedId: DEFAULT_EQUIPPED.rhand,
+    selectedId: initEquipped.rhand,
     showLore: false,
     subActionOpen: false,
     compactMode: false,
@@ -176,7 +189,7 @@ export function createDarkSoulsMenu(
     explainIndex: 0,
     pickerSlot: null,
     focusZone: 'grid',
-    equipped: { ...DEFAULT_EQUIPPED },
+    equipped: initEquipped,
     consumableCounts: { oil_vial: 3 },
   }
 
@@ -258,7 +271,7 @@ export function createDarkSoulsMenu(
     if (item.id === 'flask') {
       if (!canDrink(d)) return false
       sfx.confirm()
-      dispatch('heal')
+      dispatch('drinkFlask')
       return true
     }
     if (item.id === 'oil_vial') {
@@ -272,14 +285,18 @@ export function createDarkSoulsMenu(
     return false
   }
 
+  const notifyEquip = () => onEquipChange?.({ ...state.equipped })
+
   const equipItem = (item: LoreItem): boolean => {
     if (!item.equipSlot) return false
+    const changed = state.equipped[item.equipSlot] !== item.id
     state.equipped[item.equipSlot] = item.id
     state.selectedId = item.id
     state.pickerSlot = null
     state.focusZone = 'grid'
     sfx.confirm()
-    render(undefined, `[data-ds-slot="${item.equipSlot}"]`)
+    if (changed) notifyEquip()
+    render(undefined, state.tab === 'inventory' ? `[data-ds-item="${item.id}"]` : `[data-ds-slot="${item.equipSlot}"]`)
     return true
   }
 
@@ -462,7 +479,7 @@ export function createDarkSoulsMenu(
     const comparing = isComparing(item) && !!base
     if (!comparing || !base) {
       return `<div class="ds-compact-strip">
-        <span class="ds-cs-name">${item.name}${isEquipped(item.id) ? ' <em class="ds-eq-pill">EQ</em>' : ''}</span>
+        <span class="ds-cs-name">${item.name}${isEquipped(item.id) ? ' <em class="ds-eq-pill">EQUIPPED</em>' : ''}</span>
         <span class="ds-cs-sub">${item.shortDescription}</span>
       </div>`
     }
@@ -549,7 +566,7 @@ export function createDarkSoulsMenu(
       item.id === 'flask' && d && !d.result
         ? `<button type="button" class="ds-mini-btn ds-use-btn" data-ds-use="heal-side" data-live-drink="side"${canDrink(d) ? '' : ' disabled'}>${canDrink(d) ? `Drink Flask (+${flaskHealth})` : drinkReason(d)}</button>`
         : item.id === 'oil_vial' && d && !d.result
-          ? `<button type="button" class="ds-mini-btn ds-use-btn" data-ds-use="oil-side"${canUseOilVial(d) ? '' : ' disabled'}>${canUseOilVial(d) ? 'Snap Phial (+30 SP)' : itemCount(item, d) <= 0 ? 'Depleted' : 'Stamina Full'}</button>`
+          ? `<button type="button" class="ds-mini-btn ds-use-btn" data-ds-use="oil-side" data-live-oil="side"${canUseOilVial(d) ? '' : ' disabled'}>${canUseOilVial(d) ? 'Snap Phial (+30 SP)' : itemCount(item, d) <= 0 ? 'Depleted' : 'Stamina Full'}</button>`
           : ''
 
     const renderParamsHtml = () => {
@@ -571,7 +588,6 @@ export function createDarkSoulsMenu(
 
     const content = state.showLore
       ? `<div class="ds-lore-box">
-          <div class="ds-lore-sub">${item.subtitle}</div>
           <div class="ds-lore-eff">${item.shortDescription}</div>
           <div class="ds-rule"></div>
           ${item.lore.map(p => `<p>${p}</p>`).join('')}
@@ -606,6 +622,7 @@ export function createDarkSoulsMenu(
         <div class="ds-side-meta">
           <div class="ds-side-slot">${item.slot} · ${modeBadge}${isEquipped(item.id) ? ' · <em class="ds-eq-pill">EQUIPPED</em>' : ''}</div>
           <div class="ds-side-name">${item.name}</div>
+          <div class="ds-side-sub">${item.subtitle}</div>
         </div>
       </div>
       <div class="ds-side-bar">
@@ -633,7 +650,7 @@ export function createDarkSoulsMenu(
           <span class="ds-slot-tag">${eq ? 'EQUIPPED' : it.slot}</span>
           <span class="ds-slot-art">${iconHtml(it)}</span>
           <span class="ds-slot-lbl">${slotShortName(it)}</span>
-          ${cnt > 1 || it.id === 'flask' ? `<span class="ds-cnt">${cnt}</span>` : ''}
+          ${it.id === 'flask' ? `<span class="ds-cnt" data-live="fl-cnt">${cnt}</span>` : it.id === 'oil_vial' ? `<span class="ds-cnt" data-live="ov-cnt">${cnt}</span>` : it.equipSlot === 'lhand' ? `<span class="ds-cnt" data-live="fp-cnt">${cnt}</span>` : cnt > 1 ? `<span class="ds-cnt">${cnt}</span>` : ''}
         </button>`
       } else {
         grid += `<div class="ds-slot ds-slot-empty" aria-hidden="true"><i class="ds-empty-mark">·</i></div>`
@@ -705,10 +722,10 @@ export function createDarkSoulsMenu(
           const cnt = itemCount(it, d)
           const swappable = !!def.equipSlot && pickerCandidates(def.equipSlot).length > 1
           return `<button type="button" class="ds-slot${active ? ' sel' : ''}${has ? '' : ' locked'}" data-ds-slot="${def.slotKey}" data-ds-item="${it.id}"${active ? ' autofocus' : ''}${!has ? ' disabled' : ''}>
-            <span class="ds-slot-tag">${def.tag}${swappable ? ' <i class="ds-swap-mark" aria-hidden="true">⇄</i>' : ''}</span>
+            <span class="ds-slot-tag">${def.tag}${swappable ? ' <i class="ds-swap-mark" aria-hidden="true">↔</i>' : ''}</span>
             <span class="ds-slot-art">${has ? iconHtml(it) : '<i class="ds-empty-mark">◇</i>'}</span>
             <span class="ds-slot-lbl">${has ? slotShortName(it) : 'Unrecovered'}</span>
-            ${has && it.id === 'flask' ? `<span class="ds-cnt" data-live="fl-cnt">${cnt}</span>` : has && it.id === 'lantern' ? `<span class="ds-cnt" data-live="fp-cnt">${cnt}</span>` : has && cnt > 1 ? `<span class="ds-cnt">${cnt}</span>` : ''}
+            ${has && it.id === 'flask' ? `<span class="ds-cnt" data-live="fl-cnt">${cnt}</span>` : has && it.id === 'oil_vial' ? `<span class="ds-cnt" data-live="ov-cnt">${cnt}</span>` : has && it.equipSlot === 'lhand' ? `<span class="ds-cnt" data-live="fp-cnt">${cnt}</span>` : has && cnt > 1 ? `<span class="ds-cnt">${cnt}</span>` : ''}
           </button>`
         }).join('')}
       </div>
@@ -724,7 +741,7 @@ export function createDarkSoulsMenu(
               ${sel.equipSlot && pickerCandidates(sel.equipSlot).length > 1 ? `<button type="button" class="ds-cmd ds-cmd-eq" data-ds-open-pick="${sel.equipSlot}">Swap ${sel.slot}</button>` : ''}
               <button type="button" class="ds-cmd" data-ds-lore="main"><kbd class="K">F</kbd><kbd class="O" data-mb="heal">X</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Inspect Item Lore'}</button>
               ${sel.id === 'flask' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="heal" data-live-drink="main"${canDrink(d) ? '' : ' disabled'}>${canDrink(d) ? 'Use Tincture Now' : drinkReason(d)}</button>` : ''}
-              ${sel.id === 'oil_vial' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="oil"${canUseOilVial(d) ? '' : ' disabled'}>${canUseOilVial(d) ? 'Snap Ash-Salt Phial' : itemCount(sel, d) <= 0 ? 'Depleted' : 'Stamina Full'}</button>` : ''}
+              ${sel.id === 'oil_vial' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="oil" data-live-oil="main"${canUseOilVial(d) ? '' : ' disabled'}>${canUseOilVial(d) ? 'Snap Ash-Salt Phial' : itemCount(sel, d) <= 0 ? 'Depleted' : 'Stamina Full'}</button>` : ''}
               <button type="button" class="ds-cmd" data-a="pause">Close Pack</button>
             </div>`
       }
@@ -747,7 +764,7 @@ export function createDarkSoulsMenu(
         const active = sel.id === it.id
         const eq = isEquipped(it.id)
         const cnt = itemCount(it, d)
-        const liveAttr = it.id === 'flask' ? ' data-live="fl-cnt"' : it.id === 'lantern' ? ' data-live="fp-cnt"' : ''
+        const liveAttr = it.id === 'flask' ? ' data-live="fl-cnt"' : it.id === 'oil_vial' ? ' data-live="ov-cnt"' : it.equipSlot === 'lhand' ? ' data-live="fp-cnt"' : ''
         grid += `<button type="button" class="ds-cell${active ? ' sel' : ''}${eq ? ' is-eq' : ''}" data-ds-item="${it.id}"${active ? ' autofocus' : ''}>
           ${iconHtml(it)}
           ${eq ? '<span class="ds-cell-eq" aria-label="Equipped">E</span>' : ''}
@@ -783,7 +800,7 @@ export function createDarkSoulsMenu(
                 ${sel.equipSlot && !isEquipped(sel.id) ? `<button type="button" class="ds-cmd ds-cmd-eq" data-ds-equip-now="${sel.id}">Equip ${sel.slot}</button>` : ''}
                 <button type="button" class="ds-cmd" data-ds-lore="main"><kbd class="K">F</kbd><kbd class="O" data-mb="heal">X</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Read Lore Entry'}</button>
                 ${sel.id === 'flask' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="heal" data-live-drink="main"${canDrink(d) ? '' : ' disabled'}>${canDrink(d) ? 'Use Item' : drinkReason(d)}</button>` : ''}
-                ${sel.id === 'oil_vial' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="oil"${canUseOilVial(d) ? '' : ' disabled'}>${canUseOilVial(d) ? 'Snap Phial' : itemCount(sel, d) <= 0 ? 'Depleted' : 'Stamina Full'}</button>` : ''}
+                ${sel.id === 'oil_vial' && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="oil" data-live-oil="inv"${canUseOilVial(d) ? '' : ' disabled'}>${canUseOilVial(d) ? 'Snap Phial' : itemCount(sel, d) <= 0 ? 'Depleted' : 'Stamina Full'}</button>` : ''}
                 <button type="button" class="ds-cmd" data-a="pause">Close Pack</button>
               </div>`
       }
@@ -1149,6 +1166,8 @@ export function createDarkSoulsMenu(
     set('fl', `${h.flasks} / ${flCap}`)
     set('fl-mini', `${h.flasks}`)
     set('fl-cnt', `${h.flasks}`)
+    const ov = state.consumableCounts.oil_vial ?? 0
+    set('ov-cnt', `${ov}`)
     set('area', locationLabel())
     set('time', duration(pa ? pa.file.elapsed : d.elapsed))
 
@@ -1157,6 +1176,14 @@ export function createDarkSoulsMenu(
     root.querySelectorAll<HTMLButtonElement>('[data-live-drink]').forEach(btn => {
       btn.disabled = !ok
       const want = ok ? (btn.dataset.liveDrink === 'side' ? `Drink Flask (+${flaskHealth})` : 'Use Tincture Now') : reason
+      if (btn.textContent !== want) btn.textContent = want
+    })
+    const oilOk = canUseOilVial(d)
+    const oilReason = ov <= 0 ? 'Depleted' : 'Stamina Full'
+    root.querySelectorAll<HTMLButtonElement>('[data-live-oil]').forEach(btn => {
+      btn.disabled = !oilOk
+      const k = btn.dataset.liveOil
+      const want = oilOk ? (k === 'side' ? 'Snap Phial (+30 SP)' : k === 'main' ? 'Snap Ash-Salt Phial' : 'Snap Phial') : oilReason
       if (btn.textContent !== want) btn.textContent = want
     })
 
@@ -1634,6 +1661,7 @@ export function createDarkSoulsMenu(
       if (sel.equipSlot && !isEquipped(sel.id)) {
         state.equipped[sel.equipSlot] = sel.id
         sfx.confirm()
+        notifyEquip()
         render(undefined, `[data-ds-item="${sel.id}"]`)
         return
       }
@@ -1842,6 +1870,7 @@ export function createDarkSoulsMenu(
           state.equipped[it.equipSlot] = it.id
           state.focusZone = 'grid'
           sfx.confirm()
+          notifyEquip()
           render(undefined, `[data-ds-item="${it.id}"]`)
           return
         }
@@ -1930,6 +1959,24 @@ export function createDarkSoulsMenu(
       state.focusZone = 'grid'
       root.parentElement?.classList?.toggle('ds-is-compact', false)
       if (typeof document !== 'undefined') document.body?.classList?.toggle('ds-menu-compact', false)
+    },
+    resetEquipped() {
+      Object.assign(state.equipped, DEFAULT_EQUIPPED)
+      state.selectedId = DEFAULT_EQUIPPED.rhand
+      state.consumableCounts.oil_vial = 3
+      notifyEquip()
+    },
+    refillConsumables() {
+      state.consumableCounts.oil_vial = 3
+    },
+    useOilVial(d?: Duel): 'ok' | 'empty' | 'full' {
+      const cnt = state.consumableCounts.oil_vial ?? 0
+      if (cnt <= 0) return 'empty'
+      if (!d || d.result || d.hero.stamina >= 100) return 'full'
+      state.consumableCounts.oil_vial = cnt - 1
+      d.hero.stamina = Math.min(100, d.hero.stamina + 30)
+      sfx.confirm()
+      return 'ok'
     },
     refresh(d?: Duel) {
       render(d)

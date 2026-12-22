@@ -52,12 +52,12 @@ for(let i=n;i<rs.length;i++)rs[i].wv.visible=!1
 }
 export class WeaponTrail{
 from=v3();to=v3();velocity=v3();travel=0;pts=Array.from({length:M},()=>({a:v3(),b:v3(),t:-10,h:0}))
-pos=dyn(2*ST,3);prof=dyn(2*ST,3);rib:T.Mesh;dr=!1
+pos=dyn(2*ST,3);prof=dyn(2*ST,3);rib:T.Mesh;dr=!1;cool={value:0}
 constructor(sc:O,en=!1){
 const g=new T.BufferGeometry();g.setIndex(idx);g.setAttribute('position',this.pos);g.setAttribute('profile',this.prof)
-this.rib=fx(sc,g,5,{r:{value:en?1:0}},
+this.rib=fx(sc,g,5,{r:{value:en?1:0},c:this.cool},
 'A V profile;Y V p;@Q e=M*Q(Z,1.);p=V(profile.xy,profile.z*S(.6,1.8,-e.z));G=P*e;',
-'Y V p;U F r;@F a=p.x,n=noise(p.xy*W(6.,11.)),y=p.y+(.023+a*.12)*(n-.5),w=min(.14,D(y)*.5),k=I(.012,.064+w,B(y-.16)),s=I(0.,.05+w,B(y-.72+a*.36)),v=I(.04,.49,B(y-.36));C=Q(mix(V(2.7,.44,.026),V(1.87,.032,.011),r)*(v*(.13+n*.67)+s*(1.-a)*n)+mix(V(4.8,2.57,.92),V(3.85,.56,.085),r)*(k+s*S(.42,.83,n)*.63)*(1.-a),I(.04,1.,a)*p.z*S(0.,.1,y));',1)
+'Y V p;U F r,c;@F a=p.x,n=noise(p.xy*W(6.,11.)),y=p.y+(.023+a*.12)*(n-.5),w=min(.14,D(y)*.5),k=I(.012,.064+w,B(y-.16)),s=I(0.,.05+w,B(y-.72+a*.36)),v=I(.04,.49,B(y-.36));V b1=mix(mix(V(2.7,.44,.026),V(1.87,.032,.011),r),V(.55,.68,.82),c),b2=mix(mix(V(4.8,2.57,.92),V(3.85,.56,.085),r),V(1.65,1.85,2.15),c);C=Q(b1*(v*(.13+n*.67)+s*(1.-a)*n)+b2*(k+s*S(.42,.83,n)*.63)*(1.-a),I(.04,1.,a)*p.z*S(0.,.1,y));',1)
 }
 update(now:N,dr:B,tip:V,ins:V,rd=!1){
 const th=this,{pts,pos,prof,from,to,velocity:vel}=th;th.travel=0;vel.set(0,0,0)
@@ -86,12 +86,12 @@ pos.needsUpdate=prof.needsUpdate=!0
 clear(){const t=this;t.rib.visible=t.dr=!1;t.travel=0;t.velocity.set(0,0,0);for(const p of t.pts)p.t=-10}
 }
 export function soulFire(sc:O){
-const p={value:0},fl={value:0},c={value:0},sr=v3(),ds=v3()
-const arc=fx(sc,new T.PlaneGeometry(1,1,32,1),7,{p,a:{value:sr},b:{value:ds}},
+const p={value:0},fl={value:0},c={value:0},w={value:0},sr=v3(),ds=v3()
+const arc=fx(sc,new T.PlaneGeometry(1,1,32,1),7,{p,w,a:{value:sr},b:{value:ds}},
 'U V a,b;Y W v;@Q s=M*Q(a,1.),e=M*Q(b,1.),p=mix(s,e,uv.x);W x=e.xy*s.z-s.xy*e.z;p.xy+=W(-x.y,x.x)/X(L(x),.001)*Z.y*(.29+.65*sin(uv.x*3.14159));G=P*p;v=uv;',
-'U F p;Y W v;@F x=v.x,y=v.y*2.-1.,q=B(y),t=p*13.,r=fbm(W(x*11.-t,t*1.3))-.5,l=.34*sin(x*17.-t*2.)+.58*r,d=B(y-l);C=Q(V(.07,.87,2.6)*I(0.,.86,q)+V(1.3,2.7,3.9)*I(.015,.087+D(d),d)+V(.15,.69,1.42)*I(0.,.071+D(y),B(y+l*.81-.21*r)),I(.025,.32,p)*S(0.,.05,x)*I(.78,1.,q));',1)
-const sh=fx(sc,new T.PlaneGeometry(4.2,4.2),8,{t:p,c},
+'U F p,w;Y W v;@F x=v.x,y=v.y*2.-1.,q=B(y),t=p*13.,r=fbm(W(x*11.-t,t*1.3))-.5,l=.34*sin(x*17.-t*2.)+.58*r,d=B(y-l);V c1=mix(V(.07,.87,2.6),V(2.6,.72,.08),w),c2=mix(V(1.3,2.7,3.9),V(4.1,2.65,1.15),w),c3=mix(V(.15,.69,1.42),V(1.55,.46,.08),w);C=Q(c1*I(0.,.86,q)+c2*I(.015,.087+D(d),d)+c3*I(0.,.071+D(y),B(y+l*.81-.21*r)),I(.025,.32,p)*S(0.,.05,x)*I(.78,1.,q));',1)
+const sh=fx(sc,new T.PlaneGeometry(4.2,4.2),8,{t:p,c,w},
 'U F c;Y W v;Y F h;@v=uv;Q m=M*Q(0.,0.,0.,1.);W o=Z.xy*O[0].x;m.xy+=o;h=c+dot(o,E[1].xy);G=P*m;',
-'Y W v;Y F h;U F t;@W p=v*2.-1.;F d=L(p);W q=p/X(d,.01);F n=fbm(6.*p-q*t*5.+.38*fbm(p*9.-t*4.)),r=I(.006,.14,B(d+(n-.5)*.55-sqrt(t)*.94));C=Q(mix(V(.018,.19,1.07),V(.24,1.45,2.85),S(.28,.77,n))*(r*r+2.8*pow(fbm(13.*q+t),5.)*I(.2,.93,d)+1.5*pow(X(0.,1.-d),4.)*I(.03,.31,t)),S(0.,.32,h)*I(.72,1.,d)*I(.04,.8,t));',1)
-return{source:sr,destination:ds,floor:fl,update(ag:N,sc:N){const v=p.value=clamp(ag/.74);c.value=ds.y-fl.value;sh.position.copy(ds);sh.scale.setScalar(sc);sh.visible=v<.8;arc.visible=v<.32}}
+'Y W v;Y F h;U F t,w;@W p=v*2.-1.;F d=L(p);W q=p/X(d,.01);F n=fbm(6.*p-q*t*5.+.38*fbm(p*9.-t*4.)),r=I(.006,.14,B(d+(n-.5)*.55-sqrt(t)*.94));V s1=mix(V(.018,.19,1.07),V(1.05,.18,.02),w),s2=mix(V(.24,1.45,2.85),V(2.95,1.35,.22),w);C=Q(mix(s1,s2,S(.28,.77,n))*(r*r+2.8*pow(fbm(13.*q+t),5.)*I(.2,.93,d)+1.5*pow(X(0.,1.-d),4.)*I(.03,.31,t)),S(0.,.32,h)*I(.72,1.,d)*I(.04,.8,t));',1)
+return{source:sr,destination:ds,floor:fl,warm:w,update(ag:N,sc:N){const v=p.value=clamp(ag/.74);c.value=ds.y-fl.value;sh.position.copy(ds);sh.scale.setScalar(sc);sh.visible=v<.8;arc.visible=v<.32}}
 }

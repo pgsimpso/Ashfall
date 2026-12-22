@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import test from 'node:test'
 import { controls } from '../src/game/controls.ts'
 import { Duel, still } from '../src/game/duel.ts'
@@ -599,9 +600,9 @@ test('pointer hover comparison, click delegation, scoped SVG IDs, and onClose tr
   assert.equal(events.at(-1), 'cursor')
   assert.ok(root.innerHTML.includes('COMPARING VS'))
 
-  // SVG gradient IDs are uniquely scoped between grid (g-) and side panel (s-) so DOM never has duplicate IDs
-  assert.ok(root.innerHTML.includes('id="g-pk-m"'))
-  assert.ok(root.innerHTML.includes('id="s-pk-m"'))
+  // Blender-photographed 3D armory atlas icon renders in both grid and side panel with zero duplicate DOM IDs
+  const pikeAtlasMatches = [...root.innerHTML.matchAll(/class="ds-ico ds-ar[^"]*" style="--ic-x:0%;--ic-y:0%"/g)]
+  assert.ok(pikeAtlasMatches.length >= 2, `expected armory atlas icon for pike_pole in grid and side panel, got ${pikeAtlasMatches.length}`)
   const allIds = [...root.innerHTML.matchAll(/\bid="([^"]+)"/g)].map(m => m[1])
   assert.equal(new Set(allIds).size, allIds.length, `duplicate DOM IDs found: ${allIds.join(', ')}`)
 
@@ -876,4 +877,62 @@ test('FromSoft full-screen veil syncs body.ds-menu-compact cleanly across compac
   menu.onClose()
   assert.equal(parentClassList.contains('ds-is-compact'), false)
   assert.equal(bodyClasses.contains('ds-menu-compact'), false)
+})
+
+test('all 17 items use unique Blender-photographed 3D atlas cells and Bloodborne cold-pewter typography with zero Cinzel', () => {
+  assert.equal(ALL_ITEMS.length, 17)
+  const seen = new Set()
+  for (const item of ALL_ITEMS) {
+    assert.equal(item.icon.kind, 'atlas', `${item.id} should use photographed atlas icon, not 2D SVG`)
+    const maxCell = item.icon.atlas === 'ar' ? 8 : 3
+    assert.ok(item.icon.cell >= 0 && item.icon.cell <= maxCell, `out-of-range cell ${item.icon.cell} on ${item.id}`)
+    const key = `${item.icon.atlas}:${item.icon.cell}`
+    assert.equal(seen.has(key), false, `duplicate atlas cell ${key} on ${item.id}`)
+    seen.add(key)
+  }
+
+  // Verify 3x3 armory atlas CSS percentages map cleanly across all 9 cells in Inventory
+  const { root } = makeFakeRoot()
+  globalThis.document = { activeElement: null, fullscreenEnabled: false, getElementById: () => null }
+  const rich = new Parish({ ...newCase(2), clues: 7, sluice: true, fiend: true, bell: true })
+  const menu = createDarkSoulsMenu(root, '', () => {}, () => {}, () => 1, () => 1, () => true, rich)
+  menu.openTab('inventory', undefined, rich.duel)
+  assert.ok(root.innerHTML.includes('class="ds-ico ds-ar " style="--ic-x:50%;--ic-y:50%"'), 'center armory cell (plate_bell) must map to 50% 50%')
+  assert.ok(root.innerHTML.includes('class="ds-ico ds-ar " style="--ic-x:100%;--ic-y:100%"'), 'bottom-right armory cell (remnant_bell) must map to 100% 100%')
+  assert.ok(root.innerHTML.includes('class="ds-side-sub"'), 'side inspection header must display italic item subtitle')
+
+  // All photographed WebP atlases and condensed WOFF webfonts exist on disk
+  for (const asset of [
+    'src/assets/equipment.webp',
+    'src/assets/relics.webp',
+    'src/assets/armory.webp',
+    'src/assets/ashfall-display.woff',
+    'src/assets/ashfall-serif.woff',
+    'src/assets/ashfall-serif-italic.woff',
+  ]) {
+    assert.ok(fs.existsSync(asset), `missing asset ${asset}`)
+    assert.ok(fs.statSync(asset).size > 10000, `asset ${asset} unexpectedly small`)
+  }
+
+  // Materials loader excludes armory.webp from 3D texture loading; Cinzel is eliminated from UI CSS & HUD credits
+  const matSrc = fs.readFileSync('src/art/materials.ts', 'utf8')
+  assert.ok(matSrc.includes('!../assets/armory.webp'), 'materials.ts must exclude armory.webp from world textures')
+  const cssSrc = fs.readFileSync('src/styles.css', 'utf8')
+  assert.equal(/cinzel/i.test(cssSrc), false, 'styles.css must not reference Cinzel')
+  assert.equal(cssSrc.includes('mix-blend-mode:screen'), false, 'RGBA Blender photos must use normal alpha, not screen blend')
+  assert.ok(cssSrc.includes('.ds-slot .ds-slot-art .ds-ico{width:100%;height:100%}'), 'slot icons must scale cleanly inside .ds-slot-art across normal, compact, narrow & touch breakpoints')
+  assert.ok(cssSrc.includes('#panel.d :is(#r,.D,.N){position:relative;z-index:2}'), 'death screen stats & buttons must stack above fixed #panel.d h2 vignette')
+  assert.ok(cssSrc.includes('#h .t.e .S{'), 'empty quick-slot dimming must override #h .S ID specificity')
+  assert.ok(cssSrc.includes('#h .t.e b{'), 'empty quick-slot count tint must override #h .t b ID specificity')
+  assert.ok(cssSrc.includes('#panel:not(.ds-live) .C div{'), 'non-live result modals must override warm-gold .C stats')
+  const hudSrc = fs.readFileSync('src/ui/hud.ts', 'utf8')
+  assert.equal(/cinzel/i.test(hudSrc), false, 'hud.ts credits must not reference Cinzel')
+
+  // Lore view must not duplicate subtitle below .ds-side-sub, and swap mark uses native Ashfall Display glyph ↔
+  menu.openTab('equipment', undefined, rich.duel)
+  assert.equal(root.innerHTML.includes('⇄'), false, 'must not emit missing U+21C4 fallback glyph')
+  assert.ok(root.innerHTML.includes('class="ds-swap-mark" aria-hidden="true">↔</i>'), 'swap indicator must use native ↔ glyph')
+  menu.toggleLore()
+  const subCount = root.innerHTML.split(ALL_ITEMS[0].subtitle).length - 1
+  assert.equal(subCount, 1, `expected item subtitle once in Lore view, got ${subCount}`)
 })

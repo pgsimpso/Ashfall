@@ -5,16 +5,16 @@ import{Duel,still}from'./game/duel.ts'
 import{Parish}from'./game/parish.ts'
 import{tick}from'./game/moves.ts'
 import{hud}from'./ui/hud.ts'
-import{clearProgress,cycleRetroScale,loadCase,progress,saveCase,toggle}from'./ui/preferences.ts'
+import{clearProgress,cycleRetroScale,loadCase,loadLoadout,progress,saveCase,saveLoadout,toggle}from'./ui/preferences.ts'
 import{sound}from'./audio/sound.ts'
 const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dither:'dither',ragdolls:'ragdolls'}as const
 ;(async()=>{
- const cv=D.querySelector('canvas')!,au=sound(),p=new URLSearchParams(L.search).has('duel')?undefined:new Parish(loadCase(),saveCase),st=await createStage(cv,p)
+ const cv=D.querySelector('canvas')!,au=sound(),initEq=loadLoadout(),p=new URLSearchParams(L.search).has('duel')?undefined:new Parish(loadCase(),saveCase),st=await createStage(cv,p,initEq)
  let d=p?.duel??new Duel(progress.selected),on=!1,menu=!1,dn=!!p?.file.bell,dr=!0,t=0,end=0,acc=0,pr=0
  // Deliberate Dark Souls refusal to pause: menu open does NOT halt the world, enemies, physics, or audio!
  const alive=()=>!dn&&!d.result,act=()=>!menu&&alive(),liveMenu=()=>menu||(dn&&ui.screen==='help'),won=()=>d.result=='win'||(dn&&!d.result&&!!p?.file.bell),sw=()=>on&&act()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
   menuAudio={onCursorMove:()=>au.menu('cursor'),onConfirm:()=>au.menu('confirm'),onCancel:()=>au.menu('cancel'),onTabSwitch:()=>au.menu('tab')},
-  io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p,menuAudio)
+  io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p,menuAudio,eq=>{saveLoadout(eq);st.equip(eq);dr=!0},initEq)
  let muteDelay:number|undefined
  const syncAudio=(off:boolean,grace=false)=>{
   clearTimeout(muteDelay)
@@ -30,6 +30,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
    end=acc=0;dn=false;on=false;dr=true;rm();ui.reset();ui.releaseStick();syncAudio(true)
   },
   rs=(lv:number)=>{
+   ui.refillQuick()
    if(!p)return play(new Duel(progress.selected=lv))
    p.respawn()
    play(p.duel)
@@ -59,7 +60,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
   }
   else if(ui.screen==='plus'){
    if(a==='pause')ui.back()
-   else if(a==='beginPlus'&&p?.newGamePlus())play(p.duel)
+   else if(a==='beginPlus'&&p?.newGamePlus()){ui.refillQuick();play(p.duel)}
   }
   else if(ui.screen==='wipe'){
    if(a==='pause')ui.back()
@@ -78,7 +79,8 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
   else if(a=='retry')(menu||dn||end>.72)&&rs(d.level)
   else if(a=='move')lv&&(on=!0)
   else if(a=='start')dn?rs(!p&&ui.screen==='help'?ui.choice:+won()+d.level):p&&on&&!menu?p.interact():!p&&menu&&ui.choice!=d.level?rs(ui.choice):(menu&&rm(),on=!0)
-  else if(a==='heal'&&menu&&alive()){on=!0;(p??d).command('heal');if(p)d=p.duel}
+  else if(a==='drinkFlask'){if(alive()){on=!0;(p??d).command('heal');if(p)d=p.duel}}
+  else if(a==='heal'){if(alive()){if(ui.equipped.quick==='oil_vial'){on=!0;ui.useQuick(d,t)}else{on=!0;(p??d).command('heal');if(p)d=p.duel}}}
   else if(lv){on=!0;(p??d).command(a);if(p)d=p.duel}
   // Keep exploration/combat audio live even while rummaging in the pack menu!
   syncAudio(!on&&!menu,wasMenu&&!menu&&!on)
@@ -105,6 +107,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
     const s=st.draw(d,t,dt,end)
     if(on)au.update(d,s.hero,s.fiend,p)
     ui.update(d,t,on,s.target,s.pack,sw(),mv)
+    if(p?.signals.includes('rest'))ui.refillQuick()
     d.events.length=0;if(p)p.signals.length=0
     if(end>=(won()?2.41:1.68)){dn=!0;if(menu)rm();ui.finish(d)}
    }else if(dr)st.draw(d,t,0,end)

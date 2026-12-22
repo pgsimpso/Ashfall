@@ -1,7 +1,7 @@
 import {still} from './duel.ts'
 import type {Command} from './moves.ts'
 import {Devices} from './devices.ts'
-export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'retroScale'|'dither'|'ragdolls'|'lore'|'tabPrev'|'tabNext'|'catPrev'|'catNext'|'compact'|'explain'|'menuUp'|'menuDown'|'menuLeft'|'menuRight'|'menuConfirm'|'menuCancel'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'wipe'|'confirmWipe'|'next'|'previous'
+export type Request=Command|'drinkFlask'|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'retroScale'|'dither'|'ragdolls'|'lore'|'tabPrev'|'tabNext'|'catPrev'|'catNext'|'compact'|'explain'|'menuUp'|'menuDown'|'menuLeft'|'menuRight'|'menuConfirm'|'menuCancel'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'wipe'|'confirmWipe'|'next'|'previous'
 const A:any='start,roll,heal,burst,burst,light,,heavy,,pause,,lock,use,mute,help,retry,pause'.split(','),
  C='Enter Space F Q - J - K - Escape - T E M H R P D A W S ARight ALeft AUp ADown SLeft SRight'.split(' '),
  {abs,hypot,max}=Math,pd=(e:any)=>e.preventDefault(),

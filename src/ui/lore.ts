@@ -30,7 +30,7 @@ export interface ItemNumericStats {
 }
 
 export type ItemIcon =
-  | { kind: 'atlas'; atlas: 'eq' | 'rl'; cell: 0 | 1 | 2 | 3 }
+  | { kind: 'atlas'; atlas: 'eq' | 'rl' | 'ar'; cell: number }
   | { kind: 'svg'; id: string }
 
 export interface StatRow {
@@ -50,8 +50,8 @@ export interface LoreItem {
   slot: string
   equipSlot?: EquipSlot
   icon: ItemIcon
-  atlas: 'eq' | 'rl'
-  cell: 0 | 1 | 2 | 3
+  atlas: 'eq' | 'rl' | 'ar'
+  cell: number
   weight: string
   usable?: boolean
   clueIndex?: number
@@ -711,9 +711,9 @@ export const ITEMS: readonly LoreItem[] = [
     subtitle: 'Slain Warden Remnant · Cistern Bowl',
     category: 'remnants',
     slot: 'REMNANT',
-    icon: { kind: 'atlas', atlas: 'eq', cell: 3 },
-    atlas: 'eq',
-    cell: 3,
+    icon: { kind: 'atlas', atlas: 'ar', cell: 7 },
+    atlas: 'ar',
+    cell: 7,
     weight: '0.0',
     scaling: NO_SCALING,
     numericStats: { ...ZERO_NUM },
@@ -735,9 +735,9 @@ export const ITEMS: readonly LoreItem[] = [
     subtitle: 'Sanctuary Remnant · St. Jude Nave',
     category: 'remnants',
     slot: 'REMNANT',
-    icon: { kind: 'atlas', atlas: 'eq', cell: 0 },
-    atlas: 'eq',
-    cell: 0,
+    icon: { kind: 'atlas', atlas: 'ar', cell: 8 },
+    atlas: 'ar',
+    cell: 8,
     weight: '0.0',
     scaling: NO_SCALING,
     numericStats: { ...ZERO_NUM },
@@ -806,9 +806,9 @@ export const RESERVE_ITEMS: readonly LoreItem[] = [
     category: 'arms',
     slot: 'R. HAND',
     equipSlot: 'rhand',
-    icon: { kind: 'svg', id: 'pike_pole' },
-    atlas: 'eq',
-    cell: 3,
+    icon: { kind: 'atlas', atlas: 'ar', cell: 0 },
+    atlas: 'ar',
+    cell: 0,
     weight: '5.2',
     scaling: { str: 'C', dex: 'B', int: 'D', fth: '-' },
     numericStats: {
@@ -849,9 +849,9 @@ export const RESERVE_ITEMS: readonly LoreItem[] = [
     category: 'arms',
     slot: 'R. HAND',
     equipSlot: 'rhand',
-    icon: { kind: 'svg', id: 'sledge' },
-    atlas: 'eq',
-    cell: 3,
+    icon: { kind: 'atlas', atlas: 'ar', cell: 1 },
+    atlas: 'ar',
+    cell: 1,
     weight: '14.0',
     scaling: { str: 'S', dex: 'E', int: '-', fth: 'D' },
     numericStats: {
@@ -892,8 +892,8 @@ export const RESERVE_ITEMS: readonly LoreItem[] = [
     category: 'arms',
     slot: 'L. HAND',
     equipSlot: 'lhand',
-    icon: { kind: 'svg', id: 'thurible' },
-    atlas: 'eq',
+    icon: { kind: 'atlas', atlas: 'ar', cell: 2 },
+    atlas: 'ar',
     cell: 2,
     weight: '4.5',
     scaling: { str: '-', dex: 'E', int: 'B', fth: 'A' },
@@ -931,8 +931,8 @@ export const RESERVE_ITEMS: readonly LoreItem[] = [
     category: 'attire',
     slot: 'ARMOR',
     equipSlot: 'armor',
-    icon: { kind: 'svg', id: 'coat_choir' },
-    atlas: 'rl',
+    icon: { kind: 'atlas', atlas: 'ar', cell: 3 },
+    atlas: 'ar',
     cell: 3,
     weight: '8.0',
     scaling: NO_SCALING,
@@ -967,9 +967,9 @@ export const RESERVE_ITEMS: readonly LoreItem[] = [
     category: 'attire',
     slot: 'ARMOR',
     equipSlot: 'armor',
-    icon: { kind: 'svg', id: 'plate_bell' },
-    atlas: 'rl',
-    cell: 3,
+    icon: { kind: 'atlas', atlas: 'ar', cell: 4 },
+    atlas: 'ar',
+    cell: 4,
     weight: '29.8',
     scaling: NO_SCALING,
     numericStats: {
@@ -1003,9 +1003,9 @@ export const RESERVE_ITEMS: readonly LoreItem[] = [
     category: 'consumables',
     slot: 'QUICK',
     equipSlot: 'quick',
-    icon: { kind: 'svg', id: 'oil_vial' },
-    atlas: 'eq',
-    cell: 1,
+    icon: { kind: 'atlas', atlas: 'ar', cell: 5 },
+    atlas: 'ar',
+    cell: 5,
     weight: '0.5',
     usable: true,
     scaling: NO_SCALING,
@@ -1032,9 +1032,9 @@ export const RESERVE_ITEMS: readonly LoreItem[] = [
     subtitle: 'Key Item · Sexton’s Ring',
     category: 'keys',
     slot: 'KEY',
-    icon: { kind: 'svg', id: 'parish_key' },
-    atlas: 'rl',
-    cell: 0,
+    icon: { kind: 'atlas', atlas: 'ar', cell: 6 },
+    atlas: 'ar',
+    cell: 6,
     weight: '0.2',
     scaling: NO_SCALING,
     numericStats: { ...ZERO_NUM, weight: 0.2 },
