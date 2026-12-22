@@ -190,8 +190,9 @@ export function watch(scene:F,m:Materials,choir:boolean){
   }
  })
  let tip=G(sh,0,1692),fl=halo(sh,[0,1.43,0],0xff4916,1.09,2.1)
- return{model:{...o,weapon:{tip}},target:G(ch,0,399,-148),hem,tabs,adjust(y:N,w:N,light:N){
-  sh.position.y=y;ed.emissiveIntensity=4.2*w;fl.material.opacity=w;fl.visible=w>.01
+ return{model:{...o,weapon:{tip,mesh:sh}},target:G(ch,0,399,-148),hem,tabs,adjust(y:N,w:N,light:N){
+  if(sh.parent===o.right.end)sh.position.y=y
+  ed.emissiveIntensity=4.2*w;fl.material.opacity=w;fl.visible=w>.01
   lamp.color.copy(source.color).multiplyScalar(light)
   if(medal)medal.color.copy(m.candle.color).multiplyScalar(light)
   for(const h of halos){h.material.opacity=light;h.visible=light>0}

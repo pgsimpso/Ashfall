@@ -15,7 +15,7 @@ export function createHound(scene: Object3D, m: Materials, clock: { value: numbe
     cl=new Color([0xffffff,0x98d5ff,0xff955e][slot]),pw=[M.left,M.right,...M.legs],
     pl=pw.map(()=>({x:0,z:0,y:0,s:0,p:0})),l=slot-1?1:-1,tm=[1,1.14,.87][slot],sq=tm**.5
   let pr:Duel|undefined,j:Attack|null=null,rz=0,V=0,r=0,T=0,fw=1,g=0,yc=0,k=0,v=0,an=0
-  const houndModel=Object.assign(M,{jaw,tail})
+  const houndModel=Object.assign(M,{jaw,tail,flare:f0})
   return { model:houndModel, target, extinguish(life:N){eye.color.copy(m.eye.color).multiplyScalar(life);glass.color.copy(cl).multiplyScalar(life);f0.visible=f1.visible=false}, update(d:Duel, ti:N, dt:N, et:N, f=d.foes[slot]) {
     const { x, z, yaw:y, vx, vz, stun:su }=f
     if (d!==pr||d.worldResets!==rz) { pr=d; rz=d.worldResets; V=r=k=v=g=0; fw=1; yc=y; an=+f.alerted; j=null; pl.forEach(q=>q.p=0) }

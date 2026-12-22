@@ -40,6 +40,7 @@ export interface RagdollPhysicsWorld {
   gateBodyIds: { doors: number; sluice: number; veil: number } | null
   syncWorld(gates: GateState | undefined, heroX: number, heroY: number, heroZ: number, dt: number): void
   waterSurfaceAt(x: number, z: number): number | null
+  stairSurfaceAt(x: number, z: number): number | null
 }
 
 function addStaticBox(
@@ -76,18 +77,18 @@ function addBox3(world: World, layerStatic: number, b: Box3, friction = 0.7): Ri
 function addFlightColliders(world: World, layerStatic: number, f: Flight) {
   const hw = f.width * 0.5
   const slabThick = 0.65
-  // Every stair tread becomes an exact stepped rigid block so corpses clatter step-by-step down risers.
+  // Every stair tread becomes an exact stepped rigid block with low-moderate friction so corpses tumble downhill!
   for (let i = 0; i < f.count; i++) {
     const topY = f.tread(i)
     const zMin = f.z1 + i * f.run - 0.015
     const zMax = f.z1 + (i + 1) * f.run + 0.015
-    addStaticBox(world, layerStatic, f.x - hw, f.x + hw, topY - slabThick, topY, zMin, zMax, 0.58, 0.04)
+    addStaticBox(world, layerStatic, f.x - hw, f.x + hw, topY - slabThick, topY, zMin, zMax, 0.36, 0.06)
   }
   // Low stair cheeks / rail bases along both edges of the stairs so bodies funnel down the chute.
   const yLo = Math.min(f.y1, f.y2) - 0.5
   const yHi = Math.max(f.y1, f.y2) + 1.05
-  addStaticBox(world, layerStatic, f.x - hw - 0.28, f.x - hw + 0.04, yLo, yHi, f.z1 - 0.1, f.z2 + 0.1, 0.55)
-  addStaticBox(world, layerStatic, f.x + hw - 0.04, f.x + hw + 0.28, yLo, yHi, f.z1 - 0.1, f.z2 + 0.1, 0.55)
+  addStaticBox(world, layerStatic, f.x - hw - 0.28, f.x - hw + 0.04, yLo, yHi, f.z1 - 0.1, f.z2 + 0.1, 0.42)
+  addStaticBox(world, layerStatic, f.x + hw - 0.04, f.x + hw + 0.28, yLo, yHi, f.z1 - 0.1, f.z2 + 0.1, 0.42)
 }
 
 export function createRagdollWorld(isParish: boolean): RagdollPhysicsWorld {
@@ -124,8 +125,11 @@ export function createRagdollWorld(isParish: boolean): RagdollPhysicsWorld {
   let gateBodyIds: { doors: number; sluice: number; veil: number } | null = null
 
   if (isParish) {
-    // 1. Seed directly from sightline.ts static world colliders W
-    for (const b of staticBoxes) addBox3(world, layerStatic, b, 0.65)
+    // 1. Seed directly from sightline.ts static world colliders W (clamping sub-floor slabs flush to y=0 so corpses never hover above North Gallery)
+    for (const b of staticBoxes) {
+      const maxY = b.min.y < -5 && b.max.y > 0.005 && b.max.y < 0.35 ? 0 : b.max.y
+      addStaticBox(world, layerStatic, b.min.x, b.max.x, b.min.y, maxY, b.min.z, b.max.z, 0.58)
+    }
 
     // 2. Dynamic gates (doors, sluice, veil) — toggled cleanly via collisionMask
     const doorsBody = addBox3(world, layerStatic, gateBoxes.doors, 0.65)
@@ -134,9 +138,11 @@ export function createRagdollWorld(isParish: boolean): RagdollPhysicsWorld {
     gateBodyIds = { doors: doorsBody.id, sluice: sluiceBody.id, veil: veilBody.id }
 
     // 3. Walkable floor decks (1.0m thick solid slabs at unshifted true world elevation Y)
-    // Street & Quay (y = -3)
+    // Street & Quay (y = -3) — leave the Descent Stairwell mouth (x: 22.1..27.9, z < 13.0) open so no lip protrudes above top treads!
     addStaticBox(world, layerStatic, -10.8, 11.2, -4.0, -3.0, 13.4, 40.7, 0.68)
-    addStaticBox(world, layerStatic, 10.6, 30.7, -4.0, -3.0, 12.2, 24.7, 0.68)
+    addStaticBox(world, layerStatic, 10.6, 30.7, -4.0, -3.0, 13.0, 24.7, 0.68)
+    addStaticBox(world, layerStatic, 10.6, 22.1, -4.0, -3.0, 12.2, 13.0, 0.68)
+    addStaticBox(world, layerStatic, 27.9, 30.7, -4.0, -3.0, 12.2, 13.0, 0.68)
     // Basilica upper terrace, porch, nave (y = 0)
     addStaticBox(world, layerStatic, -10.8, 10.8, -1.0, 0.0, 0.0, 4.15, 0.68)
     addStaticBox(world, layerStatic, -15.4, 15.4, -1.0, 0.0, -37.2, 0.3, 0.68)
@@ -158,9 +164,11 @@ export function createRagdollWorld(isParish: boolean): RagdollPhysicsWorld {
     // Sluice lower bridge (y = -9)
     addStaticBox(world, layerStatic, 2.25, 16.2, -10.0, -9.0, -43.9, -40.1, 0.66)
 
-    // Deep basin slate floor (y = -14.13) & outer floodwater bed (y = -4.8)
+    // Deep basin slate floor (y = -14.13) & outer floodwater bed (y = -4.6, cut around the Descent Stairwell chute so it never blocks tumbling bodies!)
     addStaticBox(world, layerStatic, -30, 62, -15.3, -14.13, -64, 5, 0.85)
-    addStaticBox(world, layerStatic, -45, 50, -5.8, -4.6, 5, 55, 0.85)
+    addStaticBox(world, layerStatic, -45, 21.6, -5.8, -4.6, 5, 55, 0.85)
+    addStaticBox(world, layerStatic, 28.4, 50, -5.8, -4.6, 5, 55, 0.85)
+    addStaticBox(world, layerStatic, 21.6, 28.4, -5.8, -4.6, 13.4, 55, 0.85)
 
     // 4. Stepped staircases (Front Steps & 45-riser Descent Stairwell)
     addFlightColliders(world, layerStatic, steps)
@@ -258,8 +266,16 @@ export function createRagdollWorld(isParish: boolean): RagdollPhysicsWorld {
       if (!isParish) return null
       // Cistern water surface sits at y = -12.65
       if (x > 14 && x < 57 && z < -2 && z > -58) return -12.65
+      // Dry enclosed Descent Stairwell descending from Quay (y=-3) to Intake (y=-9)
+      if (x > 21.6 && x < 28.4 && z > -3.5 && z < 13.2) return null
       // Exterior floodwater sits at y = -3.18 outside elevated street/quay/basilica
       if (z > 12 || x < -14 || x > 14) return -3.18
+      return null
+    },
+    stairSurfaceAt(x: number, z: number): number | null {
+      if (!isParish) return null
+      if (Math.abs(x - steps.x) <= steps.width * 0.5 && z >= steps.z1 && z <= steps.z2) return steps.height(z)
+      if (Math.abs(x - descent.x) <= descent.width * 0.5 && z >= descent.z1 && z <= descent.z2) return descent.height(z)
       return null
     },
   }

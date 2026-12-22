@@ -1,7 +1,7 @@
 import*as T from'three'
 import type{Rig}from'../art/rig.ts'
 import{group,type Clock}from'../art/model.ts'
-import{areaAt,elevation}from'../game/layout.ts'
+import{areaAt,elevation,floorAt}from'../game/layout.ts'
 import{clamp,randomSource}from'../game/math.ts'
 import{hall}from'../game/moves.ts'
 import type{Parish}from'../game/parish.ts'
@@ -26,10 +26,25 @@ g.setIndex(pl.index);g.setAttribute('position',pl.getAttribute('position'));g.se
 for(const k in attrs)g.setAttribute(k,attrs[k])
 g.instanceCount=cnt;return g
 }
-export function contactShadows(g:G,rig:Rig,s:N,q=!1,p?:Parish){
+export function contactShadows(g:G,rig:Rig,s:N,q=!1,p?:Parish,ragdollPos?:()=>T.Vector3|null){
 const c=group(g,0,.012),b=sh(c,1.86*s,1.34*s),legs=q?[...rig.legs,rig.left,rig.right]:rig.legs,ft=legs.map(()=>sh(c,.77*s,.97*s)),t=v3(),rt=rig.root
 return()=>{
 if(!(c.visible=rt.visible))return
+const rp=ragdollPos?.()
+if(rp){
+const lv=p?p.height:0,fl=p?floorAt(rp,p.gates):0
+if(fl==null){b.visible=!1;ft.forEach(o=>o.visible=!1);return}
+const h=clamp(1-(rp.y-fl-.15)*.75)
+b.visible=h>.05;b.scale.set(1.86*s*h,1,1.34*s*h);b.position.set(rp.x,fl-lv,rp.z);b.rotation.y=0
+for(let i=0;i<legs.length;i++){
+const o=ft[i];legs[i].end.localToWorld(t.set(0,-.05*s,0))
+const lfl=p?floorAt(t,p.gates):0
+if(lfl==null){o.visible=!1;continue}
+const sf=lfl-lv,w=clamp(1-(t.y-sf)*2.3)
+o.visible=w>.05;o.position.set(t.x,sf,t.z);o.rotation.y=0;o.scale.set(.68*s*w,1,.82*s*w)
+}
+return
+}
 const{x,y,z}=rt.position,ry=rt.rotation.y,f=p&&flightAt(x,z,0,.94),lv=f?p.height:0,cl=f?clamp(max(f.z1-z,z-f.z2)/.94):1
 b.visible=cl>0;b.scale.set(1.86*s*cl,1,1.34*s*cl);b.position.set(x,y,z);b.rotation.y=ry
 for(let i=0;i<legs.length;i++){

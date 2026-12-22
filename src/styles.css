@@ -29,7 +29,7 @@ body{margin:0;overflow:hidden}
 @keyframes f{from{opacity:.4}}
 
 /* Exact 2x2 centered icon crops for retro equipment & relics atlases */
-.c{width:5.24em;aspect-ratio:1;z-index:2;background:var(--a) 0% 0%/200% 200% no-repeat;clip-path:polygon(50% 0,81% 11%,74% 31%,88% 18%,100% 50%,88% 82%,70% 74%,81% 88%,50% 100%,18% 88%,25% 71%,11% 81%,0 50%,11% 18%,28% 25%,18% 11%);filter:saturate(.82) brightness(.94)}
+.c{width:5.24em;aspect-ratio:1;z-index:2;background:var(--a) 0% 0%/200% 200% no-repeat;filter:saturate(.86) brightness(.96) drop-shadow(0 2px 5px rgba(0,0,0,.8))}
 .S,.R i{background:var(--a) var(--j)/var(--s) no-repeat;mix-blend-mode:screen}
 .M i:last-of-type::before{content:'';position:absolute;inset:0;background:url(./assets/iron.webp) center/9em;mix-blend-mode:soft-light;opacity:.62}
 
@@ -122,7 +122,7 @@ body{margin:0;overflow:hidden}
 .ds-crest-mini{
   width:1.95em;height:1.95em;margin-right:.45em;flex:0 0 auto;
   background:var(--a) 0% 0%/200% 200% no-repeat;
-  opacity:.88;filter:saturate(.72);
+  opacity:.92;filter:saturate(.8);
 }
 .ds-tab{
   font:500 .88em/1 var(--f);
@@ -283,7 +283,8 @@ body{margin:0;overflow:hidden}
 }
 .ds-cmd:hover{border-color:var(--ds-bdr-hi);background:rgba(70,54,32,.48);color:#fff1d4}
 .ds-cmd-hi{border-color:#8a4332;background:rgba(72,22,17,.58);color:#f0cec2}
-.ds-cmd-hi:hover{border-color:#c95c48;background:rgba(104,31,24,.72)}
+.ds-cmd-hi:hover:not(:disabled){border-color:#c95c48;background:rgba(104,31,24,.72)}
+.ds-cmd:disabled,.ds-mini-btn:disabled{opacity:.42;cursor:not-allowed;filter:saturate(.3)}
 
 /* Right persistent Stat / Lore pane */
 .ds-side{
@@ -437,17 +438,36 @@ body{margin:0;overflow:hidden}
 .Z #panel.complete :is(#r,.D,.N){animation:none}
 
 @media(width<=860px){
+  #panel.ds-live{inset:clamp(46px,9vh,74px) 10px clamp(58px,10vh,84px);max-height:calc(100dvh - 108px);font-size:12px}
+  .ds-shell{max-height:calc(100dvh - 112px)}
+  .ds-ribbon{padding:.42em .62em;gap:.45em}
+  .ds-tab{padding:.48em .56em;font-size:.8em;letter-spacing:.07em}
+  .ds-crest-mini{width:1.5em;height:1.5em;margin-right:.2em}
+  .ds-live-strip{font-size:.76em;gap:.55em}
   .ds-main.two-col{grid-template-columns:1fr}
   .ds-side{border-left:0;border-top:1px solid var(--ds-bdr)}
   .ds-status-cols{grid-template-columns:1fr}
   .ds-equip-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(width<=500px){
+  .ds-tab{padding:.42em .44em;font-size:.74em;letter-spacing:.05em}
+  .ds-crest-mini{display:none}
+  .ds-slot{min-height:5.2em}
   #panel.complete .D{flex-direction:column;gap:.85em}
   #panel.complete .D button{min-width:16em}
   #panel.complete .C strong{font-size:1.75em}
 }
 @media(height<=520px){
+  #panel.ds-live{inset:38px 12px 44px;max-height:calc(100dvh - 82px);font-size:11px}
+  .ds-shell{max-height:calc(100dvh - 84px)}
+  .ds-ribbon{padding:.3em .65em;gap:.4em}
+  .ds-pane,.ds-side{padding:.5em .7em;gap:.42em}
+  .ds-main.two-col{grid-template-columns:minmax(0,1.15fr) minmax(220px,1fr)}
+  .ds-side{border-left:1px solid var(--ds-bdr);border-top:0}
+  .ds-equip-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:.3em}
+  .ds-slot{min-height:4.2em;padding:.24em .2em}
+  .ds-slot-art,.ds-ico{width:2.3em;height:2.3em}
+  .ds-foot{padding:.3em .65em}
   #panel.complete{
     & .A{padding-block:max(2dvh,50dvh - 12.25em) 2dvh}
     & .crest{margin-bottom:.66em}

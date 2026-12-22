@@ -102,13 +102,13 @@ function ground(m:M,f:Foe,y:N,dt:N,e:N,gait?:Gait) {
   return lift
 }
 export function createEnemies(S:Scene,g:G,M:Materials,K:{value:N},P?:Parish) {
-  const mk=():Actor=>{ const m=fiend(S,M,K), o=new FiendMotion(), ls=[m.furnace,m.weapon.light].map(l=>[l,l.parent!]as const); return {model:m,gait:o.gait,target:group(m.chest,0,.48,-.24),visibilityChanged:v=>ls.map(([l,j])=>(v||(l.intensity=0),(v?j:S).add(l))),update:(d,t,u,e,f)=>(o.update(m,d,t,u,e,f),o.gait.step)} },
+  const ragdolls=new RagdollSystem(!!P),
+    mk=():Actor=>{ const m=fiend(S,M,K), o=new FiendMotion(), ls=[m.furnace,m.weapon.light].map(l=>[l,l.parent!]as const); return {model:m,gait:o.gait,target:group(m.chest,0,.48,-.24),visibilityChanged:v=>ls.map(([l,j])=>(v||(l.intensity=0),(v?j:S).add(l))),update:(d,t,u,e,f)=>(o.update(m,d,t,u,e,f),o.gait.step)} },
     cs=(P?enemyIds:['fiend']as const).flatMap(id=>(id==='road'?roadPack:[E[id]]).map((_,l)=>{
-      const k=E[id].kind[0], a:Actor=k==='h'?createHound(S,M,K,l):k==='b'?createKeeper(S,M,K):k==='f'?mk():createWatch(S,M,K,k==='c')
-      return {id,l,a,c:contactShadows(g,a.model,k==='b'?1.8:k==='f'?1.48:1,k==='h',P),settled:null as Foe|null,offset:0}
+      const k=E[id].kind[0], key=id+':'+l, a:Actor=k==='h'?createHound(S,M,K,l):k==='b'?createKeeper(S,M,K):k==='f'?mk():createWatch(S,M,K,k==='c')
+      return {id,l,a,c:contactShadows(g,a.model,k==='b'?1.8:k==='f'?1.48:1,k==='h',P,()=>ragdolls.pelvisPosition(key)),settled:null as Foe|null,offset:0}
     })),
-    U:(Actor|undefined)[]=[], Z:N[]=[], O=P&&new SpotLight(0x6adaff,0,6.8,.39,.96,1.85),
-    ragdolls=new RagdollSystem(!!P)
+    U:(Actor|undefined)[]=[], Z:N[]=[], O=P&&new SpotLight(0x6adaff,0,6.8,.39,.96,1.85)
   let q=new Duel(1,'bell',void 0,[E.bell])
   O&&S.add(O,O.target)
   return (d:Duel,t:N,u:N,z:N)=>{
@@ -132,8 +132,9 @@ export function createEnemies(S:Scene,g:G,M:Materials,K:{value:N},P?:Parish) {
       if (r.visible=v) {
         const e=f.deathTime+(w?0:z), y=s.height(f)
         if (f.health > 0 && ragdolls.has(key)) ragdolls.release(key)
-        // Havok-style ragdoll launch: strictly on fresh kills after hitStop clears & backstab pin releases (e < 0.25), preserving pre-settled saved/snapshot poses.
-        const canRagdoll = useRagdoll && !w && !f.health && f !== s.pinnedTarget && s.hitStop <= 0 && (ragdolls.has(key) || e < 0.25)
+        // Havok-style ragdoll launch: wait for hitStop (or brief ~55ms victory impact freeze when boss duel ends), skip reloaded/snapshot poses (e >= 0.25).
+        const hitStopDone = s.hitStop <= 0 || (s.result === 'win' && z > 0.055)
+        const canRagdoll = useRagdoll && !w && !f.health && f !== s.pinnedTarget && hitStopDone && (ragdolls.has(key) || e < 0.25)
         if (canRagdoll) {
           if (!ragdolls.has(key)) ragdolls.spawn(key, m, f, y, t)
           ragEntries.push({key, entry, e, f})

@@ -35,7 +35,8 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
    if(e.repeat)return pd(e)
    if(!(e.target instanceof HTMLButtonElement))return pd(e),selection()?.click()
   }
-  if(ui.open){
+  const liveMenu=()=>ui.open&&(!ui.classList||ui.classList.contains('ds-live'))
+  if(liveMenu()){
    if(c==='KeyL'){pd(e);if(!e.repeat)d('lore');return}
    if(c==='KeyQ'||c==='BracketLeft'){pd(e);if(!e.repeat)d('tabPrev');return}
    if(c==='KeyE'||c==='BracketRight'){pd(e);if(!e.repeat)d('tabNext');return}
@@ -57,6 +58,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
   pd(e); use(); if(e.timeStamp-lw>110)cy(e.deltaY); lw=e.timeStamp
  },{passive:false})
  on(cv,'pointerdown pointermove pointerup lostpointercapture',e=>{
+  if(ui.open)return
   const{pointerId:i,clientX:x,clientY:y,button:b}=e,c=e.type[7],t=e.pointerType==='touch',
    si=tp?.i===i,di=dr?.i===i,cap=()=>cv.setPointerCapture(i)
   if(c==='d')t&&sw()?(cap(),tp={i,x,y})
@@ -95,7 +97,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
    gs=sp&&mv
    if(f&&ui.open){
     (b(12)||b(14))&&nav(-1); (b(13)||b(15))&&nav(1)
-    b(4)&&d('tabPrev'); b(5)&&d('tabNext'); b(2)&&d('lore')
+    if(!ui.classList||ui.classList.contains('ds-live')){b(4)&&d('tabPrev'); b(5)&&d('tabNext'); b(2)&&d('lore')}
     b(1)||b(9)?d(A[9]):b(0)&&selection()?.click()
    }else if(st){
     !act&&hypot(gr,gf)>.35&&d('move')

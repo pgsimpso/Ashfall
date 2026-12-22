@@ -8,6 +8,7 @@ export interface StatRow {
   label: string
   value: string
   highlight?: boolean
+  liveKey?: string
 }
 
 export interface LoreItem {
@@ -26,6 +27,12 @@ export interface LoreItem {
   effect: (pa?: Parish, d?: Duel) => string
   stats: (pa?: Parish, d?: Duel) => StatRow[]
   lore: string[]
+}
+
+export const MAX_EQUIP_LOAD = 60
+
+export function equipWeight(pa?: Parish, d?: Duel): string {
+  return ITEMS.reduce((sum, it) => sum + (it.unlocked(pa, d) ? parseFloat(it.weight) || 0 : 0), 0).toFixed(1)
 }
 
 const pct = (n: number) => `${Math.round(n * 100)}%`
@@ -84,7 +91,7 @@ export const ITEMS: readonly LoreItem[] = [
         { label: 'Cone Splash', value: dmg(actions.burst.damage * 0.5, m), highlight: m > 1 },
         { label: 'Poise Break', value: `${actions.burst.poise}`, highlight: true },
         { label: 'Beam Reach', value: `${actions.burst.reach.toFixed(1)} m` },
-        { label: 'Charges Held', value: `${(d?.hero.focus ?? 0).toFixed(1)} / ${maxFocus}` },
+        { label: 'Charges Held', value: `${(d?.hero.focus ?? maxFocus).toFixed(1)} / ${maxFocus.toFixed(1)}`, liveKey: 'fp' },
         { label: 'Recharge / Hit', value: '+0.15 / +0.25' },
         { label: 'Scaling Bonus', value: pct(m), highlight: m > 1 },
         { label: 'Weight', value: '3.2' },
@@ -115,7 +122,7 @@ export const ITEMS: readonly LoreItem[] = [
     stats: (pa, d) => {
       const cap = maxFlasks + (pa ? (pa.file.clues & 1) : 0)
       return [
-        { label: 'Vials Remaining', value: `${d?.hero.flasks ?? cap} / ${cap}`, highlight: (d?.hero.flasks ?? 0) === 0 },
+        { label: 'Vials Remaining', value: `${d?.hero.flasks ?? cap} / ${cap}`, highlight: (d?.hero.flasks ?? 0) === 0, liveKey: 'fl' },
         { label: 'HP Restored', value: `+${flaskHealth}`, highlight: true },
         { label: 'Drink Window', value: `${actions.heal.contact.toFixed(2)} s` },
         { label: 'Full Recovery', value: `${actions.heal.duration.toFixed(2)} s` },
@@ -167,13 +174,13 @@ export const ITEMS: readonly LoreItem[] = [
     unlocked: () => true,
     count: () => 1,
     effect: () => 'Phys DEF 48 · Fire DEF 64 · Dodge I-Frames 0.26s',
-    stats: () => [
+    stats: (pa, d) => [
       { label: 'Physical Def', value: '48' },
       { label: 'Strike / Slash', value: '44 / 52' },
       { label: 'Flame Def', value: '64', highlight: true },
       { label: 'Flood / Cold Def', value: '39' },
       { label: 'Ash Curse Res', value: '42' },
-      { label: 'Equip Weight', value: '34.2 / 60.0' },
+      { label: 'Equip Weight', value: `${equipWeight(pa, d)} / ${MAX_EQUIP_LOAD.toFixed(1)}` },
       { label: 'Roll I-Frames', value: '0.02 - 0.28 s' },
       { label: 'Poise Rating', value: '24' },
     ],

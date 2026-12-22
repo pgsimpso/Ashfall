@@ -140,7 +140,7 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
       bl(g,C,']:N:2=M=R?3',16); for (let i = -1; i <= 1; i++) w(g,N,'<@d9V<><X9O79<N=49B5K<4=F8@3D_',i,9,11,1,(v,j)=>j===14?v+.05*abs(i):v)
     }, [.8,.94,.89])
   })
-  B(right.end, g => {
+  const mace = B(right.end, g => {
     const cy = F.cylinder; cy(g,I,[0,.484,0],.043,.058,2.24,12); R(13,i=>{cy(g,D,[0,-.427+.063*i,0],.052,.054,.062,10).rotation.z=.08})
     for (const y of [-.603,-.407,.41,.94,1.002]) cy(g,T,[0,y,0],.074,.071,.052,10)
     cy(g,A,[0,-.695,0],.001,.11,.258,6); const mh = G(g,0,1287,0,0,[.83,.92,.83]); F.loft(mh,I,M('6=<G7V=I>N=[A+=(D5_'),8,U,2)
@@ -167,7 +167,7 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
     for (const sprite of glow) sprite.material.opacity=value
     for (const fire of blaze.children) fire.scale.setScalar(value)
   }
-  return { ...body, weapon: { tip, power, aura, light }, furnace, blaze, heat }
+  return { ...body, weapon: { tip, mesh: mace, power, aura, light }, furnace, blaze, heat }
 }
 
 export type Fiend = ReturnType<typeof fiend>

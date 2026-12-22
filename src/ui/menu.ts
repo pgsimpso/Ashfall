@@ -3,7 +3,7 @@ import type { Duel } from '../game/duel.ts'
 import { enemies as layoutEnemies } from '../game/layout.ts'
 import { actions, flaskHealth, maxFlasks, maxFocus } from '../game/moves.ts'
 import type { Parish } from '../game/parish.ts'
-import { AREA_NAMES, ITEMS, type ItemCategory, type LoreItem } from './lore.ts'
+import { AREA_NAMES, ITEMS, MAX_EQUIP_LOAD, equipWeight, type ItemCategory, type LoreItem } from './lore.ts'
 import { duration, preferences, progress } from './preferences.ts'
 
 export type MenuTab = 'equipment' | 'inventory' | 'status' | 'system'
@@ -59,10 +59,32 @@ export function createDarkSoulsMenu(
   let hitFlashUntil = 0
 
   const unlockedItems = () => ITEMS.filter(it => it.unlocked(pa, lastDuel))
+  const totalWeight = () => equipWeight(pa, lastDuel)
   const selectedItem = (): LoreItem => {
     const found = ITEMS.find(it => it.id === state.selectedId)
     if (found && found.unlocked(pa, lastDuel)) return found
     return ITEMS[0]
+  }
+  const canDrink = (d?: Duel) => !!d && !d.result && d.hero.flasks > 0 && d.hero.health < 100
+  const drinkReason = (d?: Duel) => (!d || d.result ? '' : d.hero.flasks <= 0 ? 'Flask Empty' : d.hero.health >= 100 ? 'Health Full' : '')
+
+  // Capture a stable CSS selector for whichever button currently has focus inside root so re-renders never lose focus!
+  const focusSelectorOf = (el: Element | null): string | null => {
+    if (!el || !(el instanceof HTMLElement) || !root.contains(el)) return null
+    for (const [key, attr] of [
+      ['dsTab', 'data-ds-tab'],
+      ['dsSys', 'data-ds-sys'],
+      ['dsFilter', 'data-ds-filter'],
+      ['dsItem', 'data-ds-item'],
+      ['dsLore', 'data-ds-lore'],
+      ['dsUse', 'data-ds-use'],
+      ['dsVigil', 'data-ds-vigil'],
+      ['a', 'data-a'],
+    ] as const) {
+      const val = el.dataset[key]
+      if (val !== undefined) return `[${attr}="${val}"]`
+    }
+    return null
   }
 
   const cycleLabel = (d?: Duel) => {
@@ -103,7 +125,7 @@ export function createDarkSoulsMenu(
               .stats(pa, d)
               .map(
                 r =>
-                  `<div class="ds-kv${r.highlight ? ' hi' : ''}"><span>${r.label}</span><b>${r.value}</b></div>`,
+                  `<div class="ds-kv${r.highlight ? ' hi' : ''}"><span>${r.label}</span><b${r.liveKey ? ` data-live="${r.liveKey}"` : ''}>${r.value}</b></div>`,
               )
               .join('')}
           </div>
@@ -129,8 +151,8 @@ export function createDarkSoulsMenu(
         </div>
       </div>
       <div class="ds-side-bar">
-        <button type="button" class="ds-mini-btn${state.showLore ? ' on' : ''}" data-ds-lore="1"><kbd>L</kbd> ${modeToggleLabel}</button>
-        ${item.usable && d && !d.result ? `<button type="button" class="ds-mini-btn ds-use-btn" data-ds-use="heal">Drink Flask (+${flaskHealth})</button>` : ''}
+        <button type="button" class="ds-mini-btn${state.showLore ? ' on' : ''}" data-ds-lore="side"><kbd>L</kbd> ${modeToggleLabel}</button>
+        ${item.usable && d && !d.result ? `<button type="button" class="ds-mini-btn ds-use-btn" data-ds-use="heal-side" data-live-drink="side"${canDrink(d) ? '' : ' disabled'}>${canDrink(d) ? `Drink Flask (+${flaskHealth})` : drinkReason(d)}</button>` : ''}
       </div>
       ${content}
     </aside>`
@@ -142,14 +164,14 @@ export function createDarkSoulsMenu(
     const sel = selectedItem()
 
     return `<div class="ds-pane">
-      <div class="ds-pane-hd"><span>EQUIPPED ARMS, ATTIRE &amp; CASE RELICS</span><span>LOAD 34.2 / 60.0</span></div>
+      <div class="ds-pane-hd"><span>EQUIPPED ARMS, ATTIRE &amp; CASE RELICS</span><span>LOAD ${totalWeight()} / ${MAX_EQUIP_LOAD.toFixed(1)}</span></div>
       <div class="ds-equip-grid">
         ${slots
           .map(it => {
             const has = it.unlocked(pa, d)
             const active = sel.id === it.id
             const cnt = it.count(pa, d)
-            return `<button type="button" class="ds-slot${active ? ' sel' : ''}${has ? '' : ' locked'}" data-ds-item="${it.id}"${!has ? ' disabled' : ''}>
+            return `<button type="button" class="ds-slot${active ? ' sel' : ''}${has ? '' : ' locked'}" data-ds-item="${it.id}"${active ? ' autofocus' : ''}${!has ? ' disabled' : ''}>
               <span class="ds-slot-tag">${it.slot}</span>
               <span class="ds-slot-art">${has ? iconHtml(it) : '<i class="ds-empty-mark">—</i>'}</span>
               <span class="ds-slot-lbl">${has ? it.name.split(' ').slice(0, 2).join(' ') : 'Unrecovered'}</span>
@@ -163,9 +185,9 @@ export function createDarkSoulsMenu(
         <span class="ds-eff-v">${sel.effect(pa, d)}</span>
       </div>
       <div class="ds-sub-actions">
-        <button type="button" class="ds-cmd" data-ds-lore="1"><kbd>L</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Inspect Item Lore'}</button>
-        ${sel.usable && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="heal">Use Tincture Now</button>` : ''}
-        <button type="button" class="ds-cmd" data-a="pause" autofocus>Close Pack</button>
+        <button type="button" class="ds-cmd" data-ds-lore="main"><kbd>L</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Inspect Item Lore'}</button>
+        ${sel.usable && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="heal" data-live-drink="main"${canDrink(d) ? '' : ' disabled'}>${canDrink(d) ? 'Use Tincture Now' : drinkReason(d)}</button>` : ''}
+        <button type="button" class="ds-cmd" data-a="pause">Close Pack</button>
       </div>
     </div>`
   }
@@ -188,9 +210,10 @@ export function createDarkSoulsMenu(
       if (it) {
         const active = sel.id === it.id
         const cnt = it.count(pa, d)
-        grid += `<button type="button" class="ds-cell${active ? ' sel' : ''}" data-ds-item="${it.id}" title="${it.name}">
+        const liveAttr = it.id === 'flask' ? ' data-live="fl-cnt"' : it.id === 'lantern' ? ' data-live="fp-cnt"' : ''
+        grid += `<button type="button" class="ds-cell${active ? ' sel' : ''}" data-ds-item="${it.id}"${active || (i === 0 && !list.some(x => x.id === sel.id)) ? ' autofocus' : ''} title="${it.name}">
           ${iconHtml(it)}
-          <span class="ds-cell-cnt">${cnt}</span>
+          <span class="ds-cell-cnt"${liveAttr}>${cnt}</span>
         </button>`
       } else {
         grid += `<div class="ds-cell empty" aria-hidden="true"></div>`
@@ -212,9 +235,9 @@ export function createDarkSoulsMenu(
         <span class="ds-eff-v">${sel.effect(pa, d)}</span>
       </div>
       <div class="ds-sub-actions">
-        <button type="button" class="ds-cmd" data-ds-lore="1"><kbd>L</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Read Lore Entry'}</button>
-        ${sel.usable && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="heal">Use Item</button>` : ''}
-        <button type="button" class="ds-cmd" data-a="pause" autofocus>Close Pack</button>
+        <button type="button" class="ds-cmd" data-ds-lore="main"><kbd>L</kbd> ${state.showLore ? 'Show Numerical Stats' : 'Read Lore Entry'}</button>
+        ${sel.usable && d && !d.result ? `<button type="button" class="ds-cmd ds-cmd-hi" data-ds-use="heal" data-live-drink="main"${canDrink(d) ? '' : ' disabled'}>${canDrink(d) ? 'Use Item' : drinkReason(d)}</button>` : ''}
+        <button type="button" class="ds-cmd" data-a="pause">Close Pack</button>
       </div>
     </div>`
   }
@@ -265,11 +288,11 @@ export function createDarkSoulsMenu(
           <div class="ds-kv"><span>Health</span><b data-live="hp">${h ? Math.ceil(h.health) : 100} / 100</b></div>
           <div class="ds-kv"><span>Stamina (31/s)</span><b data-live="sp">${h ? Math.round(h.stamina) : 100} / 100</b></div>
           <div class="ds-kv"><span>Ghost-Flame Focus</span><b data-live="fp">${h ? h.focus.toFixed(1) : '2.0'} / ${maxFocus.toFixed(1)}</b></div>
-          <div class="ds-kv"><span>Crimson Flasks</span><b data-live="fl">${h?.flasks ?? flCap} / ${flCap} (+${flaskHealth})</b></div>
+          <div class="ds-kv"><span>Crimson Flasks (+${flaskHealth})</span><b data-live="fl">${h?.flasks ?? flCap} / ${flCap}</b></div>
           <div class="ds-kv"><span>Light / Return / Cleave</span><b>${Math.round(29 * axeMult)} / ${Math.round(34 * axeMult)} / ${Math.round(45 * axeMult)}</b></div>
           <div class="ds-kv"><span>Heavy / Backstab</span><b class="ds-amber">${Math.round(68 * axeMult)} / ${Math.round(200 * axeMult)}</b></div>
           <div class="ds-kv"><span>Lantern Beam / Splash</span><b>${Math.round(54 * burstMult)} / ${Math.round(27 * burstMult)}</b></div>
-          <div class="ds-kv"><span>Equip Weight</span><b>34.2 / 60.0 (Mid)</b></div>
+          <div class="ds-kv"><span>Equip Weight</span><b>${totalWeight()} / ${MAX_EQUIP_LOAD.toFixed(1)} (Mid)</b></div>
           <div class="ds-kv"><span>Defenses (Phys/Fire/Flood)</span><b>48 / 64 / 39</b></div>
         </section>
 
@@ -335,14 +358,14 @@ export function createDarkSoulsMenu(
         native: 'Native',
       }
       body = `<div class="ds-sys-list">
-        <button type="button" class="ds-sys-btn" data-a="retroScale"><span>Internal Render Scale</span><b>${scaleLabels[preferences.retroScale]}</b></button>
+        <button type="button" class="ds-sys-btn" data-a="retroScale" autofocus><span>Internal Render Scale</span><b>${scaleLabels[preferences.retroScale]}</b></button>
         <button type="button" class="ds-sys-btn" data-a="dither"><span>4×4 Bayer Dither &amp; Banding</span><b>${preferences.dither ? 'On (15-bit)' : 'Off'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="ragdolls"><span>Corpse Physics</span><b>${preferences.ragdolls ? 'Havok-Style Ragdoll' : 'Classic Pose'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="quality"><span>Shadow &amp; Fog Detail</span><b>${preferences.low ? 'Low' : 'High'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="motion"><span>Camera Motion</span><b>${preferences.reduced ? 'Reduced' : 'Full'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="mute"><span>Parish Audio</span><b>${preferences.muted ? 'Muted' : 'Active'}</b></button>
         ${document.fullscreenEnabled ? `<button type="button" class="ds-sys-btn" data-a="fullscreen"><span>Display Viewport</span><b>${document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen'}</b></button>` : ''}
-        <button type="button" class="ds-sys-btn primary" id="p" data-a="pause" autofocus><span>Close Menu</span><kbd>Esc</kbd></button>
+        <button type="button" class="ds-sys-btn primary" id="p" data-a="pause"><span>Close Menu</span><kbd>Esc</kbd></button>
       </div>`
     } else {
       body = `<div class="ds-controls-wrap">${controlsMarkup}
@@ -375,15 +398,19 @@ export function createDarkSoulsMenu(
     </aside>`
   }
 
-  function render(d?: Duel) {
+  function render(d?: Duel, preferredFocus?: string | null) {
     lastDuel = d ?? lastDuel
     const curDuel = lastDuel
     const h = curDuel?.hero
     const hpStr = h ? `${Math.ceil(h.health)}/100` : '100/100'
     const spStr = h ? `${Math.round(h.stamina)}` : '100'
-    const flStr = `${h?.flasks ?? maxFlasks}`
+    const flCap = maxFlasks + (pa ? pa.file.clues & 1 : 0)
+    const flStr = `${h?.flasks ?? flCap}`
     const showItemSide = state.tab === 'equipment' || state.tab === 'inventory'
     const showSysSide = state.tab === 'system' && state.sysSub !== 'controls'
+    const hadFocusInside = root.contains(document.activeElement)
+    const restoreSel = preferredFocus !== undefined ? preferredFocus : focusSelectorOf(document.activeElement)
+    const inHitFlash = hitFlashUntil > performance.now()
 
     const mainHtml =
       state.tab === 'equipment'
@@ -394,7 +421,7 @@ export function createDarkSoulsMenu(
             ? renderStatusPane(curDuel)
             : renderSystemPane()
 
-    root.innerHTML = `<div class="ds-shell${hitFlashUntil > performance.now() ? ' ds-hit' : ''}">
+    root.innerHTML = `<div class="ds-shell${inHitFlash ? ' ds-hit' : ''}">
       <header class="ds-ribbon">
         <div class="ds-tabs" role="tablist">
           <span class="ds-crest-mini" aria-hidden="true"></span>
@@ -422,9 +449,17 @@ export function createDarkSoulsMenu(
           <span><kbd>Enter</kbd> Select</span>
           <span><kbd>Esc</kbd> Close</span>
         </div>
-        <div class="ds-tension" data-live="tension">LIVE WORLD · UNPAUSED</div>
+        <div class="ds-tension" data-live="tension">${inHitFlash ? 'STRUCK IN PACK · WORLD LIVE' : 'LIVE WORLD · UNPAUSED'}</div>
       </footer>
     </div>`
+
+    // Restore focus seamlessly across DOM re-renders (never dropping focus to body or jumping to Close Pack!)
+    if (hadFocusInside || preferredFocus) {
+      const target =
+        (restoreSel ? root.querySelector<HTMLButtonElement>(restoreSel) : null) ??
+        root.querySelector<HTMLButtonElement>('[autofocus]:not(:disabled), .ds-slot.sel:not(:disabled), .ds-cell.sel:not(:disabled), .ds-tab.on')
+      if (target && !target.disabled) target.focus({ preventScroll: true })
+    }
   }
 
   /** Fast DOM text update while menu is open so live combat vitals tick without resetting focus! */
@@ -449,6 +484,14 @@ export function createDarkSoulsMenu(
     set('area', locationLabel())
     set('time', duration(pa ? pa.file.elapsed : d.elapsed))
 
+    const ok = canDrink(d)
+    const reason = drinkReason(d)
+    root.querySelectorAll<HTMLButtonElement>('[data-live-drink]').forEach(btn => {
+      btn.disabled = !ok
+      const want = ok ? (btn.dataset.liveDrink === 'side' ? `Drink Flask (+${flaskHealth})` : 'Use Tincture Now') : reason
+      if (btn.textContent !== want) btn.textContent = want
+    })
+
     const tookHit = d.events.some(e => e.kind === 'damage')
     const shell = root.querySelector('.ds-shell')
     if (tookHit) {
@@ -469,24 +512,24 @@ export function createDarkSoulsMenu(
     if (!el) return
     if (el.dataset.dsTab) {
       state.tab = el.dataset.dsTab as MenuTab
-      render()
+      render(undefined, `[data-ds-tab="${state.tab}"]`)
     } else if (el.dataset.dsSys) {
       state.sysSub = el.dataset.dsSys as SystemSub
-      render()
+      render(undefined, `[data-ds-sys="${state.sysSub}"]`)
     } else if (el.dataset.dsFilter) {
       state.invFilter = el.dataset.dsFilter as InvFilter
-      render()
+      render(undefined, `[data-ds-filter="${state.invFilter}"]`)
     } else if (el.dataset.dsItem) {
       state.selectedId = el.dataset.dsItem
-      render()
+      render(undefined, `[data-ds-item="${state.selectedId}"]`)
     } else if (el.dataset.dsLore) {
       state.showLore = !state.showLore
-      render()
+      render(undefined, `[data-ds-lore="${el.dataset.dsLore}"]`)
     } else if (el.dataset.dsUse) {
-      dispatch(el.dataset.dsUse as Request)
+      dispatch('heal')
     } else if (el.dataset.dsVigil) {
       onVigilStep(+el.dataset.dsVigil)
-      render()
+      render(undefined, `[data-ds-vigil="${el.dataset.dsVigil}"]`)
     }
   })
 
@@ -497,16 +540,17 @@ export function createDarkSoulsMenu(
     openTab(tab: MenuTab, sysSub?: SystemSub) {
       state.tab = tab
       if (sysSub) state.sysSub = sysSub
-      render()
+      render(undefined, `[data-ds-tab="${state.tab}"]`)
     },
     stepTab(dir: number) {
       const i = (TABS.indexOf(state.tab) + dir + TABS.length) % TABS.length
       state.tab = TABS[i]
-      render()
+      render(undefined, `[data-ds-tab="${state.tab}"]`)
     },
     toggleLore() {
       state.showLore = !state.showLore
-      render()
+      const keep = focusSelectorOf(document.activeElement) ?? `[data-ds-item="${state.selectedId}"]`
+      render(undefined, keep)
     },
     refresh() {
       render()

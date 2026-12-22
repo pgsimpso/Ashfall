@@ -86,6 +86,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
     }else if(on){
      // World keeps ticking at 120 Hz even while the translucent Dark Souls menu is open!
      acc+=dt;for(;acc>=tick;acc-=tick){(p??d).step(mv);if(p)d=p.duel}
+     if(d.result&&menu)rm()
     }
     const s=st.draw(d,t,dt,end)
     if(on)au.update(d,s.hero,s.fiend,p)

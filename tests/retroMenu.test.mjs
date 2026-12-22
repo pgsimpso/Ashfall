@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { controls } from '../src/game/controls.ts'
+import { flaskHealth } from '../src/game/moves.ts'
 import { Parish, newCase } from '../src/game/parish.ts'
-import { ITEMS } from '../src/ui/lore.ts'
+import { ITEMS, MAX_EQUIP_LOAD, equipWeight } from '../src/ui/lore.ts'
+import { createDarkSoulsMenu } from '../src/ui/menu.ts'
 
 globalThis.matchMedia = () => ({ matches: false })
 const store = new Map()
@@ -97,4 +99,72 @@ test('Dark Souls menu shortcuts (L lore toggle, Q/E tabs, gamepad X/LB/RB) work 
     input.poll(false)
   }
   assert.deepEqual(requests, ['lore', 'tabPrev', 'tabNext', 'lore', 'tabPrev', 'tabNext'])
+
+  // Modal confirmation/ending dialogs (without .ds-live) must NOT fire pack shortcuts L/Q/E
+  panel.classList = { contains: c => c !== 'ds-live' }
+  requests.length = 0
+  key('KeyL')
+  key('KeyQ')
+  key('KeyE')
+  assert.deepEqual(requests, [])
+
+  // Live pack menu (.ds-live) re-enables L/Q/E while blocking canvas clicks
+  panel.classList = { contains: c => c === 'ds-live' }
+  key('KeyL')
+  assert.deepEqual(requests, ['lore'])
+})
+
+test('Dark Souls live item parameter rows expose liveKey for flasks and focus', () => {
+  const game = new Parish(newCase())
+  const flask = ITEMS.find(i => i.id === 'flask')
+  const lantern = ITEMS.find(i => i.id === 'lantern')
+  assert.ok(flask.stats(game, game.duel).some(s => s.liveKey === 'fl'))
+  assert.ok(lantern.stats(game, game.duel).some(s => s.liveKey === 'fp'))
+})
+
+test('sallet Equip Weight row updates dynamically as Evidence relics are collected and matches menu totalWeight', () => {
+  const sallet = ITEMS.find(i => i.id === 'sallet')
+  const weightRow = (pa, d) => sallet.stats(pa, d).find(s => s.label === 'Equip Weight')?.value
+
+  // Practice Duel (no Parish): base starting kit 8.5 + 3.2 + 1.0 + 0.4 + 21.1 = 34.2
+  assert.equal(equipWeight(undefined, undefined), '34.2')
+  assert.equal(weightRow(undefined, undefined), `34.2 / ${MAX_EQUIP_LOAD.toFixed(1)}`)
+
+  const cases = [
+    [0, '34.2'], // base kit
+    [1, '35.8'], // + Split Brass Coupling (1.6)
+    [2, '35.1'], // + Votive Stained Glass (0.9)
+    [3, '36.7'], // + clues 0 & 1
+    [5, '36.5'], // + clues 0 & 2 (0.7)
+    [7, '37.4'], // all 3 evidence relics
+  ]
+  for (const [clues, expected] of cases) {
+    const pa = new Parish({ ...newCase(), clues, fiend: clues === 7, bell: clues === 7 })
+    assert.equal(equipWeight(pa, pa.duel), expected, `equipWeight mismatch for clues=${clues}`)
+    assert.equal(weightRow(pa, pa.duel), `${expected} / ${MAX_EQUIP_LOAD.toFixed(1)}`, `sallet Equip Weight mismatch for clues=${clues}`)
+  }
+
+  // Verify createDarkSoulsMenu renders the exact same dynamic load across Equipment header, Status pane, and Sallet stats
+  const paRich = new Parish({ ...newCase(), clues: 7, fiend: true, bell: true })
+  const root = {
+    innerHTML: '',
+    contains: () => false,
+    addEventListener: () => {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  }
+  globalThis.document = { activeElement: null, fullscreenEnabled: false, getElementById: () => null }
+  const menu = createDarkSoulsMenu(root, '', () => {}, () => {}, () => 1, () => 1, () => true, paRich)
+  menu.state.selectedId = 'sallet'
+  menu.render(paRich.duel)
+  assert.ok(root.innerHTML.includes('LOAD 37.4 / 60.0'), 'Equipment header did not reflect dynamic load')
+  assert.ok(root.innerHTML.includes('<span>Equip Weight</span><b>37.4 / 60.0</b>'), 'Sallet side-panel did not reflect dynamic load')
+  menu.openTab('status')
+  assert.ok(root.innerHTML.includes('37.4 / 60.0 (Mid)'), 'Status pane did not reflect dynamic load')
+  assert.ok(root.innerHTML.includes(`<span>Crimson Flasks (+${flaskHealth})</span><b data-live="fl">4 / 4</b>`), 'Status flask live row should keep heal bonus outside data-live target')
+
+  // Lantern focus stat formatting matches tickLive (2.0 / 2.0) even before duel attaches
+  const lantern = ITEMS.find(i => i.id === 'lantern')
+  const focusRow = lantern.stats(undefined, undefined).find(s => s.liveKey === 'fp')
+  assert.equal(focusRow.value, '2.0 / 2.0')
 })

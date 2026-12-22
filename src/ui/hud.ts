@@ -155,7 +155,7 @@ page(pa&&wn&&!restored?'credits':'result')
 },
 update=(d:Duel,t:number,a:boolean,aim:Pt,mks:Pt[],cs:boolean,move:Move)=>{
 const{hero:h,fiend:fi,inWorld:iw0,locked:lo,result:r0,level:lv}=d
-if(r0=='lose'&&!BD.dataset.d){BD.dataset.d=EP;if(pl.open&&(sc==='pause'||sc==='help'))close()}
+if(r0=='lose'&&!BD.dataset.d){if(pl.open&&(sc==='pause'||sc==='help'))close();BD.dataset.d=EP}
 if(pa&&r0==='win')return H(ui,true)
 if(pd!==d){
 pd=d;rt=undefined;tx(nt,'');tx(dm,'');ex=du=0;cl(ui,'W',iw0)

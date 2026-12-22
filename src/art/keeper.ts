@@ -63,7 +63,7 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
   J(g,B,356,-310,123,27);Q(g,E,0,356,-310,85,104,78);Q(g,eye,0,356,-356,61,75,59)
  }
  const cl=halo(hd,[0,-.16,-.158],0xff9c36,.87,.93),hr=halo(ct,[0,.356,-.443],0xff9126,1.26,.92)
- const wx=new Mat({color:0xffdfb7,roughness:.68,flatShading:true,emissive:0x642308,normalMap:m.coat.normalMap}),wk:M.XYZ[]=[]
+ const wx=new Mat({color:0xffdfb7,roughness:.68,flatShading:true,emissive:0x642308,normalMap:m.map('grain-n')}),wk:M.XYZ[]=[]
  let q=rs(319)
  const brazier=(g:O,s:N)=>{
   const x=s*753,cup=G(g,x/1e3,1.19,-.04,[0,0,.19*s],[1,1,.89])
@@ -156,7 +156,7 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
   })
   f(L,ax);tip.quaternion.setFromUnitVectors(up,ax.sub(e).normalize());cm.needsUpdate=true;ch.computeBoundingSphere()
  }
- const target=G(ct,0,.612,-.32),animate=(t:N,p:N,q:N,life=1)=>{
+ const target=G(ct,0,.612,-.32),animate=(t:N,p:N,q:N,life=1,ragdoll=false)=>{
   E.color.copy(m.heart.color).multiplyScalar(life);eye.color.copy(m.eye.color).multiplyScalar(life)
   cl.material.opacity=life*(.39+.61*q);hr.material.opacity=life*(.65+.21*S(t*4)+.14*q);wx.emissiveIntensity=life*(.73+q*1.7);gl.map(l=>l.material.opacity=life*(.65+.35*q))
   fl.visible=life>0
@@ -165,16 +165,31 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
    fm.needsUpdate=true
   }
   pn.map(([s,g])=>{
-   const o=g.attributes.position,b=s?-1:1,z=s?min(-.328,wl(lg[s<0?0:1].lower.getWorldPosition(kn)).z-.22):.435+p*.58
+   const o=g.attributes.position,b=s?-1:1
    wl(ct.localToWorld(an.set(.446*s,1.243,.305*b)))
-   R(31,j=>{
-    const v=j/30,f=(s?2.793:3.613)*v,y=an.y-f,w=ramp(.108,.6,v),d=max(0,.05-y),x=.342*s+life*(.091+p*.209)*S(t*3.7-v*5+s)*v
-    R(15,i=>{
-     const k=i/14-.5,a=k*(s?.273:.618),c=.024*S(k*17+v*11)+.023*C(k*8-v*8)
-     pt.set(.446*s+a,1.243-f,b*(.305+.195*ramp(0,.31,v)+c)).applyQuaternion(ct.quaternion).add(ct.position).applyQuaternion(pv.quaternion).add(pv.position)
-     o.setXYZ(j*15+i,lerp(pt.x,x+a+.32*s*d,w),max(.046,lerp(pt.y,y+.04*C(i*7)*v**4,w)),lerp(pt.z,z+b*(c+d)+life*v*.034*S(t*4-v*9),w))
+   if(ragdoll){
+    // Drape collapsed banners organically from the fallen chest onto the floor beneath the corpse.
+    const spreadX=s?s*.48:.0,spreadZ=s?-.42:.68
+    R(31,j=>{
+     const v=j/30,f=(s?2.25:2.95)*v,w=ramp(.08,.55,v),y=max(.046,an.y-f),drop=max(0,f-max(0,an.y-.046))
+     R(15,i=>{
+      const k=i/14-.5,a=k*(s?.273:.618),c=.024*S(k*17+v*11)+.023*C(k*8-v*8)
+      pt.set(.446*s+a,1.243-f*.55,b*(.305+.12*ramp(0,.35,v)+c)).applyQuaternion(ct.quaternion).add(ct.position).applyQuaternion(pv.quaternion).add(pv.position)
+      const tx=an.x+a+spreadX*v+.36*s*drop,tz=an.z+spreadZ*v+b*(c+.52*drop)
+      o.setXYZ(j*15+i,lerp(pt.x,tx,w),max(.046,lerp(pt.y,y+.025*C(i*7)*v**2,w)),lerp(pt.z,tz,w))
+     })
     })
-   })
+   }else{
+    const z=s?min(-.328,wl(lg[s<0?0:1].lower.getWorldPosition(kn)).z-.22):.435+p*.58
+    R(31,j=>{
+     const v=j/30,f=(s?2.793:3.613)*v,y=an.y-f,w=ramp(.108,.6,v),d=max(0,.05-y),x=.342*s+life*(.091+p*.209)*S(t*3.7-v*5+s)*v
+     R(15,i=>{
+      const k=i/14-.5,a=k*(s?.273:.618),c=.024*S(k*17+v*11)+.023*C(k*8-v*8)
+      pt.set(.446*s+a,1.243-f,b*(.305+.195*ramp(0,.31,v)+c)).applyQuaternion(ct.quaternion).add(ct.position).applyQuaternion(pv.quaternion).add(pv.position)
+      o.setXYZ(j*15+i,lerp(pt.x,x+a+.32*s*d,w),max(.046,lerp(pt.y,y+.04*C(i*7)*v**4,w)),lerp(pt.z,z+b*(c+d)+life*v*.034*S(t*4-v*9),w))
+     })
+    })
+   }
    o.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere()
   })
  }
