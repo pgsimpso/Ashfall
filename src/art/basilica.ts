@@ -6,6 +6,7 @@ import type{Parish}from'../game/parish.ts'
 import{flame as fl,halo as hl,noiseGLSL as NG}from'../view/flame.ts'
 import type{WetFloor}from'../view/wetFloor.ts'
 import{block,doorPair,doorVisible,paving as pv,rail}from'./construction.ts'
+import{chapelRetroProps}from'./retroProps.ts'
 import{arch as A,archWall as AW,archY,lancet as ln,pier as pi,tile,wall as W}from'./masonry.ts'
 import{solid,tint,type Materials as Mt}from'./materials.ts'
 import{ball,batch,box,cylinder,grid,group as G,hoop,link,loft,mesh as ms,plate,ptLight as PL,sweep,tau,type Clock,type XYZ}from'./model.ts'
@@ -182,10 +183,11 @@ let rr=G(bd,0,0,11.5,PI),sn=tint(gl,0xbcc7d9),sm=bm(m,'sky',0xbad3ed,!1),sk=new 
 W(rr,t,19,13);[-1,0,1].map(i=>ln(G(rr,i*3,i?1.95:3.15),m,sn,1.23,3.8,2.26));altar(G(pl(0,10.6,2.91),0,0,9.34,PI),m,rs(173))
 batch(bd);fx.map(a=>batch(a[4]));sky.castShadow=sky.receiveShadow=!1;PL(s0,[0,3.1,9.4],0xffac5a,39,10)
 hl(s0,[0,1.3,-12.32],0x91c9ff,11,.39).scale.y=6;hl(s0,[0,.68,-17.6],0x9fcfff,14,.74).scale.y=4.7
+let cpProps=chapelRetroProps(G(host),m,clock)
 return{sources:src,update(tm:N,lg:N,cm:Point,hr:Point){
 let x0=cm.x/W0,z0=cm.z/L0,dx=hr.x/W0-x0,dz=hr.z/L0-z0,q=dx*dx+dz*dz
 fx.map(([ax,az,rd,rt])=>{let x=ax-x0,z=az-z0,u=clamp((x*dx+z*dz)/q,0,.93);rt.visible=hypot(x-u*dx,z-u*dz)>rd+(rt.visible?0:.17)})
-lt.map(([p,bs,sd])=>p.intensity=bs*(1+.09*sin(tm*12+sd)+.06*sin(tm*21-sd)));sm.color.copy(sk).multiplyScalar(.99+lg*1.7)
+lt.map(([p,bs,sd])=>p.intensity=bs*(1+.09*sin(tm*12+sd)+.06*sin(tm*21-sd)));sm.color.copy(sk).multiplyScalar(.99+lg*1.7);cpProps(tm)
 }}
 }
 export{E as eave,Q as ridge,cn as candles,br as brazier,sc as sconce,cr as cathedralRoof}

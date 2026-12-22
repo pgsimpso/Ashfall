@@ -10,11 +10,13 @@ type N=number; const { PI:P, abs:A, cos:C, hypot:H, min, sin:S }=Math, Z=(x:N)=>
 const { contact, duration } = actions.backstab
 export function createHound(scene: Object3D, m: Materials, clock: { value: number }, slot = 0) {
   const eye=m.eye.clone()
-  const { model:M, target, jaw, glass, flare:f0, tip, tail:{ flare:f1, tip:tt, bones:bn } }=hound(scene,{...m,eye},slot),
+  const { model:M, target, jaw, glass, flare:f0, tip, tail }=hound(scene,{...m,eye},slot),
+    { flare:f1, tip:tt, bones:bn }=tail,
     cl=new Color([0xffffff,0x98d5ff,0xff955e][slot]),pw=[M.left,M.right,...M.legs],
     pl=pw.map(()=>({x:0,z:0,y:0,s:0,p:0})),l=slot-1?1:-1,tm=[1,1.14,.87][slot],sq=tm**.5
   let pr:Duel|undefined,j:Attack|null=null,rz=0,V=0,r=0,T=0,fw=1,g=0,yc=0,k=0,v=0,an=0
-  return { model:M, target, update(d:Duel, ti:N, dt:N, et:N, f=d.foes[slot]) {
+  const houndModel=Object.assign(M,{jaw,tail})
+  return { model:houndModel, target, extinguish(life:N){eye.color.copy(m.eye.color).multiplyScalar(life);glass.color.copy(cl).multiplyScalar(life);f0.visible=f1.visible=false}, update(d:Duel, ti:N, dt:N, et:N, f=d.foes[slot]) {
     const { x, z, yaw:y, vx, vz, stun:su }=f
     if (d!==pr||d.worldResets!==rz) { pr=d; rz=d.worldResets; V=r=k=v=g=0; fw=1; yc=y; an=+f.alerted; j=null; pl.forEach(q=>q.p=0) }
     const t=ti*tm+slot*.637,dd=f.health<=0,I=dd||su>0

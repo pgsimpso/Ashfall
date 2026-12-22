@@ -4,8 +4,19 @@ const S:any={},{isInteger:I,isFinite:F}=Number,P='ashfall.',
 rd=(k:any)=>{try{return k in S?S[k]:localStorage.getItem(P+k)}catch{return null}},
 wr=(k:any,v:any)=>{const s=''+v;try{localStorage.setItem(P+k,s);delete S[k]}catch{S[k]=s}},
 rm=(k:string)=>{delete S[k];try{if(typeof localStorage.removeItem==='function')localStorage.removeItem(P+k);else localStorage.setItem(P+k,'')}catch{S[k]=null}}
-export const preferences={muted:rd('muted')=='true',reduced:(rd('reduced')??''+matchMedia('(prefers-reduced-motion: reduce)').matches)=='true',low:rd('low')=='true'},
-toggle=(k:keyof typeof preferences)=>wr(k,preferences[k]=!preferences[k]),
+export type RetroScale='480p'|'540p'|'720p'|'native'
+const scales:readonly RetroScale[]=['480p','540p','720p','native']
+const rdScale=():RetroScale=>{const v=rd('retroScale');return scales.includes(v as RetroScale)?v as RetroScale:'540p'}
+export const preferences={
+  muted:rd('muted')=='true',
+  reduced:(rd('reduced')??''+(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false))=='true',
+  low:rd('low')=='true',
+  dither:rd('dither')!=='false',
+  ragdolls:rd('ragdolls')!=='false',
+  retroScale:rdScale(),
+},
+toggle=(k:'muted'|'reduced'|'low'|'dither'|'ragdolls')=>wr(k,preferences[k]=!preferences[k]),
+cycleRetroScale=(dir=1)=>{const i=(scales.indexOf(preferences.retroScale)+dir+scales.length)%scales.length;return wr('retroScale',preferences.retroScale=scales[i]),preferences.retroScale},
 progress={get unlocked(){let l=1;while(+rd('best.'+l)!>0)l++;return l},get selected(){const n=+rd('selected')!;return I(n)&&n>0?Math.min(n,this.unlocked):1},set selected(n:number){wr('selected',n)}},
 record=(l:number,s:number,w:boolean)=>{const k='best.'+l,b=+rd(k)!||0;return w&&(!b||s<b)?(wr(k,s),{best:s,improved:b>0}):{best:b,improved:!1}},
 duration=(s:number)=>{const t=Math.round(s*10);return(t/600|0)+':'+((t%600)/10).toFixed(1).padStart(4,'0')},

@@ -42,10 +42,46 @@ export const tau=Math.PI*2,
   const l=new T.CatmullRomCurve3(ps),fr=l.computeFrenetFrames(n,!1)
   return mesh(p,grid(s,n,(u,v,q)=>{u*=tau;const j=R(v*n),t=v*(c-1),i=min(t|0,c-2),r=lerp(d[i],d[i+1],t-i)*(e?.(u,v)??1);l.getPointAt(v,q).addScaledVector(fr.normals[j],C(u)*r).addScaledVector(fr.binormals[j],S(u)*r)},!0),m)
  },
+ // Area-weighted vertex normals: large flat masonry/armor faces dominate bevel chamfers (mid-poly chiseled look).
+ weightedNormals=(g:B)=>{
+  const pos=g.attributes.position
+  if(!pos)return g
+  const idx=g.index,cnt=pos.count,acc=new Float32Array(cnt*3)
+  const a=new V3(),b=new V3(),c=new V3(),ab=new V3(),ac=new V3(),fn=new V3()
+  const triCount=idx?idx.count/3:cnt/3
+  for(let t=0;t<triCount;t++){
+   const i0=idx?idx.getX(t*3):t*3,i1=idx?idx.getX(t*3+1):t*3+1,i2=idx?idx.getX(t*3+2):t*3+2
+   a.fromBufferAttribute(pos,i0);b.fromBufferAttribute(pos,i1);c.fromBufferAttribute(pos,i2)
+   ab.subVectors(b,a);ac.subVectors(c,a);fn.crossVectors(ab,ac)
+   // Weight by face area (|ab x ac| = 2*area) squared mildly so flat faces dominate tight bevels.
+   const area=fn.length()
+   if(area>1e-10){
+    const w=area*Math.sqrt(area),nx=fn.x*w,ny=fn.y*w,nz=fn.z*w
+    acc[i0*3]+=nx;acc[i0*3+1]+=ny;acc[i0*3+2]+=nz
+    acc[i1*3]+=nx;acc[i1*3+1]+=ny;acc[i1*3+2]+=nz
+    acc[i2*3]+=nx;acc[i2*3+1]+=ny;acc[i2*3+2]+=nz
+   }
+  }
+  const nAttr=g.attributes.normal as T.BufferAttribute|undefined
+  if(nAttr&&nAttr.count===cnt){
+   for(let i=0;i<cnt;i++){
+    const x=acc[i*3],y=acc[i*3+1],z=acc[i*3+2],l=Math.hypot(x,y,z)
+    if(l>1e-10)nAttr.setXYZ(i,x/l,y/l,z/l)
+   }
+   nAttr.needsUpdate=!0
+  }else{
+   for(let i=0;i<cnt;i++){
+    const x=acc[i*3],y=acc[i*3+1],z=acc[i*3+2],l=Math.hypot(x,y,z)||1
+    acc[i*3]=x/l;acc[i*3+1]=y/l;acc[i*3+2]=z/l
+   }
+   g.setAttribute('normal',new T.Float32BufferAttribute(acc,3))
+  }
+  return g
+ },
  batch=(r:T.Group)=>{
   r.updateWorldMatrix(!0,!0)
   const v=r.matrixWorld.clone().invert(),p=new Map<M,B[]>()
-  r.traverse(n=>{if(n instanceof T.Mesh){const b=n.geometry.clone(),m=n.material,l=p.get(m);b.index||b.setIndex([...Array(b.attributes.position.count).keys()]);b.applyMatrix4(v.clone().multiply(n.matrixWorld));l?l.push(b):p.set(m,[b])}})
+  r.traverse(n=>{if(n instanceof T.Mesh){const b=n.geometry.clone(),m=n.material,l=p.get(m);b.index||b.setIndex([...Array(b.attributes.position.count).keys()]);b.applyMatrix4(v.clone().multiply(n.matrixWorld));weightedNormals(b);l?l.push(b):p.set(m,[b])}})
   r.clear()
   for(const[m,g]of p){const o=mesh(r,g[1]?mergeGeometries(g):g[0],m);o.castShadow=o.receiveShadow=!m.transparent&&m.type[4]!=='B'}
   return r

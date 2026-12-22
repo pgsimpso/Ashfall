@@ -122,5 +122,5 @@ export function createWatch(scene: Object3D, m: Materials, clock: { value: numbe
     for (let i=0;i<tabs.length;i++) { const {lower,upper}=lg[i],{y:a,z:b0}=v.copy(lower.position).applyQuaternion(upper.quaternion); tabs[i].rotation.x=L(X(.09,T(-b0-.025,-a)),-1.49,tuck) }
     return g.step
   }
-  return { model:V, target, update, get gait() { return g } }
+  return { model:Object.assign(V,{hem,tabs}), target, update, adjustWatch:adjust, get gait() { return g } }
 }

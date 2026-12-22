@@ -2,22 +2,23 @@ import {Euler,Quaternion as Q,SpotLight,Vector3 as V,type Group as G,type Scene}
 import {fiend} from '../art/fiend.ts'
 import type {Materials} from '../art/materials.ts'
 import {group} from '../art/model.ts'
-import type {Rig} from '../art/rig.ts'
 import {Duel,type Foe} from '../game/duel.ts'
 import {enemies as E,enemyIds,roadPack} from '../game/layout.ts'
 import {clamp as C,distance as D,lerp as L,ramp as R} from '../game/math.ts'
 import {attacks} from '../game/moves.ts'
 import type {Parish} from '../game/parish.ts'
 import type {Flight} from '../game/stairs.ts'
+import {preferences} from '../ui/preferences.ts'
 import {contactShadows} from './atmosphere.ts'
 import {FiendMotion} from './fiendMotion.ts'
 import {createHound} from './houndMotion.ts'
 import {createKeeper} from './keeperMotion.ts'
 import {enemyStairDrop,flightAt,grade as Y,houndSlope,pulse,type Gait} from './motion.ts'
+import {RagdollSystem,type RagdollModel} from './ragdoll.ts'
 import {createWatch} from './watchMotion.ts'
 type N = number
 type M = Actor['model']
-export interface Actor {gait?:Gait;model:Rig&{weapon:{tip:G}};target:G;visibilityChanged?(v:boolean):void;update(d:Duel,t:N,dt:N,e:N,f:Foe):N}
+export interface Actor {gait?:Gait;model:RagdollModel;target:G;adjustWatch?(y:N,w:N,light:N):void;extinguish?(life:N):void;visibilityChanged?(v:boolean):void;update(d:Duel,t:N,dt:N,e:N,f:Foe):N}
 const {abs:A,cos,hypot:H,max:X,min:I,PI,sin}=Math, PS=new WeakMap<M,{x:N;z:N;f:{y:N;z:N}[]}>(),
   [v0,v1,v2,...fp]=[...Array(7)].map(()=>new V()), [q0,...fq]=[...Array(5)].map(()=>new Q()), e0=new Euler(),
   wp=(o:G,v:V)=>o.getWorldPosition(v), wq=(o:G,q:Q)=>o.getWorldQuaternion(q), aq=(v:V,q:Q)=>v.applyQuaternion(q)
@@ -106,38 +107,69 @@ export function createEnemies(S:Scene,g:G,M:Materials,K:{value:N},P?:Parish) {
       const k=E[id].kind[0], a:Actor=k==='h'?createHound(S,M,K,l):k==='b'?createKeeper(S,M,K):k==='f'?mk():createWatch(S,M,K,k==='c')
       return {id,l,a,c:contactShadows(g,a.model,k==='b'?1.8:k==='f'?1.48:1,k==='h',P),settled:null as Foe|null,offset:0}
     })),
-    U:(Actor|undefined)[]=[], Z:N[]=[], O=P&&new SpotLight(0x6adaff,0,6.8,.39,.96,1.85)
+    U:(Actor|undefined)[]=[], Z:N[]=[], O=P&&new SpotLight(0x6adaff,0,6.8,.39,.96,1.85),
+    ragdolls=new RagdollSystem(!!P)
   let q=new Duel(1,'bell',void 0,[E.bell])
   O&&S.add(O,O.target)
   return (d:Duel,t:N,u:N,z:N)=>{
-    const h=d.hero, b=d.height(h), n=A(h.x)<15.5&&h.z>-38&&(h.z<0||!!P?.gates.doors)
+    const h=d.hero, b=d.height(h), n=A(h.x)<15.5&&h.z>-38&&(h.z<0||!!P?.gates.doors), useRagdoll=preferences.ragdolls
     // Outside the fight the Keeper is scenery, never an extra combat target.
     const bell=P?.file.fallen.bell
     if(q.fiend.home!==(bell??E.bell)){
       q=new Duel(1,'bell',void 0,[bell??E.bell])
       if(bell)Object.assign(q.fiend,{health:0,deathTime:10})
     }
+    if(useRagdoll)ragdolls.observeEvents(d)
+    else if(ragdolls.activeCount)ragdolls.clearAll()
     U.length=Z.length=d.foes.length; U.fill(void 0); Z.fill(0); O&&(O.intensity=0)
+    const ragEntries:Array<{key:string;entry:typeof cs[number];e:N;f:Foe}>=[]
     for (const entry of cs) {
-      const {id,l,a,c}=entry, w=id==='bell'&&d.inWorld, s=w?q:d, i=s.foes.findIndex(f=>f.id===id&&f.slot===l), f=s.foes[i], m=a.model, r=m.root,
+      const {id,l,a,c}=entry, key=id+':'+l, w=id==='bell'&&d.inWorld, s=w?q:d, i=s.foes.findIndex(f=>f.id===id&&f.slot===l), f=s.foes[i], m=a.model, r=m.root,
         legacy=d.inWorld&&(id==='bell'||id==='fiend')&&P?.file[id]&&!P.file.fallen[id],
         v=!!f&&!legacy&&(w?n:D(h,f)<44)
       v!==r.visible&&a.visibilityChanged?.(v)
+      if (!v && ragdolls.has(key) && (!f || f.health > 0)) ragdolls.release(key)
       if (r.visible=v) {
-        const e=f.deathTime+(w?0:z), y=s.height(f), settled=!f.health&&e>=2.4
-        // Freeze the finished pose. Its elevation still follows the player's moving origin.
-        if(!settled||entry.settled!==f){
-          r.rotation.x=0
-          const k=a.update(s,t,u,e,f)
-          entry.offset=s.inWorld?ground(m,f,y,u,e,a.gait):0
-          entry.settled=settled?f:null
-          if(!w&&f.health)Z[i]=k
+        const e=f.deathTime+(w?0:z), y=s.height(f)
+        if (f.health > 0 && ragdolls.has(key)) ragdolls.release(key)
+        // Havok-style ragdoll launch: strictly on fresh kills after hitStop clears & backstab pin releases (e < 0.25), preserving pre-settled saved/snapshot poses.
+        const canRagdoll = useRagdoll && !w && !f.health && f !== s.pinnedTarget && s.hitStop <= 0 && (ragdolls.has(key) || e < 0.25)
+        if (canRagdoll) {
+          if (!ragdolls.has(key)) ragdolls.spawn(key, m, f, y, t)
+          ragEntries.push({key, entry, e, f})
+          if (!w) U[i] = a
+        } else {
+          const settled=!f.health&&e>=2.4
+          // Freeze the finished pose. Its elevation still follows the player's moving origin.
+          if(!settled||entry.settled!==f){
+            r.rotation.x=0
+            const k=a.update(s,t,u,e,f)
+            entry.offset=s.inWorld?ground(m,f,y,u,e,a.gait):0
+            entry.settled=settled?f:null
+            if(!w&&f.health)Z[i]=k
+          }
+          if (useRagdoll && !w && (f.health > 0 || f === s.pinnedTarget)) ragdolls.recordLivingPose(key, m, f.kind, y, t)
+          r.position.y=y-b+entry.offset
+          if(!w)U[i]=a
+          O&&id==='east'&&([O,O.target].map((o,j)=>m.head.localToWorld(o.position.set(0,j?-1.59:.124,j?-3.12:-.215))),O.intensity=46*(f.health?1:1-R(0,.25,e)))
+          c()
         }
-        r.position.y=y-b+entry.offset
-        if(!w)U[i]=a
-        O&&id==='east'&&([O,O.target].map((o,j)=>m.head.localToWorld(o.position.set(0,j?-1.59:.124,j?-3.12:-.215))),O.intensity=46*(f.health?1:1-R(0,.25,e)))
+      } else {
+        c()
       }
-      c()
+    }
+    if (useRagdoll && ragdolls.activeCount > 0) {
+      ragdolls.step(u, P?.gates, h.x, b, h.z, H(h.vx, h.vz), h.action === 'roll')
+      for (const {key, entry, e, f} of ragEntries) {
+        ragdolls.syncVisual(key, b, t, entry.a.adjustWatch)
+        entry.a.extinguish?.(1 - R(0, .35, e))
+        if (O && entry.id === 'east') {
+          const m = entry.a.model
+          ;[O, O.target].map((o, j) => m.head.localToWorld(o.position.set(0, j ? -1.59 : .124, j ? -3.12 : -.215)))
+          O.intensity = 46 * (f.health ? 1 : 1 - R(0, .25, e))
+        }
+        entry.c()
+      }
     }
     return {active:U[d.foes.indexOf(d.fiend)],actors:U,steps:Z}
   }

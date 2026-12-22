@@ -3,32 +3,42 @@ import*as T from'three'
 type N=number
 type Z=string
 type S=T.MeshStandardMaterial
+const retroTiles=new Set(['ashlar','flagstone','slate','iron','basalt','ashlar-n','flagstone-n','slate-n','iron-n','basalt-n'])
 export const loadMaps=async()=>{
  const l=new T.TextureLoader(),m=new Map<Z,T.Texture>()
- await Promise.all(Object.entries(import.meta.glob<Z>(['../assets/*.webp','!../assets/equipment.webp','!../assets/print.webp'],{eager:true,query:'?url',import:'default'})).map(async([f,u])=>{
-  const n=f.slice(10,-5),t=await l.loadAsync(u);t.name=n;t.anisotropy=4
+ await Promise.all(Object.entries(import.meta.glob<Z>(['../assets/*.webp','!../assets/equipment.webp','!../assets/relics.webp','!../assets/print.webp'],{eager:true,query:'?url',import:'default'})).map(async([f,u])=>{
+  const n=f.slice(10,-5),t=await l.loadAsync(u);t.name=n
   if(!/-(n|height)$/.test(n))t.colorSpace='srgb'
-  if(n!=='angel'&&n!=='sky')t.wrapS=t.wrapT=1e3
+  if(n!=='angel'&&n!=='sky')t.wrapS=t.wrapT=T.RepeatWrapping
+  if(retroTiles.has(n)){
+   // Neo-retro PS2/early-PS3 crisp texel craft: sharp nearest magnification + mipmapped minification.
+   t.magFilter=T.NearestFilter
+   t.minFilter=T.LinearMipmapNearestFilter
+   t.anisotropy=2
+  }else{
+   t.anisotropy=4
+  }
   m.set(n,t)
  }))
  return(n:Z)=>{const t=m.get(n);if(!t)throw Error('Unknown texture '+n);return t}
 },
  glow=(c:N,b:N)=>new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(b),side:2}),
- solid=(c:N,roughness=.55,metalness=.02)=>new T.MeshStandardMaterial({color:c,roughness,metalness}),
+ // De-PBR base material: higher roughness floor, clamped metalness, restrained specular response.
+ solid=(c:N,roughness=.78,metalness=.06)=>new T.MeshStandardMaterial({color:c,roughness:Math.max(.52,roughness),metalness:Math.min(.48,metalness),envMapIntensity:.32}),
  materials=(map:Maps)=>{
   const I='iron',B='basalt',w=map(I).clone(),s=solid,g=glow,
    M=(c:N,r:N,m:N,nm:Z,q=1,o?:Partial<S>):S=>{const a=Object.assign(s(c,r,m),{normalMap:map(nm+'-n'),...o});return a.normalScale.setScalar(q),a},
-   t=(n:Z,c:N,r:N,m:N,q=1,nm=n)=>M(c,r,m,nm,q,{map:map(n)}),l=(c:N,r:N,q=.4,side:T.Side=0)=>M(c,r,.19,'grain',q,{roughnessMap:w,map:w,side})
+   t=(n:Z,c:N,r:N,m:N,q=1,nm=n)=>M(c,r,m,nm,q,{map:map(n)}),l=(c:N,r:N,q=.45,side:T.Side=0)=>M(c,r,.12,'grain',q,{roughnessMap:w,map:w,side})
   w.colorSpace='';w.needsUpdate=!0
   const r={
-   stone:t('ashlar',0xc0bdb7,.85,0,1.15),cut:t(I,0xbbb4aa,.79,.04,1.9,B),rock:t(B,0xe6edf7,.62,.21,.6),wood:t(I,0x905037,.68,.04),
-   iron:t(I,0xa5a9b4,.39,.68),steel:t(I,0xe7efff,.34,.64),bronze:M(0x997047,.41,.72,I),brass:M(0xd9a856,.33,.67,I),
-   black:s(0x151619,.48,.23),rubber:l(0x292729,1.48),coat:l(0x464545,1.12,.94,2),trim:l(0x665c54,1.32,.4,2),
-   hide:l(0x65402b,1.47),canvas:l(0x544e46,1.84,1.04),helm:l(0x393934,.96,.51),stripe:l(0xf5ce48,1.56),
-   tape:l(0xf3ecc7,1.42),glass:s(0x513314,.2,.68),armor:t(B,0xe6e6ef,.35,.52,.43),horn:t(I,0x8d8082,.48,.28,1.7),
-   ash:t(I,0x6e696d,.58,.08,.48,B),hot:g(0xff3806,1.65),heart:g(0xff821b,3.55),eye:g(0xffcc65,13),aqua:g(0x62d8ff,6),candle:g(0xffbb5f,7),map,
+   stone:t('ashlar',0xb5b2aa,.94,0,1.25),cut:t(I,0xa8a196,.88,.04,1.65,B),rock:t(B,0xcfd6df,.82,.12,.85),wood:t(I,0x7d4c37,.84,.04),
+   iron:t(I,0x8d929c,.62,.42,1.15),steel:t(I,0xc0c9d4,.56,.46,1.05),bronze:M(0x8a643d,.62,.44,I,1.05),brass:M(0xbd904a,.56,.46,I,1.0),
+   black:s(0x16171a,.76,.14),rubber:l(0x28272a,1.42),coat:l(0x414042,1.28,.88,2),trim:l(0x5e554c,1.38,.44,2),
+   hide:l(0x5c3a27,1.45),canvas:l(0x4e4942,1.76,.98),helm:l(0x363632,1.02,.56),stripe:l(0xd6b03e,1.52),
+   tape:l(0xd9d0ae,1.44),glass:s(0x483018,.48,.42),armor:t(B,0xc8c8d4,.6,.36,.62),horn:t(I,0x847674,.74,.16,1.55),
+   ash:t(I,0x645f64,.82,.06,.75,B),hot:g(0xff420a,1.55),heart:g(0xff821b,3.15),eye:g(0xffc966,11.5),aqua:g(0x58ccf2,5.4),candle:g(0xffb657,6.4),map,
   }
-  return r.armor.color.multiplyScalar(2),r
+  return r.armor.color.multiplyScalar(1.65),r
  }
 export function tint<K extends S|T.MeshBasicMaterial>(m:K,c?:N,p?:Partial<K>):K{const o=m.clone()as K;if(c!=null)o.color.set(c);return p?Object.assign(o,p):o}
 export type Maps=Awaited<ReturnType<typeof loadMaps>>

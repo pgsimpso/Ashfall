@@ -1,7 +1,7 @@
 import {still} from './duel.ts'
 import type {Command} from './moves.ts'
 import {Devices} from './devices.ts'
-export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'wipe'|'confirmWipe'|'next'|'previous'
+export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'retroScale'|'dither'|'ragdolls'|'lore'|'tabPrev'|'tabNext'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'wipe'|'confirmWipe'|'next'|'previous'
 const A:any='start,roll,heal,burst,burst,light,,heavy,,pause,,lock,use,mute,help,retry,pause'.split(','),
  C='Enter Space F Q - J - K - Escape - T E M H R P D A W S ARight ALeft AUp ADown SLeft SRight'.split(' '),
  {abs,hypot,max}=Math,pd=(e:any)=>e.preventDefault(),
@@ -35,10 +35,15 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
    if(e.repeat)return pd(e)
    if(!(e.target instanceof HTMLButtonElement))return pd(e),selection()?.click()
   }
+  if(ui.open){
+   if(c==='KeyL'){pd(e);if(!e.repeat)d('lore');return}
+   if(c==='KeyQ'||c==='BracketLeft'){pd(e);if(!e.repeat)d('tabPrev');return}
+   if(c==='KeyE'||c==='BracketRight'){pd(e);if(!e.repeat)d('tabNext');return}
+  }
   if(i<0||i<2&&e.target instanceof HTMLButtonElement)return
   pd(e)
   if(!e.repeat)ui.open&&i>20&&i<25?nav(i&2?-1:1)
-   :i<17?d(A[i]):(dn|=1<<i-17,(i<21||lk()&&i<25)&&d('move'))
+   :i<17?(!ui.open||i===9||i===13||i===14||i===15||i===16)&&d(A[i]):(dn|=1<<i-17,(i<21||lk()&&i<25)&&d('move'))
  })
  on(W,'keyup',e=>dn&=~(1<<ci(e.code)-17))
  on(W,'blur',clear)
@@ -90,6 +95,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
    gs=sp&&mv
    if(f&&ui.open){
     (b(12)||b(14))&&nav(-1); (b(13)||b(15))&&nav(1)
+    b(4)&&d('tabPrev'); b(5)&&d('tabNext'); b(2)&&d('lore')
     b(1)||b(9)?d(A[9]):b(0)&&selection()?.click()
    }else if(st){
     !act&&hypot(gr,gf)>.35&&d('move')

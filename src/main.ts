@@ -1,18 +1,19 @@
 import'./styles.css'
 import{createStage}from'./view/stage.ts'
 import{controls,type Request}from'./game/controls.ts'
-import{Duel}from'./game/duel.ts'
+import{Duel,still}from'./game/duel.ts'
 import{Parish}from'./game/parish.ts'
 import{tick}from'./game/moves.ts'
 import{hud}from'./ui/hud.ts'
-import{clearProgress,loadCase,progress,saveCase,toggle}from'./ui/preferences.ts'
+import{clearProgress,cycleRetroScale,loadCase,progress,saveCase,toggle}from'./ui/preferences.ts'
 import{sound}from'./audio/sound.ts'
-const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as const
+const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dither:'dither',ragdolls:'ragdolls'}as const
 ;(async()=>{
  const cv=D.querySelector('canvas')!,au=sound(),p=new URLSearchParams(L.search).has('duel')?undefined:new Parish(loadCase(),saveCase),st=await createStage(cv,p)
- let d=p?.duel??new Duel(progress.selected),on=!1,off=!1,dn=!!p?.file.bell,dr=!0,t=0,end=0,acc=0,pr=0
- const ok=()=>!off&&!dn&&!d.result,won=()=>d.result=='win'||(dn&&!d.result&&!!p?.file.bell),sw=()=>on&&ok()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
-  io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p),rm=()=>{off=!1;io.clear();ui.close()},
+ let d=p?.duel??new Duel(progress.selected),on=!1,menu=!1,dn=!!p?.file.bell,dr=!0,t=0,end=0,acc=0,pr=0
+ // Deliberate Dark Souls refusal to pause: menu open does NOT halt the world, enemies, physics, or audio!
+ const alive=()=>!dn&&!d.result,act=()=>!menu&&alive(),won=()=>d.result=='win'||(dn&&!d.result&&!!p?.file.bell),sw=()=>on&&act()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
+  io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p),rm=()=>{menu=!1;io.clear();ui.close()},
   play=(next:Duel)=>{d=next;end=acc=0;dn=false;on=true;rm();ui.releaseStick()},
   wipe=()=>{
    clearProgress()
@@ -25,16 +26,19 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
    p.respawn()
    play(p.duel)
   },
-  ps=(v:'pause'|'help')=>{if(ok()){io.clear();ui.releaseStick();ui.pause(on,v,p?.file.level??d.level);off=!0;au.sync(!0)}}
+  openMenu=(v:'pause'|'help')=>{if(alive()){io.clear();ui.releaseStick();ui.pause(on,v,p?.file.level??d.level,d);menu=!0}}
  function fn(a:Request){
-  const lv=ok()
+  const lv=act()
   if(a==='start'&&p&&won()&&ui.screen==='result')a='plus'
   if(a=='next'||a=='previous')sw()&&d.cycleTarget(a=='next'?1:-1)
   else if(a=='mode')L.search=p?'?duel':'?parish'
   else if(a=='use')p&&lv&&(on=!0,p.interact())
   else if(a=='lock')lv&&(d.locked?st.unlock(d):d.inWorld?p?.acquire():d.locked=!0)
   else if(a=='fullscreen')(D.fullscreenElement?D.exitFullscreen():D.documentElement.requestFullscreen()).catch(()=>ui.message('Fullscreen unavailable',t))
-  else if(a=='mute'||a=='quality'||a=='motion'){toggle(P[a]);if(a!='mute')st.resize();ui.settings();dr=!0}
+  else if(a=='retroScale'){cycleRetroScale(1);st.resize();ui.settings();dr=!0}
+  else if(a=='mute'||a=='quality'||a=='motion'||a=='dither'||a=='ragdolls'){toggle(P[a]);if(a!='mute')st.resize();ui.settings();dr=!0}
+  else if(a==='lore'){if(menu)ui.toggleLore()}
+  else if(a==='tabPrev'||a==='tabNext'){if(menu)ui.stepTab(a==='tabNext'?1:-1)}
   else if(p&&won()&&(!dn||ui.screen==='credits'||a==='retry')){
    // Don't let a queued retry bypass the ending or start another run.
    if(dn&&(a==='start'||a==='pause'))ui.back()
@@ -51,30 +55,43 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced'}as co
    if(p&&dn&&won()&&ui.screen==='result'){p.leaveBattle();play(p.duel)}
   }
   else if(a==='plus'||a==='beginPlus'){
-   if(a==='plus'&&p?.file.bell&&(dn||off))ui.page('plus')
+   if(a==='plus'&&p?.file.bell&&(dn||menu))ui.page('plus')
   }
   else if(a==='wipe'||a==='confirmWipe'){
-   if(a==='wipe'&&off)ui.page('wipe')
+   if(a==='wipe'&&menu)ui.page('wipe')
   }
-  else if(a=='pause'||a=='help'){off||dn?(a!='pause'&&a!=ui.screen?ui.page(a):!ui.back()&&off&&rm()):ps(a)}
-  else if(a=='retry')(off||dn||end>.72)&&rs(d.level)
+  else if(a=='pause'||a=='help'){menu||dn?(a!='pause'&&a!=ui.screen?ui.page(a):!ui.back()&&menu&&rm()):openMenu(a)}
+  else if(a=='retry')(menu||dn||end>.72)&&rs(d.level)
   else if(a=='move')lv&&(on=!0)
-  else if(a=='start')dn?rs(+won()+d.level):p&&on&&!off?p.interact():!p&&off&&ui.choice!=d.level?rs(ui.choice):(off&&rm(),on=!0)
+  else if(a=='start')dn?rs(+won()+d.level):p&&on&&!menu?p.interact():!p&&menu&&ui.choice!=d.level?rs(ui.choice):(menu&&rm(),on=!0)
+  else if(a==='heal'&&menu&&alive()){on=!0;(p??d).command('heal');if(p)d=p.duel}
   else if(lv){on=!0;(p??d).command(a);if(p)d=p.duel}
-  if(!off)au.sync(!on)
+  // Keep exploration/combat audio live even while rummaging in the pack menu!
+  au.sync(!on&&!menu)
  }
- const b=()=>on&&ps('pause');addEventListener('blur',b);addEventListener('resize',()=>{dr=!0});D.addEventListener('visibilitychange',()=>D.hidden&&b())
+ // Only clear held movement inputs on blur; never freeze or pause the world behind a sanctuary screen.
+ addEventListener('blur',()=>io.clear())
+ addEventListener('resize',()=>{dr=!0})
  function fr(now:number){
-  ui.device(io.poll(on&&!off,d.canSprint))
-  if(on||dr||now-pr>=15.5){
+  ui.device(io.poll(on&&!menu,d.canSprint))
+  if(on||menu||dr||now-pr>=15.5){
    const dt=Math.max(0,Math.min(.067,(now-pr)*.001));pr=now
-   if(!off&&!dn){
-    t+=dt;const a=io.look(dt),mv=io.move();(p??d).look(a.yaw,a.pitch)
-    if(d.result)end+=dt
-    else if(on){acc+=dt;for(;acc>=tick;acc-=tick){(p??d).step(mv);if(p)d=p.duel}}
-    const s=st.draw(d,t,dt,end);if(on)au.update(d,s.hero,s.fiend,p)
-    ui.update(d,t,on,s.target,s.pack,sw(),mv);d.events.length=0;if(p)p.signals.length=0
-    if(end>=(won()?2.41:1.68)){dn=!0;ui.finish(d)}
+   if(!dn){
+    t+=dt
+    const a=menu?{yaw:0,pitch:0}:io.look(dt),mv=menu?still:io.move()
+    if(!menu)(p??d).look(a.yaw,a.pitch)
+    if(d.result){
+     if(menu)rm()
+     end+=dt
+    }else if(on){
+     // World keeps ticking at 120 Hz even while the translucent Dark Souls menu is open!
+     acc+=dt;for(;acc>=tick;acc-=tick){(p??d).step(mv);if(p)d=p.duel}
+    }
+    const s=st.draw(d,t,dt,end)
+    if(on)au.update(d,s.hero,s.fiend,p)
+    ui.update(d,t,on,s.target,s.pack,sw(),mv)
+    d.events.length=0;if(p)p.signals.length=0
+    if(end>=(won()?2.41:1.68)){dn=!0;if(menu)rm();ui.finish(d)}
    }else if(dr)st.draw(d,t,0,end)
    dr=!1
   }

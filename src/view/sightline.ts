@@ -28,6 +28,8 @@ const W = [
 ].map(box),
   [D,G,V] = [[-2.42,2.42,-.22,.22],[14.49,14.92,-44.31,-39.69],[-3,3,-8.72,-7.71]].map(box),
   ry = new Ray(), ln = new V3(), ht = new V3(), fw = new V3()
+export const staticBoxes = W
+export const gateBoxes = { doors: D, sluice: G, veil: V }
 export class Sightline {
   private s: Record<string,N> = { b:0 }
   adjust(c: PerspectiveCamera, h: Point, y: N, g: GateState, dt: N, lk?: Opponent) {
