@@ -18,7 +18,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
   // primary action as selected for both confirmation and the first D-pad step.
   selection=(n=0)=>{
    const buttons=[...ui.querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled)
-   const current=buttons.find(b=>b===D.activeElement)??buttons.find(b=>b.autofocus)
+   const current=buttons.find(b=>b===D.activeElement)??buttons.find(b=>b.autofocus)??buttons[0]
    return current&&buttons.at((buttons.indexOf(current)+n)%buttons.length)
   },
   nav=(n:number)=>selection(n)?.focus(),

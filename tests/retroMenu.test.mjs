@@ -168,3 +168,38 @@ test('sallet Equip Weight row updates dynamically as Evidence relics are collect
   const focusRow = lantern.stats(undefined, undefined).find(s => s.liveKey === 'fp')
   assert.equal(focusRow.value, '2.0 / 2.0')
 })
+
+test('Dark Souls menu focus restoration falls back cleanly when the previously focused button becomes disabled', () => {
+  class FakeHTMLElement {
+    constructor(dataset = {}, disabled = false) {
+      this.dataset = dataset
+      this.disabled = disabled
+      this.focused = false
+    }
+    focus() {
+      this.focused = true
+      document.activeElement = this
+    }
+  }
+  globalThis.HTMLElement = FakeHTMLElement
+  const prevDrinkBtn = new FakeHTMLElement({ dsUse: 'heal' }, false)
+  const disabledDrinkBtn = new FakeHTMLElement({ dsUse: 'heal' }, true)
+  const fallbackSlot = new FakeHTMLElement({ dsItem: 'axe' }, false)
+  const root = {
+    innerHTML: '',
+    contains: el => el === prevDrinkBtn,
+    addEventListener: () => {},
+    querySelector: sel => {
+      if (sel === '[data-ds-use="heal"]') return disabledDrinkBtn
+      if (sel.includes('[autofocus]:not(:disabled)')) return fallbackSlot
+      return null
+    },
+    querySelectorAll: () => [],
+  }
+  globalThis.document = { activeElement: prevDrinkBtn, fullscreenEnabled: false, getElementById: () => null }
+  const menu = createDarkSoulsMenu(root, '', () => {}, () => {}, () => 1, () => 1, () => true)
+  menu.toggleLore()
+  assert.equal(disabledDrinkBtn.focused, false)
+  assert.equal(fallbackSlot.focused, true)
+  assert.equal(document.activeElement, fallbackSlot)
+})

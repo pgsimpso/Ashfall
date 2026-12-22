@@ -76,6 +76,54 @@ test('A falls back to the primary action, while D-pad and focus preserve a delib
   assert.equal(clicks.at(-1), 'primary')
 })
 
+test('D-pad and A fall back to the first visible enabled button when a menu tab has no autofocus button', () => {
+  const { panel, clicks, press } = menu()
+  const first = { offsetWidth: 100, focus() { document.activeElement = this }, click() { clicks.push('first') } }
+  const second = { offsetWidth: 100, focus() { document.activeElement = this }, click() { clicks.push('second') } }
+  const disabled = { offsetWidth: 100, disabled: true, focus() { document.activeElement = this }, click() { clicks.push('disabled') } }
+  panel.querySelectorAll = () => [disabled, first, second]
+  document.activeElement = panel
+  press(15)
+  assert.equal(document.activeElement, second)
+  press(0)
+  assert.deepEqual(clicks, ['second'])
+  document.activeElement = panel
+  press(0)
+  assert.deepEqual(clicks, ['second', 'first'])
+})
+
+test('non-standard pads and truncated button/axis arrays do not break standard controller polling', () => {
+  const { input, pad, pads, requests } = setup()
+  const nonStandard = {
+    id: 'Generic DirectInput Pad',
+    mapping: '',
+    connected: true,
+    axes: [1, -1],
+    buttons: [{ pressed: true }],
+  }
+  const shortStandard = {
+    id: 'Compact Standard Pad',
+    mapping: 'standard',
+    connected: true,
+    axes: [0.9, -0.5],
+    buttons: Array.from({ length: 6 }, () => ({ pressed: false })),
+  }
+  pads[0] = nonStandard
+  pads[1] = shortStandard
+  shortStandard.buttons[5].pressed = true
+  assert.equal(input.poll(true), 'xbox')
+  assert.deepEqual(requests, ['light'])
+  assert.deepEqual(input.move(), { ...still, right: 0.9, forward: 0.5 })
+
+  // Disconnecting the compact pad and switching to the full pad stays clean.
+  shortStandard.connected = false
+  assert.equal(input.poll(true), 'keyboard')
+  pads[1] = pad
+  pad.buttons[1].pressed = true
+  assert.equal(input.poll(true), 'xbox')
+  assert.deepEqual(requests, ['light', 'roll'])
+})
+
 test('a transient gamepad error while away or just after return does not disable A or Menu', () => {
   const { clicks, input, press, pads, requests } = menu()
   document.hasFocus = () => false

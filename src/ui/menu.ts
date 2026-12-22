@@ -45,6 +45,7 @@ export function createDarkSoulsMenu(
   getCurrentLevel: () => number,
   isInCampaign: () => boolean,
   pa?: Parish,
+  onRender?: () => void,
 ) {
   const state: DarkSoulsMenuState = {
     tab: 'equipment',
@@ -455,11 +456,13 @@ export function createDarkSoulsMenu(
 
     // Restore focus seamlessly across DOM re-renders (never dropping focus to body or jumping to Close Pack!)
     if (hadFocusInside || preferredFocus) {
+      const preferred = restoreSel ? root.querySelector<HTMLButtonElement>(restoreSel) : null
       const target =
-        (restoreSel ? root.querySelector<HTMLButtonElement>(restoreSel) : null) ??
+        (preferred && !preferred.disabled ? preferred : null) ??
         root.querySelector<HTMLButtonElement>('[autofocus]:not(:disabled), .ds-slot.sel:not(:disabled), .ds-cell.sel:not(:disabled), .ds-tab.on')
       if (target && !target.disabled) target.focus({ preventScroll: true })
     }
+    onRender?.()
   }
 
   /** Fast DOM text update while menu is open so live combat vitals tick without resetting focus! */
@@ -537,10 +540,10 @@ export function createDarkSoulsMenu(
     state,
     render,
     tickLive,
-    openTab(tab: MenuTab, sysSub?: SystemSub) {
+    openTab(tab: MenuTab, sysSub?: SystemSub, d?: Duel) {
       state.tab = tab
       if (sysSub) state.sysSub = sysSub
-      render(undefined, `[data-ds-tab="${state.tab}"]`)
+      render(d, `[data-ds-tab="${state.tab}"]`)
     },
     stepTab(dir: number) {
       const i = (TABS.indexOf(state.tab) + dir + TABS.length) % TABS.length
@@ -552,8 +555,8 @@ export function createDarkSoulsMenu(
       const keep = focusSelectorOf(document.activeElement) ?? `[data-ds-item="${state.selectedId}"]`
       render(undefined, keep)
     },
-    refresh() {
-      render()
+    refresh(d?: Duel) {
+      render(d)
     },
   }
 }

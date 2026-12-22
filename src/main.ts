@@ -12,7 +12,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
  const cv=D.querySelector('canvas')!,au=sound(),p=new URLSearchParams(L.search).has('duel')?undefined:new Parish(loadCase(),saveCase),st=await createStage(cv,p)
  let d=p?.duel??new Duel(progress.selected),on=!1,menu=!1,dn=!!p?.file.bell,dr=!0,t=0,end=0,acc=0,pr=0
  // Deliberate Dark Souls refusal to pause: menu open does NOT halt the world, enemies, physics, or audio!
- const alive=()=>!dn&&!d.result,act=()=>!menu&&alive(),won=()=>d.result=='win'||(dn&&!d.result&&!!p?.file.bell),sw=()=>on&&act()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
+ const alive=()=>!dn&&!d.result,act=()=>!menu&&alive(),liveMenu=()=>menu||(dn&&ui.screen==='help'),won=()=>d.result=='win'||(dn&&!d.result&&!!p?.file.bell),sw=()=>on&&act()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
   io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p),rm=()=>{menu=!1;io.clear();ui.close()},
   play=(next:Duel)=>{d=next;end=acc=0;dn=false;on=true;rm();ui.releaseStick()},
   wipe=()=>{
@@ -37,8 +37,8 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
   else if(a=='fullscreen')(D.fullscreenElement?D.exitFullscreen():D.documentElement.requestFullscreen()).catch(()=>ui.message('Fullscreen unavailable',t))
   else if(a=='retroScale'){cycleRetroScale(1);st.resize();ui.settings();dr=!0}
   else if(a=='mute'||a=='quality'||a=='motion'||a=='dither'||a=='ragdolls'){toggle(P[a]);if(a!='mute')st.resize();ui.settings();dr=!0}
-  else if(a==='lore'){if(menu)ui.toggleLore()}
-  else if(a==='tabPrev'||a==='tabNext'){if(menu)ui.stepTab(a==='tabNext'?1:-1)}
+  else if(a==='lore'){if(liveMenu())ui.toggleLore()}
+  else if(a==='tabPrev'||a==='tabNext'){if(liveMenu())ui.stepTab(a==='tabNext'?1:-1)}
   else if(p&&won()&&(!dn||ui.screen==='credits'||a==='retry')){
    // Don't let a queued retry bypass the ending or start another run.
    if(dn&&(a==='start'||a==='pause'))ui.back()
@@ -58,12 +58,12 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
    if(a==='plus'&&p?.file.bell&&(dn||menu))ui.page('plus')
   }
   else if(a==='wipe'||a==='confirmWipe'){
-   if(a==='wipe'&&menu)ui.page('wipe')
+   if(a==='wipe'&&liveMenu())ui.page('wipe')
   }
   else if(a=='pause'||a=='help'){menu||dn?(a!='pause'&&a!=ui.screen?ui.page(a):!ui.back()&&menu&&rm()):openMenu(a)}
   else if(a=='retry')(menu||dn||end>.72)&&rs(d.level)
   else if(a=='move')lv&&(on=!0)
-  else if(a=='start')dn?rs(+won()+d.level):p&&on&&!menu?p.interact():!p&&menu&&ui.choice!=d.level?rs(ui.choice):(menu&&rm(),on=!0)
+  else if(a=='start')dn?rs(!p&&ui.screen==='help'?ui.choice:+won()+d.level):p&&on&&!menu?p.interact():!p&&menu&&ui.choice!=d.level?rs(ui.choice):(menu&&rm(),on=!0)
   else if(a==='heal'&&menu&&alive()){on=!0;(p??d).command('heal');if(p)d=p.duel}
   else if(lv){on=!0;(p??d).command(a);if(p)d=p.duel}
   // Keep exploration/combat audio live even while rummaging in the pack menu!

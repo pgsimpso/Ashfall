@@ -79,40 +79,44 @@ pl:any=E('panel'),pm:any=E('p'),panelBox=G('#panel .A'),H=(e:any,v:any)=>(e.hidd
 lb=us.lastChild,rc:any=re.firstChild,
 credits=E('credits'),restart=E('restart'),wipeMsg=E('wipe'),cycle=E('cycle'),axe=G('.w'),device=hints()
 let creditTimer:number|undefined
-let bars:any[]=[],ch=1,cu=1,ic=!1,wn=!1,nl=1,sc:Pg='pause',og:Pg|null=null,pt:number|null=null,ex=0,du=0,ac=0,pd:any,rt:any
+let bars:any[]=[],ch=1,cu=1,ic=!1,wn=!1,nl=1,sc:Pg='pause',pt:number|null=null,ex=0,du=0,ac=0,pd:any,ld:Duel|undefined,rt:any
+const backStack:Pg[]=[]
 const selectVigil=(delta:number)=>{
  if(pa)return
  const la=progress.unlocked
  ch=ch+delta<1?la:ch+delta>la?1:ch+delta
 }
-const dsMenu=createDarkSoulsMenu(dsRoot,controlsHtml,dp,selectVigil,()=>ch,()=>cu,()=>ic,pa)
+const dsMenu=createDarkSoulsMenu(dsRoot,controlsHtml,dp,selectVigil,()=>ch,()=>cu,()=>ic,pa,()=>device.sync(dsRoot))
 const settings=()=>{
 const m=pf.muted,t=m?'Enable sound (M)':'Mute (M)',i=m?'a0':'a1',fe=D.fullscreenElement
 ib(sn,t,i);cl(BD,'Z',pf.reduced)
 H(fs,!D.fullscreenEnabled);ib(fs,(fe?'Exit':'Enter')+' fullscreen',fe?'f0':'f1')
-if(pl.open&&(sc==='pause'||sc==='help'))dsMenu.refresh()
+if(pl.open&&(sc==='pause'||sc==='help'))dsMenu.refresh(ld)
 },
 ready=()=>{cl(BD,'Q',!!pa);if(pa){tx(G('.z b'),'Explore')}E('loading').remove();H(ui,!1);settings()},
 message=(t:S,n:number,s=1.4)=>{ex=n+s;tx(nt,t)},
-close=()=>{delete BD.dataset.d;sc='pause';cl(pl,'ds-live',false);pl.close();H(ui,!1);(D.activeElement as any)?.blur?.()},
+close=()=>{delete BD.dataset.d;sc='pause';backStack.length=0;cl(pl,'ds-live',false);pl.close();H(ui,!1);(D.activeElement as any)?.blur?.()},
 nextRun=()=>pa&&pa.file.level>1?'Start NG+'+pa.file.level:'New Game Plus',
-page=(v:Pg)=>{
+page=(v:Pg,fromBack=false)=>{
 clearTimeout(creditTimer)
 const complete=pa&&wn
 const liveMenu=v==='pause'||v==='help'
-og=(v==='plus'||v==='wipe')&&pl.open?sc:null
+if(!fromBack){
+ if((v==='plus'||v==='wipe'||(v==='help'&&sc==='result'))&&pl.open)backStack.push(sc)
+ else backStack.length=0
+}
 sc=v;pl.dataset.p=v
 cl(pl,'ds-live',liveMenu)
 if(liveMenu){
  H(panelBox,true);H(dsRoot,false)
  cl(pl,'d',false);cl(pl,'complete',false)
- if(v==='help')dsMenu.openTab('system','controls')
- else dsMenu.refresh()
+ if(!fromBack&&v==='help')dsMenu.openTab('system','controls',ld)
+ else dsMenu.refresh(ld)
  // Deliberate Dark Souls refusal to pause: open non-modal over live world, keep HUD quiet but alive.
  H(ui,false)
  if(pl.open)pl.close()
  pl.show()
- ;(dsRoot.querySelector<HTMLElement>('[autofocus],button')??dsRoot).focus({preventScroll:!0})
+ ;(dsRoot.querySelector<HTMLElement>('[autofocus]:not(:disabled)')??dsRoot.querySelector<HTMLElement>('button:not(:disabled)')??dsRoot).focus({preventScroll:!0})
  pl.scrollTop=0
  return
 }
@@ -143,10 +147,16 @@ if(pl.open)pl.close()
 pl.showModal()
 pm.focus({preventScroll:!0});pl.scrollTop=0
 },
-back=()=>sc==='credits'?(page('result'),true):og?(page(og),true):false,
-reset=()=>{clearTimeout(creditTimer);wn=false;ic=false;ch=cu=1;og=null;pd=undefined;rt=undefined;tx(nt,'');tx(dm,'');ex=du=ac=0},
-pause=(a:boolean,v:'pause'|'help',l:number,d?:Duel)=>{ic=a;cu=ch=l;og=null;if(d)dsMenu.render(d);page(v)},
+back=():boolean=>{
+if(sc==='credits'){backStack.length=0;page('result',true);return true}
+const prev=backStack.pop()
+if(prev){page(prev,true);return true}
+return false
+},
+reset=()=>{clearTimeout(creditTimer);wn=false;ic=false;ch=cu=1;backStack.length=0;pd=undefined;ld=undefined;rt=undefined;tx(nt,'');tx(dm,'');ex=du=ac=0},
+pause=(a:boolean,v:'pause'|'help',l:number,d?:Duel)=>{ic=a;cu=ch=l;backStack.length=0;if(d)ld=d;page(v)},
 finish=(d:Duel,restored=false)=>{
+ld=d;cu=ch=pa?.file.level??d.level;ic=!restored
 wn=restored||d.result=='win';nl=d.level+1;const{best:b0,improved:im}=rt??{best:0,improved:!1},f=pa?.file,s=d.stats
 const ss=f?[['Time',dr(f.elapsed)],['Deaths',f.deaths],wn?['Evidence',pa!.clueCount+'/3']:['Lantern',pa!.rested]]
 :[['Time',dr(d.elapsed)],['Dodges',s.dodges],b0?[im?'Record':'Best',dr(b0)]:['Hits',s.hits]]
@@ -154,6 +164,7 @@ rc.innerHTML=ss.map(([k,v])=>`<div><strong>${v}</strong><span>${k}</span></div>`
 page(pa&&wn&&!restored?'credits':'result')
 },
 update=(d:Duel,t:number,a:boolean,aim:Pt,mks:Pt[],cs:boolean,move:Move)=>{
+ld=d
 const{hero:h,fiend:fi,inWorld:iw0,locked:lo,result:r0,level:lv}=d
 if(r0=='lose'&&!BD.dataset.d){if(pl.open&&(sc==='pause'||sc==='help'))close();BD.dataset.d=EP}
 if(pa&&r0==='win')return H(ui,true)
