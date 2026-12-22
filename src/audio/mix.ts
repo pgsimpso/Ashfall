@@ -39,6 +39,8 @@ const M = Math, no = () => {},
     win: 'c7.24 9.93 .5 .83;b196 .13 .46;b261.63 .1 1;b392 .053 1.54',
   }
 
+export type MenuSfx = 'cursor' | 'confirm' | 'cancel' | 'tab'
+
 export interface SoundEnv {
   AudioContext?: typeof AudioContext
   window?: Pick<Window, 'addEventListener' | 'removeEventListener'>
@@ -291,6 +293,68 @@ function createMix(sc: Promise<ArrayBuffer | null>, Ctor: typeof AudioContext, p
     }
   }
 
+  let uiRev: GainNode | undefined
+  const uiVoice = (t: N, dur: N, v: N, atk = .003) => {
+    const n = g(0)
+    n.gain[sv](0, t).linearRampToValueAtTime(v, t + atk)[er](.0001, t + dur)
+    to(n, m)
+    if (!uiRev) { uiRev = g(.16); to(uiRev, hl) }
+    to(n, uiRev)
+    return n
+  }
+  const uiNoise = (f0: N, f1: N, v: N, dur: N, delay = 0, qVal = 1.4) => {
+    const t = t0() + delay, k = x.createBufferSource(), q = x.createBiquadFilter()
+    k.buffer = ns; q.type = 'bandpass'
+    if (q.Q) q.Q.value = qVal
+    q.frequency[sv](f0, t)[er](M.max(40, f1), t + dur)
+    to(k, q, uiVoice(t, dur, v, M.min(.006, dur * .15)))
+    k.start(t, 0, dur)
+  }
+  const uiTone = (f0: N, f1: N, v: N, dur: N, delay = 0, periodic = true) => {
+    const t = t0() + delay, o = x.createOscillator()
+    if (periodic) o.setPeriodicWave(pw)
+    o.frequency[sv](f0, t)
+    if (f1 !== f0) o.frequency[er](M.max(24, f1), t + dur * .75)
+    to(o, uiVoice(t, dur, v, .003))
+    o.start(t)
+    o.stop(t + dur)
+  }
+  const playMenuCue = (kind: MenuSfx) => {
+    if (kind === 'cursor') {
+      // Crisp metallic/stone tick
+      uiNoise(1920, 960, .24, .032, 0, 2.6)
+      uiTone(560, 270, .085, .036, 0, true)
+    } else if (kind === 'confirm') {
+      // Heavy mechanical clink / iron bolt thud
+      uiTone(128, 52, .24, .145, 0, true)
+      uiNoise(1480, 420, .28, .072, 0, 1.8)
+      uiTone(622, 598, .078, .185, .006, false)
+      uiTone(1249, 1180, .038, .125, .008, false)
+    } else if (kind === 'cancel') {
+      // Low dull stone/iron scrape
+      uiNoise(460, 140, .30, .138, 0, 1.5)
+      uiTone(144, 68, .14, .126, .004, true)
+    } else {
+      // Parchment / metal folio shift
+      uiNoise(2450, 1100, .20, .092, 0, 1.9)
+      uiNoise(760, 380, .15, .085, .012, 1.4)
+      uiTone(320, 435, .068, .065, .008, true)
+    }
+  }
+  const menu = (kind: MenuSfx) => {
+    if (prefs.muted || hidden) return
+    if (x.state !== 'running') {
+      const p = Promise.resolve(x.resume())
+      if ((x.state as AudioContextState) !== 'running') {
+        p.then(() => {
+          if (!prefs.muted && !hidden && x.state === 'running') playMenuCue(kind)
+        }).catch(no)
+        return
+      }
+    }
+    playMenuCue(kind)
+  }
+
   return {
     syn(off: boolean) {
       if (off) {
@@ -328,6 +392,7 @@ function createMix(sc: Promise<ArrayBuffer | null>, Ctor: typeof AudioContext, p
     dispose() {
       x.removeEventListener?.('statechange', onStateChange)
     },
+    menu,
     up,
   }
 }
@@ -375,6 +440,12 @@ export function createSound(loadSample: () => Promise<ArrayBuffer | null>, env: 
       paused = off
       if (!off) ensure()
       m?.syn(off)
+    },
+    menu(kind: MenuSfx) {
+      if (prefs.muted || doc?.hidden) return
+      const mix = ensure()
+      mix?.unlock()
+      mix?.menu(kind)
     },
     update: (...a: Parameters<Mix['up']>) => {
       if (!paused && !prefs.muted) ensure()

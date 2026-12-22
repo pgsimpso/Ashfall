@@ -1,7 +1,7 @@
 import {still} from './duel.ts'
 import type {Command} from './moves.ts'
 import {Devices} from './devices.ts'
-export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'retroScale'|'dither'|'ragdolls'|'lore'|'tabPrev'|'tabNext'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'wipe'|'confirmWipe'|'next'|'previous'
+export type Request=Command|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'retroScale'|'dither'|'ragdolls'|'lore'|'tabPrev'|'tabNext'|'catPrev'|'catNext'|'compact'|'explain'|'menuUp'|'menuDown'|'menuLeft'|'menuRight'|'menuConfirm'|'menuCancel'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'wipe'|'confirmWipe'|'next'|'previous'
 const A:any='start,roll,heal,burst,burst,light,,heavy,,pause,,lock,use,mute,help,retry,pause'.split(','),
  C='Enter Space F Q - J - K - Escape - T E M H R P D A W S ARight ALeft AUp ADown SLeft SRight'.split(' '),
  {abs,hypot,max}=Math,pd=(e:any)=>e.preventDefault(),
@@ -16,13 +16,24 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
   clear=()=>{dn=dr=tp=px=py=sx=sy=0; Object.assign(an,still); rst()},
   // Clicking the backdrop can focus the dialog instead of a button. Treat its
   // primary action as selected for both confirmation and the first D-pad step.
+  strictLive=()=>ui.open&&!!ui.classList?.contains('ds-live'),
+  liveMenu=()=>ui.open&&(!ui.classList||ui.classList.contains('ds-live')),
   selection=(n=0)=>{
    const buttons=[...ui.querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled)
    const current=buttons.find(b=>b===D.activeElement)??buttons.find(b=>b.autofocus)??buttons[0]
    return current&&buttons.at((buttons.indexOf(current)+n)%buttons.length)
   },
   nav=(n:number)=>selection(n)?.focus(),
-  restore=()=>{if(ui.open)selection()?.focus({preventScroll:true})},
+  restore=()=>{
+   if(!ui.open)return
+   if(strictLive()){
+    const ex=ui.querySelector?.<HTMLElement>('.ds-shell.ds-explaining .ds-ex-item.ex-on')
+    if(ex){ex.focus({preventScroll:true});return}
+    const ae=D.activeElement as HTMLElement|null
+    if(ae&&ae!==ui&&ae.dataset?.dsExplainIdx!==undefined)return
+   }
+   selection()?.focus({preventScroll:true})
+  },
   h=(i:any)=>dn>>i&1,k=(i:any)=>h(i)||(lk()?h(i+4):0)
  let dn=0,gr=0,gf=0,gs=false,sp=false,fl=false,lw=-1/0,retryAt=0,
   dr:any,tp:any,px=0,py=0,sx=0,sy=0
@@ -30,14 +41,25 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
   if(e.altKey||e.metaKey||e.ctrlKey)return
   use(); const c=e.code,i=ci(c)
   if(c==='Tab'&&!ui.open&&sw())return pd(e),e.repeat||cy(+!e.shiftKey)
+  if(strictLive()){
+   if(c==='Tab'||c==='KeyV'){pd(e);if(!e.repeat)d('compact');return}
+   if(c==='KeyH'){pd(e);if(!e.repeat)d('explain');return}
+   if(c==='BracketLeft'){pd(e);if(!e.repeat)d('catPrev');return}
+   if(c==='BracketRight'){pd(e);if(!e.repeat)d('catNext');return}
+   if(c==='ArrowUp'||c==='KeyW'){pd(e);if(!e.repeat)d('menuUp');return}
+   if(c==='ArrowDown'||c==='KeyS'){pd(e);if(!e.repeat)d('menuDown');return}
+   if(c==='ArrowLeft'||c==='KeyA'){pd(e);if(!e.repeat)d('menuLeft');return}
+   if(c==='ArrowRight'||c==='KeyD'){pd(e);if(!e.repeat)d('menuRight');return}
+   if(e.key==='Enter'||c==='NumpadEnter'||c==='Space'){pd(e);if(!e.repeat)d('menuConfirm');return}
+   if(c==='Escape'||c==='Backspace'){pd(e);if(!e.repeat)d('menuCancel');return}
+  }
   // Holding confirm must not activate a second button when a menu changes.
   if(ui.open&&(e.key==='Enter'||c==='Space')){
    if(e.repeat)return pd(e)
    if(!(e.target instanceof HTMLButtonElement))return pd(e),selection()?.click()
   }
-  const liveMenu=()=>ui.open&&(!ui.classList||ui.classList.contains('ds-live'))
   if(liveMenu()){
-   if(c==='KeyL'){pd(e);if(!e.repeat)d('lore');return}
+   if(c==='KeyL'||c==='KeyF'){pd(e);if(!e.repeat)d('lore');return}
    if(c==='KeyQ'||c==='BracketLeft'){pd(e);if(!e.repeat)d('tabPrev');return}
    if(c==='KeyE'||c==='BracketRight'){pd(e);if(!e.repeat)d('tabNext');return}
   }
@@ -96,9 +118,16 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
    sp=st&&run&&(b(10)?ch||!sp:!ch&&sp&&(mv||!gs))
    gs=sp&&mv
    if(f&&ui.open){
-    (b(12)||b(14))&&nav(-1); (b(13)||b(15))&&nav(1)
-    if(!ui.classList||ui.classList.contains('ds-live')){b(4)&&d('tabPrev'); b(5)&&d('tabNext'); b(2)&&d('lore')}
-    b(1)||b(9)?d(A[9]):b(0)&&selection()?.click()
+    if(strictLive()){
+     b(12)&&d('menuUp'); b(13)&&d('menuDown'); b(14)&&d('menuLeft'); b(15)&&d('menuRight')
+     b(4)&&d('tabPrev'); b(5)&&d('tabNext'); b(6)&&d('catPrev'); b(7)&&d('catNext')
+     b(2)&&d('lore'); b(11)&&d('compact'); b(8)&&d('explain')
+     b(9)?d(A[9]):b(1)?d('menuCancel'):b(0)&&d('menuConfirm')
+    }else{
+     (b(12)||b(14))&&nav(-1); (b(13)||b(15))&&nav(1)
+     if(!ui.classList){b(4)&&d('tabPrev'); b(5)&&d('tabNext'); b(2)&&d('lore'); b(11)&&d('compact')}
+     b(1)||b(9)?d(A[9]):b(0)&&selection()?.click()
+    }
    }else if(st){
     !act&&hypot(gr,gf)>.35&&d('move')
     for(let i=0;i<12;i++)A[i]&&b(i)&&d(A[i])
