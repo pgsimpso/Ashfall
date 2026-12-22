@@ -18,7 +18,7 @@ const{PI,sin,cos,abs,min,max,round,hypot,floor}=Math,H=PI/2,FA=2410,RA=-2150,I=[
  b=(m:M,...a:N[])=>box(q,m,V(a),V(a,3),(a[6]||0)/k,a[7]),
  l=(m:M,...a:N[])=>link(q,m,V(a),V(a,3),a[6]/k,(a[7]||a[6])/k,a[8]),
  X=(d:(M|N[])[],sx=1)=>{let m!:M;for(const r of d)if(r instanceof E.Material)m=r;else{const p=sx>1?[0,...r]:r;e(sx?[sx]:I,s=>box(q,m,V(p,0,s),V(p,3),(p[6]||0)/k,p[7]))}},
- wall=(ax:N,r:N,z0:N,z1:N,y1:N,y0=560)=>{const p=[z0,y0];F(25,i=>{const a=PI*i/24;p.push(ax-r*cos(a),560+r*sin(a))});return p.push(z1,560,z1,y1,z0,y1),mm(p)},
+ wall=(ax:N,r:N,z0:N,z1:N,y1:N,y0=560)=>{const p=[z0,y0];F(14,i=>{const a=PI*i/13;p.push(ax-r*cos(a),560+r*sin(a))});return p.push(z1,560,z1,y1,z0,y1),mm(p)},
  tex=(sz:N,draw:(c:C)=>void,srgb=0,rx=0,ry=rx,bg='')=>{
   if(typeof document==='undefined')return null
   const cv=document.createElement('canvas');cv.width=cv.height=sz
@@ -32,7 +32,7 @@ const{PI,sin,cos,abs,min,max,round,hypot,floor}=Math,H=PI/2,FA=2410,RA=-2150,I=[
    for(let i=0,u=1,v=0;i<4;i++,[u,v]=[v,-u]){const p=(u-v)*x,g=(u+v)*y;s.lineTo(p-u*r,g-v*r).quadraticCurveTo(p,g,p+v*r,g-u*r)}
    return s
   },s=r2(w,h,r)
-  s.holes.push(r2(w-2*j,h-2*j,max(.03,r-j)));mesh(q,new E.ExtrudeGeometry(s,{depth:d,curveSegments:4,bevelEnabled:false}),m,[0,0,z-d])
+  s.holes.push(r2(w-2*j,h-2*j,max(.03,r-j)));mesh(q,new E.ExtrudeGeometry(s,{depth:d,curveSegments:2,bevelEnabled:false}),m,[0,0,z-d])
  }
 let q!:O
 
@@ -55,7 +55,7 @@ export function pumper(root:O,m:Materials,sky?:ReturnType<typeof storm>){
  },1),
  so=tex(512,c=>{
   const r=randomSource(731);c.globalAlpha=.31;if(im)c.drawImage(im as ImageBitmap,0,0,512,512);c.fillStyle='#271a13'
-  F(11000,i=>{const x=r()*512,y=r()*512,w=.35+1.23*r()**2;c.globalAlpha=.09+.56*r()**4;el(c,x,y,w,1.44*w);if(i<1700){c.globalAlpha*=.32;const h=11+110*r()**3;ln(c,[x-w,y,x+w,y,x+1.8*r(),y-h])}})
+  F(2800,i=>{const x=r()*512,y=r()*512,w=.55+1.45*r()**2;c.globalAlpha=.12+.58*r()**4;el(c,x,y,w,1.44*w);if(i<850){c.globalAlpha*=.36;const h=11+110*r()**3;ln(c,[x-w,y,x+w,y,x+1.8*r(),y-h])}})
  },0,0,0,'#f4f2ee'),
  di=tex(64,c=>{c.fillStyle='white';F(4,i=>el(c,16+(i&1)*32,16+(i>>1)*32,16,4,(i&1)===(i>>1)?.785:-.785))},0,26),
  tr=tex(256,c=>{
@@ -81,20 +81,20 @@ export function pumper(root:O,m:Materials,sky?:ReturnType<typeof storm>){
  st=(...a:N[])=>e([-109,0,109],dy=>b(dy?G:W,a[0],1540+dy,a[1],a[2]+(dy?a[4]||0:0),dy?16:170,a[3]+(dy?a[5]||0:0))),
  pn=(w:N,h:N,f=0)=>{
   Z(W,w,h,43,82,27);Z(K,w-64,h-64,42,48,97,7)
-  mesh(q,grid(14,4,(u,v,pt)=>{const x=u-.5,y=v-.5;pt.set(x*(w-91)/k,y*(h-91)/k,-.009-((f?.114:.043)*x*x+.025*y*y))}),J)
+  mesh(q,grid(8,3,(u,v,pt)=>{const x=u-.5,y=v-.5;pt.set(x*(w-91)/k,y*(h-91)/k,-.009-((f?.114:.043)*x*x+.025*y*y))}),J)
   if(f){l(K,-390,-487,24,-62,-317,39,17);l(K,-441,-354,30,380,-266,30,14);l(S,-243,-322,44,127,-284,44,8)}
  },
  wh=(s:N,z:N)=>{
   const ax=o(t,0,560,z,s<0?PI:0),u=z===RA,d=u?-32:129,
-   rv=(m:M,a:N[],n=36)=>mesh(q,new E.LatheGeometry(Array.from({length:a.length/2},(_,i)=>new E.Vector2(a[i*2]/k,a[i*2+1]/k)),n),m).rotateZ(-H),
-   ar=(m:M,a:N[])=>{const p=mm(a),n=p.length/2-1;mesh(ax,grid(24,n,(u,v,pt)=>{const g=(1-u)*PI,j=round(v*n)*2;pt.set(p[j],p[j+1]*sin(g),p[j+1]*cos(g))}),m)},
+   rv=(m:M,a:N[],n=18)=>mesh(q,new E.LatheGeometry(Array.from({length:a.length/2},(_,i)=>new E.Vector2(a[i*2]/k,a[i*2+1]/k)),n),m).rotateZ(-H),
+   ar=(m:M,a:N[])=>{const p=mm(a),n=p.length/2-1;mesh(ax,grid(12,n,(u,v,pt)=>{const g=(1-u)*PI,j=round(v*n)*2;pt.set(p[j],p[j+1]*sin(g),p[j+1]*cos(g))}),m)},
    p=[304,-140,420,-176,510,-160,544,-138]
   o(ax,1067);e([-72,0,72],x=>p.push(560,x-10,540,x,560,x+10))
   p.push(544,138,510,160,470,169,465,177,450,173,390,177,369,172,356,164,332,165,306,147);rv(T,p)
-  if(u)rv(U,[300,-538,506,-530,560,-483,560,-252,506,-204,310,-191],24)
+  if(u)rv(U,[300,-538,506,-530,560,-483,560,-252,506,-204,310,-191],14)
   rv(C,[319,-156,323,153,319,166,302,169,292,152,278,d,253,d-12,197,d-2,167,d+16,114,d+16,102,d+24,96,d+83,74,d+97,0,d+97])
   l(K,u?-534:-150,0,0,d-20,0,0,302)
-  F(10,i=>{const a=tau*i/10,y=cos(a),w=sin(a),p=y*233,g=w*233,j=y*143,c=w*143;l(K,d-22,p,g,d-1,p,g,34,32,8);l(S,d,j,c,d+48,j,c,23,17,6)})
+  F(10,i=>{const a=tau*i/10,y=cos(a),w=sin(a),p=y*233,g=w*233,j=y*143,c=w*143;l(K,d-22,p,g,d-1,p,g,34,32,6);l(S,d,j,c,d+48,j,c,23,17,5)})
   ar(C,[1224,713,1282,717,1299,704,1309,658,1296,646]);ar(K,[1301,663,1288,628,648,628,641,717])
   q=t;b(U,s*1048,373,z-673,461,492,29);b(S,s*1048,172,z-696,415,43,26)
  },
@@ -159,13 +159,13 @@ ${h}`)
   })
   b(C,s*2380,2443,20,3410,44,102);o(g,1750*s,2715,88)
   const sg=(m:M,a:N,c:N,r:N,n=10)=>l(m,a,0,0,c,0,0,r,0,n)
-  sg(U,-2010,2010,84,14);F(27,i=>sg(K,i*72-15,i*72+15,90,8),-26)
+  sg(U,-2010,2010,84,10);F(17,i=>sg(K,i*116-18,i*116+18,90,6),-16)
   e(I,d=>{const u=d*2010;sg(S,u,u-d*104,101);sg(G,u,u+d*153,120,8);sg(K,u+d*152,u+d*160,85)})
   e([-1780,0,1780],v=>{b(S,v,0,-79,120,311,76);b(R,v,0,113,58,66,25);sg(C,v-40,v+40,114)})
 
   o(g,-60*s)
   const ks=(u:N,y:N,d:(M|N[])[])=>{let m!:M;for(const r of d)if(r instanceof E.Material)m=r;else l(m,u,y,r[0],u,y,r[0]+r[2],r[1],0,r[3]??12)},
-   ga=(u:N,y:N,r:N,v:N)=>{ks(u,y,[C,[40,r,38,20],K,[77,r*.91,7,20],[87,r*.106,10]]);mesh(q,new E.CircleGeometry(r*.84/k,24),dl,[u/k,y/k,.085]);l(R,u,y,87,u+r*.67*sin(v),y+r*.67*cos(v),87,6,2,5)}
+   ga=(u:N,y:N,r:N,v:N)=>{ks(u,y,[C,[40,r,38,12],K,[77,r*.91,7,12],[87,r*.106,10]]);mesh(q,new E.CircleGeometry(r*.84/k,12),dl,[u/k,y/k,.085]);l(R,u,y,87,u+r*.67*sin(v),y+r*.67*cos(v),87,6,2,5)}
   X([C,[1540,9,1280,1890,42,20],[2495,40,1340,49,202],K,[1540,31,1210,1820,20],S,[1080,42,1170,870,20],Q,[2456,110,970,30,39]],2)
   e(I,d=>{l(C,d*650,740,111,d*650,2210,111,18);e([740,2210],y=>ks(d*650,y,[C,[0,30,130]]));e([686,1366],y=>ks(d*514,y,[C,[52,23,65,6]]))})
   ga(-340,2164,189,-.57);ga(104,2164,189,.29)
@@ -211,5 +211,5 @@ ${h}`)
   F(16384,i=>{const x=abs((i%128+.5)/128-.5)*4.6,z=((floor(i/128)+.5)/128-.5)*10;g.data[i*4+3]=168*ramp(1.93,.8,x)*ramp(5,3.49,abs(z))+135*ramp(.55,.12,hypot(x-1.067,min(abs(z-2.41),abs(z+2.15))))})
   c.putImageData(g,0,0)
  })
- if(shd){const p=mesh(t,new E.PlaneGeometry(4.6,10),new E.MeshBasicMaterial({map:shd,transparent:true,depthWrite:false}),[0,.009,0]);p.rotation.x=-H;p.castShadow=p.receiveShadow=false}
+ if(shd){const p=mesh(t,new E.PlaneGeometry(4.6,10),new E.MeshBasicMaterial({map:shd,transparent:true,depthWrite:false}),[0,.009,0]);p.rotation.x=-H;p.castShadow=p.receiveShadow=false;p.layers.set(1)}
 }

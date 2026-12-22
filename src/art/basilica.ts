@@ -15,6 +15,7 @@ type Gr=Z.Group
 type M=Z.Material
 type F=(g:Gr,s:M,...a:N[])=>Z.Mesh
 const{abs,atan,ceil,cos,floor,hypot,PI,sign,sin}=Math,H=tau/4,S=[-1,1]as const,U=void 0,wax=solid(0xceb793,.9),
+oct1=new Z.OctahedronGeometry(1),ico1=new Z.IcosahedronGeometry(1,0),zeroMat=new Z.Matrix4().makeScale(0,0,0),
 E=16,Q=23.75,pt=(Q-E)/15,rl=(x:N)=>Q-pt*abs(x),bays=[-10,-5,0,5,10],cx=6.08,
 v=(a:N[],i=0):XYZ=>[a[i],a[i+1],a[i+2]],
 mt=(m:Mt)=>[m.cut,m.stone,m.iron,m.bronze,m.brass,m.wood,m.black]as const,
@@ -37,18 +38,18 @@ return[...e,-w,-.43]
 cn=(p:Gr,m:Mt,n:N,rn:()=>N)=>{
 for(let i=0,rw=ceil(n/4);i<n;i++){
 let x=(i%4-1.5)*.185+(rn()-.5)*.089,z=(floor(i/4)-(rw-1)/2)*.125+(rn()-.5)*.03,r=.025+rn()*.021,h=.08+.36*rn()
-C(p,wax,x,h/2,z,r,r,h,8);O(p,m.candle,x,h+.048,z,.014,.049,.014,8).rotation.z=rn()*.42
+C(p,wax,x,h/2,z,r,r,h,7);let flm=ms(p,ico1,m.candle,[x,h+.048,z]);flm.scale.set(.014,.049,.014);flm.rotation.z=rn()*.42;flm.castShadow=!1
 }
 },
 br=(p:Gr,m:Mt,blue=!1)=>{
 let[,,r,b]=mt(m)
 lp(3,i=>{let g=G(p,0,0,0,i*tau/3);L(g,r,0,0,.39,0,1.28,.125,.047,.029);L(g,r,0,.72,.21,0,1.46,.503,.04,.042);C(g,b,0,.04,.385,.09,.065,.08);C(g,b,0,1.535,.513,.051,0,.21)})
-loft(p,r,[1.01,.05,1.14,.27,1.35,.5,1.46,.54,1.47,.508,1.4,.46],32,U,2);[[.27,.54],[.47,1.33],[.544,1.45]].map(([rd,y])=>R(p,b,0,y,0,rd,.026,24,H));C0(p,blue?m.aqua:m.hot,1.415,.46,.47,.012,16)
+loft(p,r,[1.01,.05,1.14,.27,1.35,.5,1.46,.54,1.47,.508,1.4,.46],18,U,2);[[.27,.54],[.47,1.33],[.544,1.45]].map(([rd,y])=>R(p,b,0,y,0,rd,.026,16,H));C0(p,blue?m.aqua:m.hot,1.415,.46,.47,.012,12)
 },
 sc=(p:Gr,m:Mt)=>{
 let[,,r,b,,d]=mt(m),c=G(p,0,.18,.55,[.32,0,0])
-B(p,r,0,-.2,0,.18,.52,.075,.024);L(p,r,0,-.33,0,0,-.18,.43,.038);L(p,d,0,-.69,.18,0,.26,.601,.051,.079);[-.48,-.15,.12].map(y=>C(p,b,0,y,.49+y*.43,.08,.08,.067,16,.43))
-C0(c,r,0,.078,.145,.17,8);R(c,r,0,.27,0,.179,.02,24,H);C0(c,m.heart,.16,.1,.15,.18,8);lp(7,i=>L(G(c,0,0,0,i*tau/7),r,0,.07,.113,0,.45,.22,.026,.009))
+B(p,r,0,-.2,0,.18,.52,.075,.024);L(p,r,0,-.33,0,0,-.18,.43,.038);L(p,d,0,-.69,.18,0,.26,.601,.051,.079);[-.48,-.15,.12].map(y=>C(p,b,0,y,.49+y*.43,.08,.08,.067,10,.43))
+C0(c,r,0,.078,.145,.17,8);R(c,r,0,.27,0,.179,.02,14,H);C0(c,m.heart,.16,.1,.15,.18,8);lp(7,i=>L(G(c,0,0,0,i*tau/7),r,0,.07,.113,0,.45,.22,.026,.009))
 },
 cr=(p:Gr,m:Mt,gl:Z.MeshBasicMaterial)=>{
 let[c,t,r,z,a,w,k]=mt(m),l0=15.38,rh=rl(l0),sp=l0/36,rk=pt-.047,sw=sp*hypot(1,rk)+.017,sr=atan(rk),r7=rl(7.35),r5=rl(.54),
@@ -97,15 +98,15 @@ lp(10,i=>{let a=tau*i/10,r=i%2?.181:.433;star.push(sin(a)*r,cos(a)*r)})
 export const pew=(p:Gr,m:Mt,w:N)=>{
 let[,,r,b,,d]=mt(m)
 B(p,d,0,.46,0,w,.095,.55,.017);B(p,d,0,.65,.258,w,.68,.096,.018,.135);B(p,d,0,.965,.306,w+.01,.086,.13,.018);B(p,r,0,.23,.083,w,.12,.087)
-S.map(s=>{let e=G(p,s*w/2,0,0,H);P(e,d,pewEnd,.09,.016);C(e,d,-.29,1.06,0,.083,.027,.11);O(e,b,-.29,1.14,0,.045,.07,.045,8);[.22,.59].map(y=>[-.21,.15].map(x=>O(e,b,x,y,0,.019,.019,.079,8)))})
+S.map(s=>{let e=G(p,s*w/2,0,0,H);P(e,d,pewEnd,.09,.016);C(e,d,-.29,1.06,0,.083,.027,.11);O(e,b,-.29,1.14,0,.045,.07,.045,8);[.22,.59].map(y=>[-.21,.15].map(x=>{let st=ms(e,oct1,b,[x,y,0]);st.scale.set(.019,.019,.079);st.castShadow=!1}))})
 },
 debris=(p:Gr,m:Mt,rn:()=>N)=>{
-let[c,,,,,d]=mt(m),rk=new Z.DodecahedronGeometry(1)
+let[c,,,,,d]=mt(m)
 S.map(s=>{
 lp(260,i=>{
 let x=(2.62+rn()*2.41)*s,z=(rn()-.5)*17-1.1,r=(.02+.22*rn()**4)*(abs(x)>4.8?1:.44)
 if(hypot(abs(x)-3.48,z+9.8)<.68)return
-let g=ms(p,rk,i%3?c:m.rock,[x,0,z]);g.rotation.set(rn()*.55,tau*rn(),rn()*.53);g.scale.set(r*1.4,r*.63,r*.88)
+let g=ms(p,oct1,i%3?c:m.rock,[x,0,z]);g.rotation.set(rn()*.55,tau*rn(),rn()*.53);g.scale.set(r*1.4,r*.63,r*.88);g.castShadow=!1
 })
 lp(21,()=>B(p,d,(3.87+rn()*.76)*s,.032,(rn()-.5)*16-.56,.25+rn(),.06,.05+.16*rn()).rotation.set(rn()*.2,tau*rn(),rn()*.19))
 })
@@ -118,15 +119,16 @@ S.map(s=>{lp(3,i=>cn(G(p,s*(2.69+i*.41),.76-i*.19,-.44+i*.44),m,12,rn));cn(G(p,s
 R(r,a,0,0,0,.41,.021);P(r,a,star,.04,.006);B(p,a,0,3.45,-1.3,.168,2.95,.17,.034);B(p,a,0,4.18,-1.3,1.72,.175,.17,.034);R(p,a,0,4.18,-1.3,.526,.038)
 },
 basilica=(p:Gr,gd:Gr,m:Mt,fw:WetFloor,clock:Clock,pr:Parish,eg=p)=>{
-let[c,t,r,b,a,w]=mt(m),o=G(p),n=G(o),rn=rs(3173),vz=veilPier.z,gl=bm(m,'angel',0xe6ad82),rg=tint(gl,0xffffff),
+let[c,t,r,b,a,w]=mt(m),o=G(p),n=G(p),oFx=G(p),nFx=G(p),rn=rs(3173),vz=veilPier.z,gl=bm(m,'angel',0xe6ad82),rg=tint(gl,0xffffff),
 win=(q:Gr,...d:N[])=>ln(G(q,d[0],d[1],d[5],d[6]),m,gl,d[2],d[3],d[4]),
-lit=(...d:N[])=>PL(p,v(d),0xffac5c,23,9,1.75),
-glow=(...d:N[])=>{fl(p,v(d),d[3],d[4],clock,d[5]);hl(p,[d[0],d[6],d[2]],0xff9239,d[7]??3.5,d[8]??.44)},
+lit=(host:Gr,...d:N[])=>PL(host,v(d),0xffac5c,23,9,1.75),
+glow=(host:Gr,...d:N[])=>{fl(host,v(d),d[3],d[4],clock,d[5]);hl(host,[d[0],d[6],d[2]],0xff9239,d[7]??3.5,d[8]??.44)},
 rose=(rt:Gr,rd:N)=>{
-ms(rt,new Z.CircleGeometry(rd,64),rg);[.23,.26,.88,.93,1,1.044,1.08].map(k=>R(rt,k===.93?a:c,0,0,.07,k*rd,.078,64))
-lp(16,j=>{let g=G(rt,0,0,0,[0,0,j*tau/16]);R(g,b,0,.57*rd,.13,.163*rd,.045,14).scale.set(.68,1.93,1);R(g,r,0,.31*rd,.15,.061*rd,.04,10);C(g,c,0,.56*rd,.155,.052,.041,.64*rd,6)})
-},a0=-24.45,z0=-44.82,a1=-15.15,z1=-39.18,z2=-1.19,fr=G(o),rr=G(n,0,0,-36.5),sn=G(o,-15,0,-4.5,H),vs=G(n,0,0,vz),
+ms(rt,new Z.CircleGeometry(rd,24),rg);[.23,.26,.88,.93,1,1.044,1.08].map(k=>R(rt,k===.93?a:c,0,0,.07,k*rd,.078,24))
+lp(16,j=>{let g=G(rt,0,0,0,[0,0,j*tau/16]);R(g,b,0,.57*rd,.13,.163*rd,.045,8).scale.set(.68,1.93,1);R(g,r,0,.31*rd,.15,.061*rd,.04,8);C(g,c,0,.56*rd,.155,.052,.041,.64*rd,6)})
+},a0=-24.45,z0=-44.82,a1=-15.15,z1=-39.18,z2=-1.19,fr=G(o),rr=G(o,0,0,-36.5),sn=G(o,-15,0,-4.5,H),vs=G(o,0,0,vz),
 dr=doorPair(p,m,0,2.42,4.7,tint(w,0x9a2316)),vh='varying vec2 p;varying float e;uniform float clock,'
+o.userData.zone=o.userData.staticZone=oFx.userData.zone='basilicaExt';n.userData.zone=n.userData.staticZone=nFx.userData.zone='basilicaNave'
 gl.color.multiplyScalar(2);rg.color.multiplyScalar(2.3);([[fw.stone,0,-18.25,30,36.5,0],[fw.slate,-19.875,-22.98,9.75,44,8.78],[fw.stone,-8.65,-42,12.7,5.96,2.18]]as const).map(([s,x,z,wd,d,h])=>{pv(gd,s,x,0,z,wd,d);h&&K(o,t,x,-h/2-.01,z,wd,h,d)})
 ;[[a0,z0,a0,z2,1],[a0,z0,-2.27,z0,1,1],[a1,-36.5,a1,z1],[a1,z1,-2.27,z1,0,1],[a0,z2,-15,z2,0,1]].map(([x,z,ax,az,f,i])=>rail(eg,m,[x,0,z],[ax,0,az],!!f,i?'interior':U))
 AW(fr,t,30,E,2.42,4.7,3.18);W(rr,t,30,E);W(G(o,15,0,-18.25,H),t,36.5,E);AW(sn,t,5,E,1.96,3.4,2.76);A(sn,c,1.96,3.4,2.76,.32,.87,0);AW(vs,t,30,13.44,3.03,5.86,4.28);A(vs,c,3.03,5.85,4.28,.58,1.08,0)
@@ -137,7 +139,7 @@ S.map(s=>{
 rose(G(fr,0,13.88,.12*s,s<0?PI:0),4.02);pi(fr,m,s*entryPier.x,entryPier.z,4.7,.89)
 K(fr,c,s*5.55,.052,1.9,1.45,.12,2.23);K(sn,c,s*2.12,1.7,0,.32,3.4,.87);pi(vs,m,veilPier.x*s,0,5.86);[.18,3.24].map(y=>B(sn,c,s*2.16,y,0,.42,.28,.99,.024));[6.7,11].map(x=>win(vs,s*x,1.64,1.62,4.64,2.73))
 let zb=-4.5+s*2.12,sd=G(o,s<0?-15:13.36,0,-21.75,-s*H),sh=s<0?E:E+.84,sp=s<0?2:7,k0=G(o,sd.position.x,0,-sp/2,-s*H)
-sc(G(o,-15.46,2.5,zb,-H),m);glow(-16.1,2.79,zb,.79,1.01,zb,3.15,2.67,.51);W(sd,t,29.5,sh);W(k0,t,sp,sh);s>0&&win(k0,-.45,2.77,1.85,6.4,3.84)
+sc(G(o,-15.46,2.5,zb,-H),m);glow(oFx,-16.1,2.79,zb,.79,1.01,zb,3.15,2.67,.51);W(sd,t,29.5,sh);W(k0,t,sp,sh);s>0&&win(k0,-.45,2.77,1.85,6.4,3.84)
 lp(5,i=>(s<0?[0,1]:[0]).map(f=>win(sd,(i-2)*5.5,3.22,2.12,6.4,3.84,f*-.04,f*PI)))
 lp(5,i=>{let z=-10-i*6;pi(n,m,s*10.88,z,8.68,1.24);s>0&&A(G(n,0,0,z),c,10.3,8.65,11.37,.52,.78,0,14);if(i<4){A(G(n,s*10.88,0,z-3,1.57),c,2.63,8.68,4.43,.68,.96,0);[2,4].map(dz=>pew(G(n,s*11.95,0,z-dz),m,1.86))}})
 })
@@ -147,8 +149,8 @@ vertexShader:vh+'halfWidth;void main(){p=position.xy;e=min(halfWidth-abs(p.x),(1
 fragmentShader:`${vh}opening,halfWidth;\n${NG}\n#define S smoothstep\n#define V vec3\nvoid main(){vec2 u=p-vec2(0.,clock*1.54);float c=fbm(u*vec2(1.43,.77))-.5;u.x+=c*.64+.088*sin(u.y*.92+p.x);float s=fbm(u*vec2(3.4,.88)+c),k=noise(u*vec2(21.,2.3)+s*3.),h=s+.19*(k-.5)+.46*(exp(-max(e,0.)*3.)+exp(-p.y*1.44)),w=abs(p.x)-opening*(halfWidth+1.1)+.46+c+.13*sin(p.y);gl_FragColor=vec4(mix(V(.092,.011,.007),V(.85,.067,.007),S(.3,.78,h))+V(2.8,.68,.043)*S(.72,1.12,h)+V(1.55,.37,.043)*((1.-S(.006,.036,abs(h-.66)))*k+2.-2.*S(0.,.21,abs(w))),S(-.13,.02,w)*(.71+.29*S(.28,.83,h)));}`,
 }),[0,0,vz]),tg=-1,ch=-1
 vl.castShadow=vl.receiveShadow=!1;vl.renderOrder=4
-sc(G(o,-15.035,2.62,-35.8,-H),m);glow(-15.68,2.91,-35.8,.86,1.1,11,3.27);lit(-15.89,3.28,-35.8);[[5.55,.112,1.79],[-11,0,-1.45,1],[10.65,0,-19],[7.56,0,-34.65]].map(([x0,y,z,u])=>(u?[1]:S).map(k=>{let x=x0*k;br(G(o,x,y,z),m);glow(x,y+1.4,z,1.05,1.34,z+x,y+1.77);cn(G(o,x,y,z+.72),m,9,rn);lit(x,y+2,z)}))
-batch(o)
+sc(G(o,-15.035,2.62,-35.8,-H),m);glow(oFx,-15.68,2.91,-35.8,.86,1.1,11,3.27);lit(oFx,-15.89,3.28,-35.8);[[5.55,.112,1.79],[-11,0,-1.45,1],[10.65,0,-19],[7.56,0,-34.65]].map(([x0,y,z,u])=>(u?[1]:S).map(k=>{let x=x0*k,t0=z<-8?n:o,fx0=z<-8?nFx:oFx;br(G(t0,x,y,z),m);glow(fx0,x,y+1.4,z,1.05,1.34,z+x,y+1.77);cn(G(t0,x,y,z+.72),m,9,rn);lit(fx0,x,y+2,z)}))
+batch(o);batch(n)
 return(cm:Point)=>{
 let{gates:gt,hero:hr}=pr,open=+gt.veil
 dr[0].rotation.y=-(dr[1].rotation.y=ramp(0,1,pr.doorProgress)*H);dr.map(d=>d.visible=!gt.doors||doorVisible(d.position.x,hr,cm))
@@ -158,8 +160,21 @@ tg=open;let k=ramp(0,.37,clock.value-ch);op.value=open?k:1-k;vl.visible=!(hr.z<v
 },
 makeChapel=(host:Z.Scene,m:Mt,clock:Clock)=>{
 let[c,t,r,,,w]=mt(m),{width:W0,height:Y,length:L0}=hall,s0=G(host,0,0,0,0,[W0,Y,L0]),bd=G(s0),rn=rs(239),
-fx:[N,N,N,Gr,Gr][]=[],lt:[Z.PointLight,N,N][]=[],src:XYZ[]=[],
-pl=(x:N,z:N,rd:N)=>{let rt=G(s0),so=G(rt);fx.push([x,z,rd,rt,so]);return so},
+fx:[N,N,N,Gr,((v:boolean)=>void)[]][]=[],lt:[Z.PointLight,N,N][]=[],src:XYZ[]=[],
+pl=(x:N,z:N,rd:N)=>{let rt=G(s0),cbs:((v:boolean)=>void)[]=[];fx.push([x,z,rd,rt,cbs]);return{rt,cbs}},
+inst=(build:(g:Gr)=>void,items:{fxIdx:N;mat:Z.Matrix4}[])=>{
+ let proto=batch((()=>{let g=new Z.Group();build(g);return g})()),ims:Z.InstancedMesh[]=[],meta={list:ims,staticBounds:!0}
+ for(let ch0 of proto.children){
+  if(!(ch0 instanceof Z.Mesh))continue
+  let im=new Z.InstancedMesh(ch0.geometry,ch0.material,items.length)
+  im.castShadow=ch0.castShadow;im.receiveShadow=ch0.receiveShadow;im.frustumCulled=!1;im.userData.instGroup=meta
+  items.forEach((it,i)=>im.setMatrixAt(i,it.mat));im.instanceMatrix.needsUpdate=!0
+  s0.add(im);ims.push(im)
+ }
+ items.forEach((it,i)=>fx[it.fxIdx][4].push(v=>{for(let im of ims){im.setMatrixAt(i,v?it.mat:zeroMat);im.instanceMatrix.needsUpdate=!0}}))
+},
+mkMat=(x:N,y:N,z:N,ry=0)=>new Z.Matrix4().compose(new Z.Vector3(x,y,z),new Z.Quaternion().setFromAxisAngle(new Z.Vector3(0,1,0),ry),new Z.Vector3(1,1,1)),
+pewItems:{fxIdx:N;mat:Z.Matrix4}[]=[],candleItems:{fxIdx:N;mat:Z.Matrix4}[]=[],pierItems:{fxIdx:N;mat:Z.Matrix4}[]=[],sconceItems:{fxIdx:N;mat:Z.Matrix4}[]=[],brazierItems:{fxIdx:N;mat:Z.Matrix4}[]=[],
 fire=(p:Z.Object3D,x:N,y:N,z:N,sz:N,pw:N)=>{
 let sd=src.length*87.17;src.push([x*W0,y*Y,z*L0]);fl(p,[x,y,z],sz*.83,sz*1.15,clock,sd);hl(p,[x,y+sz*.34,z],0xff792b,sz*3.33,.28)
 lt.push([PL(s0,[x,y+.32,z],0xff923f,pw,10.8,1.7),pw*2.28,sd])
@@ -170,23 +185,28 @@ pi(e,m,s*3.14,.2,4.21,.83);B(e,t,s*2.8,2.1,-.54,.5,4.21,1.045);[.18,.49,3.85,4.0
 lp(14,i=>{let p=G(e,2.45*s,0,-2-i*1.24);B(p,c,0,.29,0,.27,.58,.29);B(p,c,0,.59,0,.33,.16,.36);C0(p,r,.96,.19,.015,.67,4);if(i<13){B(p,r,0,.38,-.62,.065,.065,1.24);lp(5,j=>C(p,r,0,.32,-(j+1)*.21,.022,.011,.64,5))}})
 let ai=G(bd,s*9.2,0,0,-s*H);W(ai,t,24,12);lp(5,i=>ln(G(ai,(i-2)*5,1.44),m,gl,1.04,3.24,1.58))
 lp(4,i=>{
-let z=i*5-7.5,ar=G(bd,s*cx,0,z,-s*H),bn=G(pl(s*7.17,z,2.12),s*7.17,0,z-.755,PI)
-AW(G(ar,0,4.52),t,5,8.48,2.09,0,3.44);[[0,.18,.96],[.185,.083,1.1],[.28,.24,.8]].map(([q,tr,d])=>A(ar,c,2.04+q,4.52,3.44+q,tr,d,0));pew(bn,m,3.3);pew(G(bn,0,0,-1.51),m,3.3);cn(G(bn,s*1.55,0,-.755),m,5,rn)
+let z=i*5-7.5,ar=G(bd,s*cx,0,z,-s*H),fxIdx=fx.length;pl(s*7.17,z,2.12)
+AW(G(ar,0,4.52),t,5,8.48,2.09,0,3.44);[[0,.18,.96],[.185,.083,1.1],[.28,.24,.8]].map(([q,tr,d])=>A(ar,c,2.04+q,4.52,3.44+q,tr,d,0))
+pewItems.push({fxIdx,mat:mkMat(s*7.17,0,z-.755,PI)},{fxIdx,mat:mkMat(s*7.17,0,z+.755,PI)})
+candleItems.push({fxIdx,mat:mkMat(s*(7.17-1.55),0,z,PI)})
 });[.09,.31,1.12,7.06,7.2].map(h=>T(B(ai,c,0,h,.1,24,.16,.27),9,.25))
 lp(22,i=>T(B(bd,c,s*2.72,.011,i-10.5,.155,.04,.993,.011),.19,.48));T(B(bd,w,s*3.35,9.79,0,9.1,.21,24),3,9).rotation.z=-s*.71
-bays.map(z=>{let cl=pl(s*cx,z,1.57);pi(cl,m,s*cx,z,4.52);if(abs(z)<10){sc(G(cl,s*(cx-.52),2.42,z,-s*H),m);fire(cl.parent!,s*(cx-1.16),2.71,z,.82,22)}})
-;[-9.8,8.57].map(z=>{let x=s*(z<0?3.48:4.98),st=pl(x,z,1.11),sr=st.parent!;br(G(st,x,0,z),m);fire(sr,x,1.41,z,1.1,25);S.map(k=>fl(sr,[x+k*.22,1.4,z+.055],.54,.76,clock,z+s+k))})
+bays.map(z=>{let fxIdx=fx.length,{rt}=pl(s*cx,z,1.57);pierItems.push({fxIdx,mat:mkMat(s*cx,0,z)});if(abs(z)<10){sconceItems.push({fxIdx,mat:mkMat(s*(cx-.52),2.42,z,-s*H)});fire(rt,s*(cx-1.16),2.71,z,.82,22)}})
+;[-9.8,8.57].map(z=>{let x=s*(z<0?3.48:4.98),fxIdx=fx.length,{rt}=pl(x,z,1.11);brazierItems.push({fxIdx,mat:mkMat(x,0,z)});fire(rt,x,1.41,z,1.1,25);S.map(k=>fl(rt,[x+k*.22,1.4,z+.055],.54,.76,clock,z+s+k))})
 })
 bays.map(z=>{let tr=G(bd,0,0,z);A(tr,c,5.56,4.52,6.4,.28,.44,0,14);A(tr,w,5.83,4.52,6.68,.41,.33,0,14);S.map(s=>S.map(dz=>sweep(tr,c,[s*5.73,4.42,0,.155,s*5.2,6.9,dz*.54,.134,s*3.2,9.27,dz*1.57,.113,0,10.96,dz*2.5,.099])))})
 B(bd,w,0,12.5,0,20,.36,28);debris(bd,m,rn)
 let rr=G(bd,0,0,11.5,PI),sn=tint(gl,0xbcc7d9),sm=bm(m,'sky',0xbad3ed,!1),sk=new Z.Color(0xadc2cf),sky=ms(s0,new Z.PlaneGeometry(47,26.46),sm,[0,3.55,-34.5])
-W(rr,t,19,13);[-1,0,1].map(i=>ln(G(rr,i*3,i?1.95:3.15),m,sn,1.23,3.8,2.26));altar(G(pl(0,10.6,2.91),0,0,9.34,PI),m,rs(173))
-batch(bd);fx.map(a=>batch(a[4]));sky.castShadow=sky.receiveShadow=!1;PL(s0,[0,3.1,9.4],0xffac5a,39,10)
+sm.userData.dynamicMat=!0
+W(rr,t,19,13);[-1,0,1].map(i=>ln(G(rr,i*3,i?1.95:3.15),m,sn,1.23,3.8,2.26))
+let altFx=pl(0,10.6,2.91),altG=G(altFx.rt);altar(G(altG,0,0,9.34,PI),m,rs(173));batch(altG);altG.userData.staticZone='chapelAltar';bd.userData.staticZone='chapel'
+inst(g=>pew(g,m,3.3),pewItems);inst(g=>cn(g,m,5,rn),candleItems);inst(g=>pi(g,m,0,0,4.52),pierItems);inst(g=>sc(g,m),sconceItems);inst(g=>br(g,m),brazierItems)
+batch(bd);sky.castShadow=sky.receiveShadow=!1;PL(s0,[0,3.1,9.4],0xffac5a,39,10)
 hl(s0,[0,1.3,-12.32],0x91c9ff,11,.39).scale.y=6;hl(s0,[0,.68,-17.6],0x9fcfff,14,.74).scale.y=4.7
 let cpProps=chapelRetroProps(G(host),m,clock)
 return{sources:src,update(tm:N,lg:N,cm:Point,hr:Point){
 let x0=cm.x/W0,z0=cm.z/L0,dx=hr.x/W0-x0,dz=hr.z/L0-z0,q=dx*dx+dz*dz
-fx.map(([ax,az,rd,rt])=>{let x=ax-x0,z=az-z0,u=clamp((x*dx+z*dz)/q,0,.93);rt.visible=hypot(x-u*dx,z-u*dz)>rd+(rt.visible?0:.17)})
+fx.map(([ax,az,rd,rt,cbs])=>{let x=ax-x0,z=az-z0,u=clamp((x*dx+z*dz)/q,0,.93),vis=hypot(x-u*dx,z-u*dz)>rd+(rt.visible?0:.17);if(vis!==rt.visible){rt.visible=vis;for(let cb of cbs)cb(vis)}})
 lt.map(([p,bs,sd])=>p.intensity=bs*(1+.09*sin(tm*12+sd)+.06*sin(tm*21-sd)));sm.color.copy(sk).multiplyScalar(.99+lg*1.7);cpProps(tm)
 }}
 }

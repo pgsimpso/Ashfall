@@ -1,11 +1,11 @@
-import { CircleGeometry, DoubleSide, MeshBasicMaterial, type Group as Gr, type Material as Mt } from 'three'
+import { CircleGeometry, DoubleSide, FrontSide, MeshBasicMaterial, type Group as Gr, type Material as Mt } from 'three'
 import type { Parish } from '../game/parish.ts'
 import { flame, halo } from '../view/flame.ts'
 import type { WetFloor } from '../view/wetFloor.ts'
 import { block, paving, rail as R } from './construction.ts'
 import { arch as A, archWall, archY, tile } from './masonry.ts'
 import { tint, type Materials as Ms } from './materials.ts'
-import { batched as D, box, cylinder, grid, group as G, hoop as O, link as L, loft, mesh, plate as P, ptLight, sweep, tau, type Clock } from './model.ts'
+import { batch, batched as D, box, cylinder, grid, group as G, hoop as O, link as L, loft, mesh, plate as P, ptLight, sweep, tau, type Clock } from './model.ts'
 import { pierLights } from './waterworks.ts'
 
 type N = number
@@ -21,24 +21,26 @@ export const outletWidth = 8.4, sillHeight = -1.05, outlets = [
   [X,-57.16,0,20],[45,-57.16,0,20],[56.02,-41.6,-H,20.74],[56.02,-23.53,-H,15.27],[15.21,-23.53,H,15.27],
 ] as const
 
-export function shell(d:Gr,m:Ms) {
-  const c = tint(m.stone,0x748585,{side:DoubleSide,roughness:.61}), {cut:U,iron:I} = m, Y = 5.38, W = 14.76, Z = -2.29, o = G(d,X,0,-2.58)
-  K(d,c,
+export function shell(d:Gr,m:Ms,ext:Gr=d,interior:Gr=d) {
+  const c = tint(m.stone,0x748585,{side:DoubleSide,roughness:.61}), cSolid = tint(m.stone,0x748585,{side:FrontSide,roughness:.61}), {cut:U,iron:I} = m, Y = 5.38, W = 14.76, Z = -2.29, o = G(d,X,0,-2.58)
+  K(ext,cSolid,
     0,.985,-18.42,30.42,15.97,37.05,0,-.545,6.92,21.4,12.91,14.08,0,6.97,1.97,10.12,3.94,4.06,0,-.515,27.4,22.1,12.97,27.25,
-    20.8,-.515,18.86,19.6,12.97,11.72,-8.9,.945,Q,13.2,15.89,4.7,-15.11,.965,-22.36,.7,15.93,42.75,36,Y,-57.9,43,T,1.48,
+    20.8,-.515,18.86,19.6,12.97,11.72,-8.9,.945,Q,13.2,15.89,4.7,-15.11,.965,-22.36,.7,15.93,42.75)
+  K(d,cSolid,
+    36,Y,-57.9,43,T,1.48,
     56.81,Y,-30,1.58,T,56.8,W,Y,-19.9,.83,T,36,W,Y,-51.8,.83,T,12.6,W,12.555,Q,.83,10.41,9.1,36,17.98,-30,42.5,.78,57.1,
     18.26,Y,Z,7.68,T,1.38,42.89,Y,Z,29.98,T,1.38,X,-3.565,Z,6.7,6.87,1.38,X,12.925,-2.28,6.7,10.25,1.45,
     X,-3.655,4.1,5.72,6.69,16.1,-2.79,.955,Q,.99,15.91,8.02,8.75,8.155,Q,12.59,1.65,7.4)
   archWall(o,c,6.33,8,2.85,4.21,3.58);A(o,U,2.85,4.21,3.58,.48,1.67,.23);A(o,I,2.86,4.21,3.58,.18,1.88,.23)
   S(s=>{const z=Q+s*3.89,x=X+s*3.38
-    K(d,c,X+s*3.3,-.42,5.4,.8,13.16,14,X+s*8.49,-.595,5.52,10.01,12.81,15.04,6.1,1,Q+s*4.08,18.64,16,.96)
+    K(d,cSolid,X+s*3.3,-.42,5.4,.8,13.16,14,X+s*8.49,-.595,5.52,10.01,12.81,15.04,6.1,1,Q+s*4.08,18.64,16,.96)
     K(d,U,X+s*3.33,6.24,5.4,.8,.2,14);M(h=>B(d,U,5.94,h,Q+s*3.61,18.68,.23,.37),1.11,3.7,5.49)
     R(d,m,[x,6.34,-.38],[x,6.34,12],!0);R(d,m,[-2.27,9,z],[14.38,9,z],!0);R(d,m,[-2.27,9,z],[-2.27,9,Q+s*3.11],!0,'skipFirst')})
-  ;[[25.22,9.47],[45.14,10.86]].map(([x,w])=>tile(mesh(d,grid(40,4,(u,v,p)=>p.set(x+(u=2*u-1)*w,cr(u,1,8.51,8.89),-57.9+v*55.72)),c).geometry,7.66,14.53))
-  PZ.map(z=>(tile(C(d,c,55.4,1.1,z,1.2,15.7,16,.94).geometry,2,5.7),A(G(d,45.14,0,z),U,9.84,8.47,8.23,.93,1.36,0,11),
-    M(x=>M(h=>C(d,U,x,h,z,1.12,.48,12,1.37),7.25,7.7,8.26),...PX,55.4)))
-  ;[[-9.2,6.22],[-23.53,7.13],[-41.6,9.82]].map(([z,r])=>PX.map(x=>A(G(d,x,0,z,H),U,r,8.23,6.38,.78,1.16,0,10)))
-  M(x=>{const r=G(d,x,0,Q,H);A(r,U,3.16,3.85,2.65,.61,.68,0);S(s=>C(r,I,3.36*s,0,0,.39,7.95,16,.33))},2.82,8.18,13.52)
+  ;[[25.22,9.47],[45.14,10.86]].map(([x,w])=>tile(mesh(interior,grid(40,4,(u,v,p)=>p.set(x+(u=2*u-1)*w,cr(u,1,8.51,8.89),-57.9+v*55.72)),c).geometry,7.66,14.53))
+  PZ.map(z=>(tile(C(interior,cSolid,55.4,1.1,z,1.2,15.7,16,.94).geometry,2,5.7),A(G(interior,45.14,0,z),U,9.84,8.47,8.23,.93,1.36,0,11),
+    M(x=>M(h=>C(interior,U,x,h,z,1.12,.48,12,1.37),7.25,7.7,8.26),...PX,55.4)))
+  ;[[-9.2,6.22],[-23.53,7.13],[-41.6,9.82]].map(([z,r])=>PX.map(x=>A(G(interior,x,0,z,H),U,r,8.23,6.38,.78,1.16,0,10)))
+  M(x=>{const r=G(interior,x,0,Q,H);A(r,U,3.16,3.85,2.65,.61,.68,0);S(s=>C(r,I,3.36*s,0,0,.39,7.95,16,.33))},2.82,8.18,13.52)
   R(d,m,[2.79,9,-45.89],[2.79,9,-38.11])
 }
 
@@ -46,7 +48,7 @@ export function pipework(d:Gr,{iron:I,bronze}:Ms) {
   const q = tint(I,0xaf7953,{metalness:.48,roughness:.54})
   ;[[17.86,5.64,-29.35],[35.97,5.64,-36],[51,3.87,-36]].map(([x,y,e])=>E(3,i=>{
     const k=i&1,p=x+i*1.1,r=k?.42:.33,h=y+k*.12,f=r+.078
-    sweep(d,q,[p,h,-2.87,r,p,h,-5,r,p,h,e+3.5,r,p,h,e+1.4,r,p,h-.41,e+.36,r,p,h-1.44,e,r,p,-6,e,r],16,108)
+    sweep(d,q,[p,h,-2.87,r,p,h,-5,r,p,h,e+3.5,r,p,h,e+1.4,r,p,h-.41,e+.36,r,p,h-1.44,e,r,p,-6,e,r],12,42)
     C(d,I,p,h,-3.04,r+.11,.18,16,0,H);M(v=>C(d,I,p,v,e,f,.18),-1,1.65)
     for (let z=-5;z>e+1.6;z-=4) {
       M(o=>C(d,I,p,h,z+o,f,.101,16,0,H),-.065,.065);E(8,(_,a)=>C(d,bronze,p+(r+.042)*cos(a),h+(r+.042)*sin(a),z,.029,.29,6,0,H))
@@ -110,41 +112,50 @@ export function pumpRails(d:Gr,m:Ms) {
 }
 
 export function cistern(p:Gr,q:Gr,m:Ms,f:WetFloor,k:Clock,a:Parish) {
-  const {brass:Y,bronze:Z,cut:U,iron:I,steel:W} = m, ds = new CircleGeometry(10.26,96), j = 14.7
-  tile(ds,7,7);mesh(q,ds,f.stone,[X,-9,Q]).rotation.x=-H
-  D(p,t=>{
-    const d=G(t,0,-9),o=G(d,X,0,Q),c=pierLights(d,m)
-    ;[[X,-8.8,13.2,11.6],[44.5,-15.5,10.2,24.2]].map(([x,z,w,l])=>(paving(q,f.slate,x,-9,z,w,l),K(d,m.stone,x,-4.1,z,w,8.14,l)))
-    ;[[-5.23,10.28,9.82],[-.38,.66,10.14],[-1.2,.41,10.1]].map(([h,w,r])=>tile(C(o,I,0,h,0,r,w,72).geometry,20,4))
-    M(r=>O(o,Y,[0,0,0],r,.024,72,H),4.15,4.25,9.64,9.85)
-    pumpRails(d,m);M(x=>M(h=>L(d,Z,[x,h,-2.97],[x,h,-3.13],.154,.091),.37,1.02),18.56,31.44)
+  const {brass:Y,bronze:Z,cut:U,iron:I,steel:W} = m, ds = new CircleGeometry(10.26,48), j = 14.7
+  tile(ds,7,7);const bowlMesh=mesh(q,ds,f.stone,[X,-9,Q]);bowlMesh.rotation.x=-H;bowlMesh.userData.zone='cistern'
+  // Exterior foundation skirts stay visible above ground; cistern shell walls/roof stay visible from Street/Quay; enclosed interior skips sun shadow pass.
+  const extHost=G(p),cisShell=G(p),cisRoot=G(p)
+  extHost.userData.zone=extHost.userData.staticZone='outerSkirt';extHost.userData.staticRenderOrder=1
+  cisShell.userData.zone=cisShell.userData.staticZone='cisShell'
+  cisRoot.userData.zone='cistern'
+  const cisDetail=G(cisRoot);cisDetail.userData.staticZone='cistern'
+  {
+    const extD=G(extHost,0,-9),d=G(cisShell,0,-9),dd=G(cisDetail,0,-9),o=G(dd,X,0,Q),c=pierLights(dd,m)
+    ;[[X,-8.8,13.2,11.6],[44.5,-15.5,10.2,24.2]].map(([x,z,w,l])=>{const pm=paving(q,f.slate,x,-9,z,w,l);pm.userData.zone='cistern';K(dd,m.stone,x,-4.1,z,w,8.14,l)})
+    ;[[-5.23,10.28,9.82],[-.38,.66,10.14],[-1.2,.41,10.1]].map(([h,w,r])=>tile(C(o,I,0,h,0,r,w,40).geometry,20,4))
+    M(r=>O(o,Y,[0,0,0],r,.024,40,H),4.15,4.25,9.64,9.85)
+    pumpRails(dd,m);M(x=>M(h=>L(dd,Z,[x,h,-2.97],[x,h,-3.13],.154,.091),.37,1.02),18.56,31.44)
     ;[[X,-23.32,17.48,4.84],[35.5,-8,7.84,4.42,H],[33.41,-24,12.04,4.42,H],[8.78,Q,12.96,4.64,H]].map(([x,z,l,w,r])=>{
-      const b=G(d,x,0,z,r),q=l/2,v=w/2,n=ceil(l/2.8),e=l/n
+      const b=G(dd,x,0,z,r),q=l/2,v=w/2,n=ceil(l/2.8),e=l/n
       tile(box(b,I,[0,-.17,0],[w,.22,l]).geometry,v,q);E(19,i=>B(b,I,(i-9)*.21,-.03,0,.046,.073,l))
       for (let i=-q+.09;i<q;i+=.18) B(b,W,0,-.03,i,w,.08,.035)
       E(n,j=>{const u=j*e-q,f=u+e/2;B(b,Z,0,-.014,u+.07,w,.069,.14)
         S(s=>{const a=s*(v-.18);B(b,I,a,-1.34,f,.28,.18,e);B(b,Y,a*.85,.022,u+.07,.081,.023,.08);M(z=>L(b,W,[a,-.34,z],[a,-1.34,f],.087,.087,4),u,u+e)})})
       S(s=>{const e=s*(v-.1);B(b,Z,e,-.11,0,.23,.32,l);B(b,I,e*.92,-.32,0,.17,.67,l)})})
     S(s=>{const z=Q+s*2.57,y=Q+s*2.82
-      B(d,U,j,1,z,.62,13.4,.62);L(d,I,[14.55,4.14,z],[11.8,7.35,z],.12);M(h=>B(d,Z,j,h,z,.84,.23,.74),.34,4.2,7.18)
-      M(x=>B(d,I,x,3.66,z-s*.34,.14,7.4,.17),14.5,14.9);B(d,I,j+s*.29,4.37,Q,.31,.27,5.66)
-      B(t,I,0,8.68,y,5.28,.64,.9,s*2.27,8.68,Q,.68,.56,5.64);S(k=>(C(t,U,k*2.27,-4,y,.35,25.3,12,.31),C(t,I,k*1.78,-.78,y,.068,19,10)))})
-    B(d,I,j,1.75,-38.94,.52,.72,1);L(d,Z,[14.91,1.75,V],[15.32,1.75,V],.13)
-    PX.map(x=>PZ.map(z=>(tile(C(d,c,x,1.21,z,1,14.5,15,.895).geometry,2.5,5),M(y=>C(d,I,x,y,z,1.07,.24),-1.77,1.2),x<20&&A(G(d,25.2,0,z),U,8.58,8.47,8.23,1,1.4,0,11))))
-    shell(d,m);pipework(d,m);spillways(d,m)
+      B(dd,U,j,1,z,.62,13.4,.62);L(dd,I,[14.55,4.14,z],[11.8,7.35,z],.12);M(h=>B(dd,Z,j,h,z,.84,.23,.74),.34,4.2,7.18)
+      M(x=>B(dd,I,x,3.66,z-s*.34,.14,7.4,.17),14.5,14.9);B(dd,I,j+s*.29,4.37,Q,.31,.27,5.66)
+      B(extHost,I,0,8.68,y,5.28,.64,.9,s*2.27,8.68,Q,.68,.56,5.64);S(k=>(C(extHost,U,k*2.27,-4,y,.35,25.3,12,.31),C(extHost,I,k*1.78,-.78,y,.068,19,10)))})
+    B(dd,I,j,1.75,-38.94,.52,.72,1);L(dd,Z,[14.91,1.75,V],[15.32,1.75,V],.13)
+    PX.map(x=>PZ.map(z=>(tile(C(dd,c,x,1.21,z,1,14.5,12,.895).geometry,2.5,5),M(y=>C(dd,I,x,y,z,1.07,.24,12),-1.77,1.2),x<20&&A(G(dd,25.2,0,z),U,8.58,8.47,8.23,1,1.4,0,11))))
+    shell(d,m,extD,dd);pipework(dd,m);spillways(dd,m)
     const u=G(o,0,6.25)
-    loft(u,Z,[-1,.41,-.62,1,0,2.4,.22,2.7,1.55,3.25,1.88,3.61,2,3.66],64,void 0,2)
-    ;[[-.68,1.03],[.22,2.76],[1.61,3.38],[2,3.68]].map(([y,r])=>O(u,Y,[0,y,0],r,.096,64,J))
-    E(32,(i,a)=>{const b=G(u,0,0,0,a);L(b,Y,[0,.13,2.64],[0,J,3.29],.066,.135,6);i%8===4&&E(22,j=>O(G(b,0,2+j*.426,3.41+j*.068,(j%2)*J,[1,1.38,1]),I,[0,0,0],.21,.073,9))})
-    C(u,m.candle,0,1.98,0,3.51,.077,42)
-  })
-  const g=D(p,g=>(E(15,i=>C(g,I,0,2.13,(i-7)*.29,.058,4.24,6)),M(y=>B(g,Z,0,y,0,.19,.119,4.38),.16,1.31,3.1,3.94)),j,-9,Q),
-    v=D(p,g=>(O(g,Y,[0,0,0],.49,.069),E(6,(_,a)=>L(g,Y,[0,0,0],[.49*sin(a),.49*cos(a),0],.034))),15.23,-7.25,V,H),
-    l=D(p,g=>(B(g,I,0,-.22,0,4.54,.44,4.78),M(r=>O(g,Y,[0,.01,0],r,.037,64,J),1.4,1.5,1.99),
+    loft(u,Z,[-1,.41,-.62,1,0,2.4,.22,2.7,1.55,3.25,1.88,3.61,2,3.66],36,void 0,2)
+    ;[[-.68,1.03],[.22,2.76],[1.61,3.38],[2,3.68]].map(([y,r])=>O(u,Y,[0,y,0],r,.096,36,J))
+    E(32,(i,a)=>{const b=G(u,0,0,0,a);L(b,Y,[0,.13,2.64],[0,J,3.29],.066,.135,6);i%8===4&&E(22,j=>O(G(b,0,2+j*.426,3.41+j*.068,(j%2)*J,[1,1.38,1]),I,[0,0,0],.21,.073,7))})
+    C(u,m.candle,0,1.98,0,3.51,.077,28)
+    dd.traverse(n=>{if('castShadow'in n)n.castShadow=false})
+    batch(extHost);batch(cisShell);batch(cisDetail)
+  }
+  const g=D(cisRoot,g=>(E(15,i=>C(g,I,0,2.13,(i-7)*.29,.058,4.24,6)),M(y=>B(g,Z,0,y,0,.19,.119,4.38),.16,1.31,3.1,3.94)),j,-9,Q),
+    v=D(cisRoot,g=>(O(g,Y,[0,0,0],.49,.069,16),E(6,(_,a)=>L(g,Y,[0,0,0],[.49*sin(a),.49*cos(a),0],.034))),15.23,-7.25,V,H),
+    l=D(p,g=>(B(g,I,0,-.22,0,4.54,.44,4.78),M(r=>O(g,Y,[0,.01,0],r,.037,32,J),1.4,1.5,1.99),
       S(a=>(R(g,m,[-2.22,0,a*2.32],[2.22,0,a*2.32]),S(s=>B(g,Z,s*1.78,-.22,a*2.63,.32,.38,.71))))),0,-9,Q),
-    h=halo(p,[15.48,-7.25,V],0xffbd44,2.7,.8)
-  E(14,(i,a)=>flame(p,[X+sin(a)*2.4,-.81,Q+2.4*cos(a)],2.85,2.6+cos(a*5),k,80*i))
-  halo(p,[X,.14,Q],0xffbc72,13,.72);ptLight(p,[X,-3.88,Q],0xffbc6b,135,18,1.7)
+    h=halo(cisRoot,[15.48,-7.25,V],0xffbd44,2.7,.8)
+  g.traverse(n=>{if('castShadow'in n)n.castShadow=false});v.traverse(n=>{if('castShadow'in n)n.castShadow=false})
+  E(14,(i,a)=>flame(cisRoot,[X+sin(a)*2.4,-.81,Q+2.4*cos(a)],2.85,2.6+cos(a*5),k,80*i))
+  halo(cisRoot,[X,.14,Q],0xffbc72,13,.72);ptLight(cisRoot,[X,-3.88,Q],0xffbc6b,135,18,1.7)
   return (r=a.sluiceProgress) => {
     l.position.y=a.gates.lift;g.position.y=-9+r*r*(3-2*r)*4.6;v.rotation.z=r*tau*1.5
     h.visible=!a.file.sluice;h.material.opacity=.7+.3*sin(k.value*3)

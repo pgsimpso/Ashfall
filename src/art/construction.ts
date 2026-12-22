@@ -15,7 +15,7 @@ export const paving=(p:G,m:M,x:N,y:N,z:N,w:N,d:N)=>{const o=mesh(p,T(new E.Plane
   const n=ceil(Math.hypot(X-x,Z-z)/(f?.29:2.2)),I=m.iron
   for(let i=+(p>'b');i<=n-+(p[0]==='i');i++){
    const u=i/n,a=x+(X-x)*u,b=y+(Y-y)*u,c=z+(Z-z)*u,k=!f||!(i%7)
-   C(r,I,[a,b+.52,c],k?.054:.021,k?.049:.019,1.11,6);f&&C(r,I,[a,b+1.13,c],k?.097:.051,.001,k?.32:.17,4)
+   mesh(r,new E.CylinderGeometry(k?.049:.019,k?.054:.021,1.11,k?6:5,1,!0),I,[a,b+.52,c]);f&&C(r,I,[a,b+1.13,c],k?.097:.051,.001,k?.32:.17,4)
   }
   H.map(h=>L(r,f?I:m.brass,[x,y+h,z],[X,Y+h,Z],.048,.048,8))
  },

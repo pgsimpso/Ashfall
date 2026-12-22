@@ -127,6 +127,7 @@ interface ActiveRagdoll {
   age: number
   sleepingFar: boolean
   tailPhase: number
+  bannerSettled: boolean
 }
 
 const Q_ID = new Quaternion()
@@ -481,8 +482,7 @@ export class RagdollSystem {
 
   /** Capture living world-space bone poses (in unshifted world Y) so ragdoll launch inherits real momentum. */
   recordLivingPose(slotKey: string, model: RagdollModel, kind: Foe['kind'], trueElevation: number, now: number) {
-    const prevY = model.root.position.y
-    model.root.position.y = trueElevation
+    const yShift = trueElevation - model.root.position.y
     model.root.updateMatrixWorld(true)
 
     let defs = this.partCache.get(model)
@@ -498,6 +498,7 @@ export class RagdollSystem {
     for (const def of defs) {
       def.node.matrixWorld.decompose(V_TMP1, Q_TMP1, S_TMP)
       const bodyPos = V_TMP2.copy(def.localCenter).multiply(S_TMP).applyQuaternion(Q_TMP1).add(V_TMP1)
+      bodyPos.y += yShift
       const bodyQuat = Q_TMP2.copy(Q_TMP1).multiply(def.localRot)
       const p = snap.pos.get(def.name) ?? new Vector3()
       const q = snap.quat.get(def.name) ?? new Quaternion()
@@ -508,11 +509,11 @@ export class RagdollSystem {
     }
     if ((kind === 'watch' || kind === 'choir' || kind === 'fiend') && model.weapon.mesh) {
       model.weapon.mesh.matrixWorld.decompose(V_TMP1, Q_TMP1, S_TMP)
+      V_TMP1.y += yShift
       snap.weaponPos = (snap.weaponPos ?? new Vector3()).copy(V_TMP1)
       snap.weaponQuat = (snap.weaponQuat ?? new Quaternion()).copy(Q_TMP1)
     }
     snap.time = now
-    model.root.position.y = prevY
   }
 
   /** Launch a Havok-style articulated capsule ragdoll from the enemy's current animated pose. */
@@ -907,6 +908,7 @@ export class RagdollSystem {
       age: 0,
       sleepingFar: false,
       tailPhase: 0,
+      bannerSettled: false,
     }
     this.active.set(slotKey, entry)
     return true
@@ -1135,10 +1137,15 @@ export class RagdollSystem {
       if (model.weapon.aura) model.weapon.aura.material.opacity = life * 0.4
       if (model.weapon.light) model.weapon.light.intensity = life * 1.6
     } else if (kind === 'bell') {
-      model.animate?.(clockTime, 0, 0, life, true)
+      const chestBody = rigidBody.get(world, bodyIds.get('chest')!)
+      const asleep = age > 4 && life <= 0 && pelvBody.sleeping && (!chestBody || chestBody.sleeping)
+      if (!asleep || !rag.bannerSettled) {
+        model.animate?.(clockTime, 0, 0, life, true)
+        rag.bannerSettled = asleep
+      }
       if (model.weapon.swing && rag.censerBodyId !== undefined) {
         const cb = rigidBody.get(world, rag.censerBodyId)
-        if (cb) {
+        if (cb && (!cb.sleeping || !asleep)) {
           // Convert unshifted world censer position directly into root-local space (immune to originElevation shifts)
           model.weapon.swing(V_TMP3.set(cb.position[0] - rootX, cb.position[1] - rootY, cb.position[2] - rootZ))
         }

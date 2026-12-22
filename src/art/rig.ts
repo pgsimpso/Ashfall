@@ -45,16 +45,16 @@ export const rig=(o:O,h:X,a:P,y:N,l:P,k:X)=>{
   }
  },
  clothLimb=(l:Limb,m:M,e:boolean,x:N,w=1,z?:{stripe:M;tape:M})=>{
-  const j=-l.lower.position.y,b=j-l.end.position.y-(e?.025:.055),h=e?58:48,q=(u:N,v:N,t:N)=>1-rp(u,v,abs(t)),
+  const j=-l.lower.position.y,b=j-l.end.position.y-(e?.025:.055),h=z?(e?58:48):(e?24:20),cols=12,q=(u:N,v:N,t:N)=>1-rp(u,v,abs(t)),
    k=(e?[-46,63,42,125,130,121,220,112,290,99,389,86,445,88,508,81,582,102,643,95,746,76,798,84,0,77]:[-95,18,-68,69,0,107,60,109,160,99,245,82,307,69,360,77,401,89,468,84,565,68,0,64]).map(v=>v/1e3),s=k[0],L=k.length-2
   k[L]=b
-  const g=grid(36,h,(u,v,p)=>{
+  const g=grid(cols,h,(u,v,p)=>{
    u*=tau;const d=lp(b,s,v);let i=2;while(i<L&&k[i]<d)i+=2
    const r=lp(k[i-1],k[i+1],(d-k[i-2])/(k[i]-k[i-2])),n=d*77+2.4*C(2*u+7*d)+1.3*S(4*u-3*d),
     f=.0047*C(7*u-3*d)+.0033*S(12*u+d*13)+(.0031+.007*q(.025,.155,j-d))*S(n)+.003*C(1.8*n),o=e?.021*q(0,.159,d-j-.159):.012*q(.034,.172,d-.18)
    p.set((S(u)*(r*.92+f)+x*.009*S(v*PI))*w,-d+.005*C(3*u+9*d),(C(u)*(r*(e?1.08:1)+f)+o)*w)
   },!0)
-  if(z){let n=0,A=(a:N,c:N,i:N)=>g.addGroup(a*216,c*216,i);(e?[8]:[5,28]).map(r=>{A(n,r-n,0);A(r,1,1);A(r+1,1,2);A(r+2,1,1);n=r+3});A(n,h-n,0)}
+  if(z){let n=0,st=cols*6,A=(a:N,c:N,i:N)=>g.addGroup(a*st,c*st,i);(e?[8]:[5,28]).map(r=>{A(n,r-n,0);A(r,1,1);A(r+1,1,2);A(r+2,1,1);n=r+3});A(n,h-n,0)}
   garment(l.upper,l.lower)(g,z?[m,z.stripe,z.tape]:m,(_p,v)=>[1,rp(j-.091,j+.103,lp(b,s,v))])
  }
 export type Rig=ReturnType<typeof rig>

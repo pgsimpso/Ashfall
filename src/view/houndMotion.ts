@@ -9,7 +9,7 @@ import { damp as D, flightAt, pulse } from './motion.ts'
 type N=number; const { PI:P, abs:A, cos:C, hypot:H, min, sin:S }=Math, Z=(x:N)=>S(P*x)
 const { contact, duration } = actions.backstab
 export function createHound(scene: Object3D, m: Materials, clock: { value: number }, slot = 0) {
-  const eye=m.eye.clone()
+  const eye=m.eye.clone();eye.userData.dynamicMat=true
   const { model:M, target, jaw, glass, flare:f0, tip, tail }=hound(scene,{...m,eye},slot),
     { flare:f1, tip:tt, bones:bn }=tail,
     cl=new Color([0xffffff,0x98d5ff,0xff955e][slot]),pw=[M.left,M.right,...M.legs],

@@ -23,6 +23,7 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
  const facet=(mat:T.MeshStandardMaterial,color?:N)=>tint(mat,color,{flatShading:true})
  const A=facet(m.ash),B=facet(m.brass),Z=facet(m.bronze),H=facet(m.horn,0xb8a68c),iron=facet(m.iron,0x777779)
  const E=m.heart.clone(),eye=m.eye.clone(),bd=rig(sc,[.71,1.15,-.045],[1.05,1.095],.238,[1.05,.985],[0,1.28,-.245])
+ E.userData.dynamicMat=eye.userData.dynamicMat=true
  const{root:rt,pelvis:pv,chest:ct,head:hd,right:rg,legs:lg}=bd,wl=(v:X)=>rt.worldToLocal(v)
  K(hd,g=>{
   const cg=F(g,tint(Z,0xffffff,{metalness:.59,roughness:.47,vertexColors:true}),[-53,606,-39,643,-7,650,36,645,85,577,164,522,285,465,450,412,690,370,780,352,824,347,892,326,956,246,989,141,995,0],16).geometry
@@ -55,7 +56,7 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
    W(g,H,[0,390,97,83,250,820,145,91,430,1018,150,75,700,1173,-18,69],8,10,s,1)
    R(7,i=>{
     const y=384+i*105,w=246+174*S(i*.368),d=224+i*21
-    W(g,Z,[0,y+85,182,61,w*.73,y+90,203,46,w,y,37,39,w*.9,y-47,-d*.64,34,w*.57,y-61,-d,27,21,y+67,-d,26],8,18,s,1);Q(g,B,s*38,y+67,-d,42,43,43,8)
+    W(g,Z,[0,y+85,182,61,w*.73,y+90,203,46,w,y,37,39,w*.9,y-47,-d*.64,34,w*.57,y-61,-d,27,21,y+67,-d,26],6,12,s,1);Q(g,B,s*38,y+67,-d,42,43,43,8)
    })
    R(4,i=>{const y=170-i*51;W(g,m.hide,[0,y,190,43,379,y-30,0,56,203,y-97,-237,57,0,y-165,-253,35],8,11,s)})
   })
@@ -64,6 +65,7 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
  }
  const cl=halo(hd,[0,-.16,-.158],0xff9c36,.87,.93),hr=halo(ct,[0,.356,-.443],0xff9126,1.26,.92)
  const wx=new Mat({color:0xffdfb7,roughness:.68,flatShading:true,emissive:0x642308,normalMap:m.map('grain-n')}),wk:M.XYZ[]=[]
+ wx.userData.dynamicMat=true
  let q=rs(319)
  const brazier=(g:O,s:N)=>{
   const x=s*753,cup=G(g,x/1e3,1.19,-.04,[0,0,.19*s],[1,1,.89])
@@ -78,13 +80,13 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
   F(g,wx,[1184,343,303,1226,391,346,1266,402,357,1320,314,296,1350,0,0],16,(p,a,v)=>{
    p.x+=x/1e3;p.y+=.079*s*S(a)+.026*S(5*a)+.013*S(7*a);if(!v)p.y-=.06*C(a*3)**8;p.z-=.04
   },3)
-  R(26,j=>{
-   const a=tau*j/26,d=367*S(a),v=x+d*1.08,z=334*C(a)-40,y=1250+79*s*S(a),h=137+550*q()**2
-   W(g,wx,[x+d,y,z,41,x+d*1.07,y-87,z,34,v,y-.7*h,z,11,v,y-h,z,4],5,5);Q(g,wx,v,y-h+10,z,11,17,11,6)
+  R(16,j=>{
+   const a=tau*j/16,d=367*S(a),v=x+d*1.08,z=334*C(a)-40,y=1250+79*s*S(a),h=137+550*q()**2
+   W(g,wx,[x+d,y,z,41,x+d*1.07,y-87,z,34,v,y-.7*h,z,11,v,y-h,z,4],5,4);Q(g,wx,v,y-h+10,z,11,17,11,6)
   })
-  R(13,j=>{
-   const a=j*2.4,r=85*sqrt(j),c=x+r*S(a),z=r*C(a)-40,y=1238+.29*(c-x)*s,h=228+360*q()+94*(1-j/12),w=35+24*q(),t=y+h
-   Y(g,wx,c,y+h*.5,z,w*1.27,w,h,10);R(4,i=>{const d=22+q()*94;Q(g,wx,c+w*S(a+i*1.6),t-d,z+w*C(a+i*1.6),19,d+19,18,6)})
+  R(10,j=>{
+   const a=j*2.4,r=85*sqrt(j),c=x+r*S(a),z=r*C(a)-40,y=1238+.29*(c-x)*s,h=228+360*q()+94*(1-j/9),w=35+24*q(),t=y+h
+   Y(g,wx,c,y+h*.5,z,w*1.27,w,h,8);R(3,i=>{const d=22+q()*94;Q(g,wx,c+w*S(a+i*2.1),t-d,z+w*C(a+i*2.1),19,d+19,18,6)})
    Y(g,m.black,c,t+22,z,7,6,67,5);if(j-4&&j-8)wk.push(D([c,t+35,z])as M.XYZ)
   })
  }
@@ -97,7 +99,12 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
   px.set([r*w,g*w,b*w,j>576-(8+86*(x/48)**2+21*C(i*.58)+11*S(i*1.13))?0:255],(j*96+i)*4)
  }))
  const mt=new Mat({map:Object.assign(new T.DataTexture(px,96,576,u,u,u,u,u,T.LinearFilter,T.LinearMipmapLinearFilter),{colorSpace:T.SRGBColorSpace,generateMipmaps:true,needsUpdate:true}),side:T.DoubleSide,alphaTest:.53,roughness:.79,normalMap:m.canvas.normalMap,metalness:.25})
- const kn=V(),pt=V(),an=V(),pn=[-1,1,0].map(s=>[s,M.mesh(rt,M.grid(14,30,(x,y,p)=>p.set(x,y,0)),mt).geometry]as const)
+ const kn=V(),pt=V(),an=V(),bms:T.Mesh[]=[],pn=[-1,1,0].map(s=>{
+  const bm=M.mesh(rt,M.grid(14,30,(x,y,p)=>p.set(x,y,0)),mt),g=bm.geometry
+  bms.push(bm);bm.userData.dynamicGeo=true
+  ;(g.attributes.position as T.BufferAttribute).setUsage(DU);(g.attributes.normal as T.BufferAttribute).setUsage(DU)
+  return[s,g]as const
+ })
  ;[bd.left,rg,...lg].map((L,n)=>{
   const q=G(L.upper),l=G(L.lower),e=G(L.end),k=n%2*2-1,f=n<2,b=f?1095:985,r=f?113:145
   W(q,H,[0,70,0,r*1.21,0,-120,0,r*1.34,37,-330,27,r*.84,41,-640,65,r*.55,25,-840,22,r*.61,0,-1050,0,r],8,10,k,1)
@@ -165,33 +172,46 @@ export function keeper(sc:O,m:Materials,ck:M.Clock){
    fm.needsUpdate=true
   }
   pn.map(([s,g])=>{
-   const o=g.attributes.position,b=s?-1:1
+   const o=g.attributes.position as T.BufferAttribute,no=g.attributes.normal as T.BufferAttribute,pa=o.array as Float32Array,na=no.array as Float32Array,b=s?-1:1
    wl(ct.localToWorld(an.set(.446*s,1.243,.305*b)))
+   const cq=ct.quaternion,cp=ct.position,pq=pv.quaternion,pp=pv.position
    if(ragdoll){
     // Drape collapsed banners organically from the fallen chest onto the floor beneath the corpse.
-    const spreadX=s?s*.48:.0,spreadZ=s?-.42:.68
-    R(31,j=>{
-     const v=j/30,f=(s?2.25:2.95)*v,w=ramp(.08,.55,v),y=max(.046,an.y-f),drop=max(0,f-max(0,an.y-.046))
-     R(15,i=>{
-      const k=i/14-.5,a=k*(s?.273:.618),c=.024*S(k*17+v*11)+.023*C(k*8-v*8)
-      pt.set(.446*s+a,1.243-f*.55,b*(.305+.12*ramp(0,.35,v)+c)).applyQuaternion(ct.quaternion).add(ct.position).applyQuaternion(pv.quaternion).add(pv.position)
-      const tx=an.x+a+spreadX*v+.36*s*drop,tz=an.z+spreadZ*v+b*(c+.52*drop)
-      o.setXYZ(j*15+i,lerp(pt.x,tx,w),max(.046,lerp(pt.y,y+.025*C(i*7)*v**2,w)),lerp(pt.z,tz,w))
-     })
-    })
+    const spreadX=s?s*.48:.0,spreadZ=s?-.42:.68,wScale=s?.273:.618,fScale=s?2.25:2.95,sx446=.446*s
+    for(let j=0;j<31;j++){
+     const v=j/30,f=fScale*v,w=ramp(.08,.55,v),y=max(.046,an.y-f),drop=max(0,f-max(0,an.y-.046)),v2=v*v,zOff=.305+.12*ramp(0,.35,v),tx0=an.x+spreadX*v+.36*s*drop,tz0=an.z+spreadZ*v
+     for(let i=0;i<15;i++){
+      const k=i/14-.5,a=k*wScale,c=.024*S(k*17+v*11)+.023*C(k*8-v*8)
+      pt.set(sx446+a,1.243-f*.55,b*(zOff+c)).applyQuaternion(cq).add(cp).applyQuaternion(pq).add(pp)
+      const idx=(j*15+i)*3
+      pa[idx]=lerp(pt.x,tx0+a,w);pa[idx+1]=max(.046,lerp(pt.y,y+.025*C(i*7)*v2,w));pa[idx+2]=lerp(pt.z,tz0+b*(c+.52*drop),w)
+     }
+    }
    }else{
-    const z=s?min(-.328,wl(lg[s<0?0:1].lower.getWorldPosition(kn)).z-.22):.435+p*.58
-    R(31,j=>{
-     const v=j/30,f=(s?2.793:3.613)*v,y=an.y-f,w=ramp(.108,.6,v),d=max(0,.05-y),x=.342*s+life*(.091+p*.209)*S(t*3.7-v*5+s)*v
-     R(15,i=>{
-      const k=i/14-.5,a=k*(s?.273:.618),c=.024*S(k*17+v*11)+.023*C(k*8-v*8)
-      pt.set(.446*s+a,1.243-f,b*(.305+.195*ramp(0,.31,v)+c)).applyQuaternion(ct.quaternion).add(ct.position).applyQuaternion(pv.quaternion).add(pv.position)
-      o.setXYZ(j*15+i,lerp(pt.x,x+a+.32*s*d,w),max(.046,lerp(pt.y,y+.04*C(i*7)*v**4,w)),lerp(pt.z,z+b*(c+d)+life*v*.034*S(t*4-v*9),w))
-     })
-    })
+    const z=s?min(-.328,wl(lg[s<0?0:1].lower.getWorldPosition(kn)).z-.22):.435+p*.58,wScale=s?.273:.618,fScale=s?2.793:3.613,sx446=.446*s,ampX=life*(.091+p*.209)
+    for(let j=0;j<31;j++){
+     const v=j/30,f=fScale*v,y=an.y-f,w=ramp(.108,.6,v),d=max(0,.05-y),x=.342*s+ampX*S(t*3.7-v*5+s)*v,v4=v*v*v*v,zOff=.305+.195*ramp(0,.31,v),wvZ=life*v*.034*S(t*4-v*9)
+     for(let i=0;i<15;i++){
+      const k=i/14-.5,a=k*wScale,c=.024*S(k*17+v*11)+.023*C(k*8-v*8)
+      pt.set(sx446+a,1.243-f,b*(zOff+c)).applyQuaternion(cq).add(cp).applyQuaternion(pq).add(pp)
+      const idx=(j*15+i)*3
+      pa[idx]=lerp(pt.x,x+a+.32*s*d,w);pa[idx+1]=max(.046,lerp(pt.y,y+.04*C(i*7)*v4,w));pa[idx+2]=lerp(pt.z,z+b*(c+d)+wvZ,w)
+     }
+    }
    }
-   o.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere()
+   for(let j=0;j<31;j++){
+    const j0=j>0?j-1:0,j1=j<30?j+1:30,rw=j*15,r0=j0*15,r1=j1*15
+    for(let i=0;i<15;i++){
+     const i0=i>0?i-1:0,i1=i<14?i+1:14,a=(rw+i0)*3,b0=(rw+i1)*3,c0=(r0+i)*3,d0=(r1+i)*3,idx=(rw+i)*3
+     const ux=pa[b0]-pa[a],uy=pa[b0+1]-pa[a+1],uz=pa[b0+2]-pa[a+2]
+     const vx=pa[d0]-pa[c0],vy=pa[d0+1]-pa[c0+1],vz=pa[d0+2]-pa[c0+2]
+     const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,il=1/(Math.hypot(nx,ny,nz)||1)
+     na[idx]=nx*il;na[idx+1]=ny*il;na[idx+2]=nz*il
+    }
+   }
+   o.needsUpdate=no.needsUpdate=true;g.computeBoundingSphere()
   })
  }
+ rt.userData.rigMeta={exclude:[tip,ch,fl,...bms]}
  return{...bd,weapon:{tip,socket:sk,swing},target,animate}
 }

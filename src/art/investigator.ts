@@ -27,9 +27,9 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
   b.root.scale.set(.92,1,.966)
   bg(b.chest,g=>{
     const pt=(mt:M,c:N,r:N,fn:(u:N,v:N)=>[N,N],l=0,cl=false)=>mesh(g,grid(c,r,(u,v,p)=>coat(p,...fn(u,v),l),cl),mt),q=new Vector3()
-    pt(J,32,26,(u,v)=>[tau*(u-.5),v],0,true)
-    pt(Y,18,2,(u,v)=>[PI+(u-.5)*3.6,lp(.434,.506,v)],.004)
-    pt(W,18,2,(u,v)=>[PI+(u-.5)*3.6,lp(.454,.486,v)],.007)
+    pt(J,22,16,(u,v)=>[tau*(u-.5),v],0,true)
+    pt(Y,14,2,(u,v)=>[PI+(u-.5)*3.6,lp(.434,.506,v)],.004)
+    pt(W,14,2,(u,v)=>[PI+(u-.5)*3.6,lp(.454,.486,v)],.007)
     L(g,J,[488,142,135,572,129,127,612,118,124,655,129,135,662,116,119,654,110,117],16,3,(p,a)=>p.y+=.047*cs(a)+.005*sn(5*a))
 
     // Shingled boiled hide, with a dropped centre and turned ribs under the harness.
@@ -55,12 +55,12 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
     fr(14,i=>{const a=(i+.5)*tau/14,p=G(g,199*sn(a),21,147*cs(a),a);B(p,R,0,0,0,24,87,14,4);O(p,Z,0,22,8,5,5,4,8);if(i%3===0)H(p,E,0,-57,12,19,4)})
     ;[.84,1.53,-1.15,-1.79].map(a=>{const s=G(g,203*sn(a),0,152*cs(a),a);B(s,D,0,-27,14,96,134,58,16);B(s,T,0,14,23,103,61,62,11);B(s,D,0,-12,55,26,78,14,4);O(s,Z,0,-35,64,9,9,7,9)})
     const tk=G(g,-116,-29,144,[0,0,-.12]);C(tk,Z,0,0,0,40,40,155);sy(s=>{O(tk,E,0,s*77,0,40,31,40);C(tk,R,0,s*49,0,44,44,24)});C(tk,I,0,115,0,14,17,32)
-    S(g,K,[-102,93,144,9,-143,112,119,11,-190,53,81,11,-194,34,54,10],8,32,1,(_,v)=>1+.096*sn(v*87));O(g,V,0,-43,0,184,145,136)
+    S(g,K,[-102,93,144,9,-143,112,119,11,-190,53,81,11,-194,34,54,10],6,18,1,(_,v)=>1+.096*sn(v*87));O(g,V,0,-43,0,184,145,136,12)
   })
-  const tl=G(ws)
-  sy(s=>{([[0,1,J],[.814,.892,Y],[.837,.872,W],[.97,1.006,T]] as const).map(([f,to,mt])=>{
-    mt.side=DoubleSide;mesh(tl,grid(32,f===0?14:2,(u,v,p)=>{
-      const t=lp(to,f,v),a=s*(.046*t+u*(PI-.21*t)),z=cs(a),o=f===0?0:mt===W?.004:.002,
+  const tl=G(ws),tlM=[J,Y,W,T].map(mt=>tint(mt,U,{side:DoubleSide}))
+  sy(s=>{([[0,1,tlM[0]],[.814,.892,tlM[1]],[.837,.872,tlM[2]],[.97,1.006,tlM[3]]] as const).map(([f,to,mt])=>{
+    mesh(tl,grid(20,f===0?10:2,(u,v,p)=>{
+      const t=lp(to,f,v),a=s*(.046*t+u*(PI-.21*t)),z=cs(a),o=f===0?0:mt===tlM[2]?.004:.002,
         r=.016*sn(a*9+t*1.3)+.006*sn(a*17-t)+.005*cs(a*23),d=.268+z*.034-.052*abs(z)**30-(.009*sn(a*9)+t**16*(.013*sn(a*33)+.006*sn(a*42)))
       p.set(sn(a)*(.186+r*t+.057*t+o),.026-t*d,(.127+.067*t+r*t+o)*z+.026*t*t)
     }),mt)
@@ -213,6 +213,7 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
   })
   const fires=[[.205,-.035,0,.32,.53,19],[.182,.102,.026,.29,.39,52],[.137,-.115,.035,.22,.29,86],[.091,.015,-.036,.21,.32,81]].map(([x,y,z,w,h,sd])=>flame(head,[x,y,z],w,h,clock,sd)),
     edge=G(head,195,30),al=ptLight(edge,z0,0xff6926,2.52,3.4,1.6),hanger=G(b.left.end),lm=G(hanger,0,-264),glass=tint(m.aqua,U,{transparent:true,opacity:.14,depthWrite:false})
+  glass.userData.dynamicMat=true
   halo(edge,z0,0xff5716,1.3,.31)
   bg(lm,f=>{
     H(f,Z,0,211,0,62,9,12)
@@ -236,6 +237,7 @@ export function investigator(scene:Object3D,m:Materials,clock:Clock){
     })
   })
   C(lm,glass,0,-10,0,98,105,187,6);const core=G(lm);flame(core,[0,-.11,0],.155,.26,clock,622,true)
+  b.root.userData.rigMeta={exclude:[]}
   return {...b,tails:tl,shiftWeight,mantle,axe:{head,edge,fires,light:al},lamp:{hanger,lamp:lm,light:ptLight(lm,z0,0x2c96ff,1.7,3.2,1.55),core,aura:halo(lm,z0,0x208cff,.99,.87),glass}}
 }
 

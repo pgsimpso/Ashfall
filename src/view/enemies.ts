@@ -103,7 +103,7 @@ function ground(m:M,f:Foe,y:N,dt:N,e:N,gait?:Gait) {
 }
 export function createEnemies(S:Scene,g:G,M:Materials,K:{value:N},P?:Parish) {
   const ragdolls=new RagdollSystem(!!P),
-    mk=():Actor=>{ const m=fiend(S,M,K), o=new FiendMotion(), ls=[m.furnace,m.weapon.light].map(l=>[l,l.parent!]as const); return {model:m,gait:o.gait,target:group(m.chest,0,.48,-.24),visibilityChanged:v=>ls.map(([l,j])=>(v||(l.intensity=0),(v?j:S).add(l))),update:(d,t,u,e,f)=>(o.update(m,d,t,u,e,f),o.gait.step)} },
+    mk=():Actor=>{ const m=fiend(S,M,K), o=new FiendMotion(), ls=[m.furnace,m.weapon.light].map(l=>[l,l.parent!]as const); return {model:m,gait:o.gait,target:group(m.chest,0,.48,-.24),visibilityChanged:v=>ls.map(([l,j])=>(v||(l.intensity=0),!l.userData.pooled&&(v?j:S).add(l))),update:(d,t,u,e,f)=>(o.update(m,d,t,u,e,f),o.gait.step)} },
     cs=(P?enemyIds:['fiend']as const).flatMap(id=>(id==='road'?roadPack:[E[id]]).map((_,l)=>{
       const k=E[id].kind[0], key=id+':'+l, a:Actor=k==='h'?createHound(S,M,K,l):k==='b'?createKeeper(S,M,K):k==='f'?mk():createWatch(S,M,K,k==='c')
       return {id,l,a,c:contactShadows(g,a.model,k==='b'?1.8:k==='f'?1.48:1,k==='h',P,()=>ragdolls.pelvisPosition(key)),settled:null as Foe|null,offset:0}
@@ -113,6 +113,9 @@ export function createEnemies(S:Scene,g:G,M:Materials,K:{value:N},P?:Parish) {
   O&&S.add(O,O.target)
   return (d:Duel,t:N,u:N,z:N)=>{
     const h=d.hero, b=d.height(h), n=A(h.x)<15.5&&h.z>-38&&(h.z<0||!!P?.gates.doors), useRagdoll=preferences.ragdolls
+    const deepFoundry=!!P&&d.inWorld&&b<-8.2&&h.x>33&&h.z<-6
+    const showCistern=!P||!d.inWorld||b<-3.05||(h.x>14&&h.x<35&&h.z>-6&&h.z<26)||(h.x>-15&&h.x<15&&h.z<-34)
+    const inClosedNave=!!P&&d.inWorld&&!P.gates.doors&&h.x>-14.5&&h.x<13.5&&h.z<-9.5&&h.z>-36.2&&b>-.8
     // Outside the fight the Keeper is scenery, never an extra combat target.
     const bell=P?.file.fallen.bell
     if(q.fiend.home!==(bell??E.bell)){
@@ -126,7 +129,9 @@ export function createEnemies(S:Scene,g:G,M:Materials,K:{value:N},P?:Parish) {
     for (const entry of cs) {
       const {id,l,a,c}=entry, key=id+':'+l, w=id==='bell'&&d.inWorld, s=w?q:d, i=s.foes.findIndex(f=>f.id===id&&f.slot===l), f=s.foes[i], m=a.model, r=m.root,
         legacy=d.inWorld&&(id==='bell'||id==='fiend')&&P?.file[id]&&!P.file.fallen[id],
-        v=!!f&&!legacy&&(w?n:D(h,f)<44)
+        fy=f?s.height(f):0,
+        occluded=!!f&&!w&&!f.alerted&&!(d.locked&&f===d.fiend)&&((inClosedNave&&!(A(f.x)<14.5&&f.z<-8&&f.z>-37))||(deepFoundry&&fy>-5.5)||(!showCistern&&fy<-8.2&&f.z<-12)),
+        v=!!f&&!legacy&&(w?n:D(h,f)<44&&!occluded)
       v!==r.visible&&a.visibilityChanged?.(v)
       if (!v && ragdolls.has(key) && (!f || f.health > 0)) ragdolls.release(key)
       if (r.visible=v) {
@@ -149,8 +154,8 @@ export function createEnemies(S:Scene,g:G,M:Materials,K:{value:N},P?:Parish) {
             entry.settled=settled?f:null
             if(!w&&f.health)Z[i]=k
           }
-          if (useRagdoll && !w && (f.health > 0 || f === s.pinnedTarget)) ragdolls.recordLivingPose(key, m, f.kind, y, t)
           r.position.y=y-b+entry.offset
+          if (useRagdoll && !w && (f.health > 0 || f === s.pinnedTarget) && D(h, f) < 24) ragdolls.recordLivingPose(key, m, f.kind, y, t)
           if(!w)U[i]=a
           O&&id==='east'&&([O,O.target].map((o,j)=>m.head.localToWorld(o.position.set(0,j?-1.59:.124,j?-3.12:-.215))),O.intensity=46*(f.health?1:1-R(0,.25,e)))
           c()

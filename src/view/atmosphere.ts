@@ -11,9 +11,11 @@ import{flightAt}from'./motion.ts'
 type N=number
 type G=T.Group
 const{abs,cos,floor,max,min,round,sin}=Math,pl=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
+export const contactShadowPlane=pl
 const H='\n#define '+'S smoothstep;I(a,b,x) (1.-smoothstep(a,b,x));F float;W vec2;V vec3;Q vec4;Y varying;U uniform;A attribute;M modelViewMatrix;P projectionMatrix;G gl_Position;C gl_FragColor;O modelMatrix;E viewMatrix;Z position;L length;D fwidth;B abs;X max'.replace(/;/g,'\n#define ')+'\n'
 const soft=new T.ShaderMaterial({transparent:!0,depthWrite:!1,vertexShader:H+'Y W v;void main(){v=uv*2.-1.;G=P*M*Q(Z,1.);}',fragmentShader:H+'Y W v;void main(){F a=X(1.-dot(v,v),0.);C=Q(0.,0.,0.,.8*a*a*a);}'})
-const sh=(g:G,w:N,h:N)=>{const m=new T.Mesh(pl,soft);m.scale.set(w,1,h);m.renderOrder=1;g.add(m);return m}
+export const contactShadowInstMat=new T.ShaderMaterial({transparent:!0,depthWrite:!1,vertexShader:H+'Y W v;void main(){v=uv*2.-1.;G=P*M*instanceMatrix*Q(Z,1.);}',fragmentShader:H+'Y W v;void main(){F a=X(1.-dot(v,v),0.);C=Q(0.,0.,0.,.8*a*a*a);}'})
+const sh=(g:G,w:N,h:N)=>{const m=new T.Mesh(pl,soft);m.scale.set(w,1,h);m.renderOrder=1;m.userData.contactShadow=!0;g.add(m);return m}
 export const v3=(x?:N,y?:N,z?:N)=>new T.Vector3(x,y,z)
 export const iba=(n:N|Float32Array,s:N,d?:N)=>{const b=new T.InstancedBufferAttribute(typeof n==='number'?new Float32Array(n*s):n,s);return d?b.setUsage(T.DynamicDrawUsage):b}
 export function fx(sc:T.Object3D,g:T.BufferGeometry,ord:N,u:Record<string,{value:unknown}>,v:string,f:string,n?:N,vis?:N){
@@ -66,6 +68,7 @@ constructor(g:G,p?:Parish){
 this.p=p;this.m=fx(g,instancedQuad(60,{c:this.ev,a:this.ph}),0,{},
 'A Q c;A F a;Y W o;Y F h,w;@h=a;o=2.*uv-1.;w=mix(.12,.34,S(.16,.55,c.w));G=P*M*Q(c.xyz+Z*(a<1.?sqrt(a)*c.w:0.)*2.,1.);',
 'Y W o;Y F h,w;@F r=L(o),e=.027*sin(o.x*16.+o.y*9.+h*5.),b=X(.032,D(r)),s=w*(.64+.36*sin(o.x*8.+o.y*4.))*(1.-h)*(1.-h)*min(1.,.12/b)*I(.88,1.,r);C=Q(.46,.66,.86,(I(0.,b,B(r+e-.86))+I(0.,b,B(r-e-.58))*.52)*s);')
+this.m.layers.set(1)
 }
 spawn(x:N,z:N,sz:N,r=!1){
 const{p,ev,ph}=this;let y=0
@@ -79,12 +82,13 @@ ph.needsUpdate=m.visible
 }
 }
 export function atmosphere(g:G,clk:Clock,p?:Parish){
-const rnd=randomSource(7198),cnt=p?11400:2400,dr=v3(),wd=v3(.98,0,.27),sd=Float32Array.from({length:cnt*4},rnd)
+const rnd=randomSource(7198),cnt=p?8084:1702,dr=v3(),wd=v3(.98,0,.27),sd=Float32Array.from({length:cnt*4},rnd)
 const st=fx(g,instancedQuad(cnt,{s:iba(sd,4)}),0,{t:clk,d:{value:dr},w:{value:wd}},
-`U F t;U V d,w;A Q s;Y W v;Y F g;@v=uv;V z=V(38.,32.,38.),e=cameraPosition-O[3].xyz,f=V(0.,10.+4.*s.w,0.),k=(fract(s.xyz-(d+f*t+e)/z)-.5)*z,q=e+k;F l=L(k),a=S(1.,2.6,l)*I(5.,16.,l);${p
-?'F y=q.z<.51?0.:-3.7;if(B(q.x-25.)<2.85&&q.z<13.)y=-9.+.375*(q.z+3.);if(B(q.x)<5.4)y=-3.*clamp((q.z-4.)/10.,0.,1.);a*=q.z>.51||q.x<-15.4||(q.z<-37.&&q.x<14.)?S(y,y+.18,q.y):0.;'
-:`a*=step(q.z,${-11.96*hall.length})*S(0.,.18,q.y);`}if(a<=0.){G=Q(2.,2.,2.,1.);g=0.;return;}Q m=M*Q(q+(w+f)*(.012+.017*fract(s.x*47.))*uv.y,1.);V b=mat3(M)*(w+f);W u=normalize(b.xy-m.xy*b.z/min(m.z,-.01));m.xy+=W(u.y,-u.x)*(uv.x-.5)*.0038*-m.z;G=P*m;g=a*(.066+.226*s.w*s.w);`,
+`U F t;U V d,w;A Q s;Y W v;Y F g;@v=uv;V z=V(32.,32.,32.),e=cameraPosition-O[3].xyz,f=V(0.,10.+4.*s.w,0.),k=(fract(s.xyz-(d+f*t+e)/z)-.5)*z;F l2=dot(k,k);if(l2<=1.||l2>=256.){G=Q(2.,2.,2.,1.);g=0.;return;}V q=e+k;${p
+?'if(!(q.z>.51||q.x<-15.4||(q.z<-37.&&q.x<14.))){G=Q(2.,2.,2.,1.);g=0.;return;}F y=q.z<.51?0.:-3.7;if(B(q.x-25.)<2.85&&q.z<13.)y=-9.+.375*(q.z+3.);if(B(q.x)<5.4)y=-3.*clamp((q.z-4.)/10.,0.,1.);if(q.y<=y){G=Q(2.,2.,2.,1.);g=0.;return;}'
+:`if(q.z>${-11.96*hall.length}||q.y<=0.){G=Q(2.,2.,2.,1.);g=0.;return;}`}Q m0=M*Q(q,1.);if(m0.z>.5){G=Q(2.,2.,2.,1.);g=0.;return;}Q c0=P*m0;if(B(c0.x)>c0.w*1.05+.25||B(c0.y)>c0.w*1.05+1.05){G=Q(2.,2.,2.,1.);g=0.;return;}F l=sqrt(l2),a=S(1.,2.6,l)*I(5.,16.,l)*${p?'S(y,y+.18,q.y)':'S(0.,.18,q.y)'};V b=mat3(M)*(w+f);Q m=Q(m0.xyz+b*((.012+.017*fract(s.x*47.))*uv.y),1.);W u=normalize(b.xy-m.xy*b.z/min(m.z,-.01));m.xy+=W(u.y,-u.x)*(uv.x-.5)*.0038*-m.z;G=P*m;g=a*(.066+.226*s.w*s.w);`,
 'Y F g;Y W v;@C=Q(.36,.48,.58,g*(1.-B(v.x*2.-1.))*(1.-v.y)*S(0.,.12,v.y));',0,1),ripples=new Ripples(g,p)
+st.layers.set(1)
 if(!p){
 const f=group(g);f.scale.set(hall.width,1,hall.length)
 for(const s of[-1,1]){for(const[x,z]of[[3.48,-9.8],[4.14,8.57]])sh(f,2,1.8).position.set(s*x,.017,z);for(const z of[-10,-5,0,5,10])sh(f,4.4,4.4).position.set(s*6,.018,z)}
@@ -96,7 +100,7 @@ const h=p.height,{x,z}=p.hero;st.position.y=-h
 if(!(h<-3&&z<-3))for(let i=0;i<sd.length;i+=52){
 const r=sd[i+3],sp=10+4*r,y=wrap((sd[i+1]-.5)*32-sp*t,32),dk=y<-2?-3:0,dt0=(dk-y)/sp
 if(dt0<0||dt0>=dt)continue
-const dx=wrap((sd[i]-.5)*38-dr.x-x,38)+wd.x*dt0,dz=wrap((sd[i+2]-.5)*38-dr.z-z,38)+wd.z*dt0
+const dx=wrap((sd[i]-.5)*32-dr.x-x,32)+wd.x*dt0,dz=wrap((sd[i+2]-.5)*32-dr.z-z,32)+wd.z*dt0
 if(abs(dx)<=9.5&&abs(dz)<=9.5&&dk===(z+dz>steps.z1?-3:0))ripples.spawn(x+dx,z+dz,.13+.18*r,!0)
 }
 }

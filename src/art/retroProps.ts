@@ -1,4 +1,4 @@
-import { Group, TorusGeometry, type Material } from 'three'
+import { DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, Mesh, Quaternion, TorusGeometry, Vector3, type Material } from 'three'
 import { randomSource } from '../game/math.ts'
 import { hall } from '../game/moves.ts'
 import { tint, type Materials } from './materials.ts'
@@ -109,7 +109,7 @@ function gargoyle(p: Group, m: Materials) {
 
 // Oblong forged links. The local Y axis follows the chain tangent, and each
 // successive eye turns through 90 degrees so the gaps read in silhouette.
-const eye = new TorusGeometry(1,.206,5,8)
+const eye = new TorusGeometry(1,.206,3,6)
 function chain(p: Group, iron: Material, length: number, sag = 0) {
   const count = Math.ceil(length / (sag ? .274 : .184)), step = length/count
   for (let i = 0; i < count; i++) {
@@ -123,19 +123,55 @@ function chain(p: Group, iron: Material, length: number, sag = 0) {
 function ironwork(root: Group, m: Materials, clock: Clock) {
   const rust = tint(m.iron,0xae7961,{roughness:.64,metalness:.41})
   const glow = [m.heart.clone(),m.candle.clone()]
-  const pendulums: Group[] = []
-  // Only the moving assemblies escape the static batches. Copies share buffers.
-  function hang(anchor: Group, model: Group, scale = 1) {
-    const pivot = model.clone()
-    root.worldToLocal(anchor.getWorldPosition(pivot.position))
-    pivot.scale.setScalar(scale)
-    root.add(pivot)
-    pendulums.push(pivot)
+  glow[0].userData.dynamicMat = glow[1].userData.dynamicMat = true
+  type Pend = { pos: Vector3; scale: number; idx: number; phase: number }
+  type Batch = { host: Group; meshes: InstancedMesh[]; items: Pend[] }
+  const batches = new Map<string, { model: Group; host: Group; items: Pend[]; castShadow: boolean }>()
+  let built: Batch[] = [], globalIdx = 0
+  const tmpQ = new Quaternion(), tmpE = new Euler(), tmpS = new Vector3(), tmpM = new Matrix4()
+  // Instanced moving assemblies share buffers and draw in 1–2 calls per zone instead of 19 separate draws.
+  function hang(anchor: Group, model: Group, scale = 1, zone = '', castShadow = true) {
+    anchor.updateWorldMatrix(true, false)
+    const pos = root.worldToLocal(anchor.getWorldPosition(new Vector3()))
+    const key = model.uuid + ':' + zone
+    let entry = batches.get(key)
+    if (!entry) {
+      const host = group(root)
+      if (zone) host.userData.zone = zone
+      entry = { model, host, items: [], castShadow }
+      batches.set(key, entry)
+    }
+    entry.items.push({ pos, scale, idx: entry.items.length, phase: globalIdx++ })
+  }
+  function build() {
+    built = []
+    for (const { model, host, items, castShadow } of batches.values()) {
+      const meshes: InstancedMesh[] = []
+      for (const ch of model.children) {
+        if (!(ch instanceof Mesh)) continue
+        const im = new InstancedMesh(ch.geometry, ch.material, items.length)
+        im.castShadow = castShadow && ch.castShadow
+        im.receiveShadow = ch.receiveShadow
+        im.frustumCulled = false
+        im.instanceMatrix.setUsage(DynamicDrawUsage)
+        host.add(im)
+        meshes.push(im)
+      }
+      built.push({ host, meshes, items })
+    }
   }
   function update(t: number) {
-    for (let i=0; i<pendulums.length; i++) {
-      const a = t*(1.21+.08*(i%4))+i*2.37
-      pendulums[i].rotation.set(.036*sin(a),i*1.44+.061*cos(.59*a),.048*cos(a)+.012*sin(2.3*a))
+    for (const b of built) {
+      if (!b.host.visible) continue
+      for (let i = 0; i < b.items.length; i++) {
+        const it = b.items[i], p = it.phase
+        const a = t*(1.21+.08*(p%4))+p*2.37
+        tmpE.set(.036*sin(a),p*1.44+.061*cos(.59*a),.048*cos(a)+.012*sin(2.3*a))
+        tmpQ.setFromEuler(tmpE); tmpS.setScalar(it.scale)
+        tmpM.compose(it.pos, tmpQ, tmpS)
+        for (const im of b.meshes) im.setMatrixAt(i, tmpM)
+      }
+      for (const im of b.meshes) im.instanceMatrix.needsUpdate = true
     }
     for (let i=0; i<glow.length; i++) {
       const a = t+i*5
@@ -143,7 +179,7 @@ function ironwork(root: Group, m: Materials, clock: Clock) {
         .multiplyScalar(.88+.18*sin(13*a)+.127*sin(23*a)+.082*sin(37*a))
     }
   }
-  return { rust, glow, hang, finish() { update(clock.value); return update } }
+  return { rust, glow, hang, finish() { build(); update(clock.value); return update } }
 }
 
 function candelabrum(p: Group, m: Materials, glow: Material[]) {
@@ -263,14 +299,18 @@ function banner(p: Group, cloth: Material, m: Materials, seed: number) {
 
 export function parishRetroProps(root: Group, m: Materials, clock: Clock): (t: number) => void {
   const rig = ironwork(root,m,clock), { rust, glow } = rig
-  const street = group(root), church = group(root), vault = group(root)
+  const street = group(root), churchExt = group(root), churchNave = group(root), vault = group(root)
+  street.userData.zone = street.userData.staticZone = 'street'
+  churchExt.userData.zone = churchExt.userData.staticZone = 'basilicaExt'
+  churchNave.userData.zone = churchNave.userData.staticZone = 'basilicaNave'
+  vault.userData.zone = vault.userData.staticZone = 'cistern'
   const pen = cage(rust), lamp = cage(rust,glow[0])
   // Local X runs along the fence. The eastern street fence starts beyond
   // the quay, so there are no posts on that side south of the junction.
   for (const [x,z,yaw,bend] of [[-11.56,20,quarter,.19],[-11.56,32,quarter,-.22],
     [11.97,28,-quarter,-.17],[11.97,36,-quarter,.23],[18,25.49,Math.PI,-.2],
     [28,25.49,Math.PI,.22],[31.54,14,-quarter,.18]]) {
-    rig.hang(gibbet(group(street,x,-3,z,yaw),m,rust,bend),pen)
+    rig.hang(gibbet(group(street,x,-3,z,yaw),m,rust,bend),pen,1,'street',true)
   }
   for (const [x,z,yaw] of [[-11.49,23,quarter],[-11.49,28,quarter],[-11.49,37,quarter],
     [11.91,25.99,-quarter],[11.91,32,-quarter],[23,25.41,Math.PI],[31.46,21,-quarter]]) {
@@ -284,26 +324,27 @@ export function parishRetroProps(root: Group, m: Materials, clock: Clock): (t: n
 
   for (const s of sides) {
     // The stone cheeks alongside the descending stair stay level at y=0.
-    for (const z of [6,11.65]) gargoyle(group(church,s*5.8,0,z,-s*.37),m)
+    for (const z of [6,11.65]) gargoyle(group(churchExt,s*5.8,0,z,-s*.37),m)
     // Raise the portal pair above the existing porch braziers.
-    const pier = group(church,s*5.15,0,.65)
+    const pier = group(churchExt,s*5.15,0,.65)
     box(pier,m.stone,[0,.85,0],[1,1.7,1.19])
     for (const h of [.21,1.45,1.66]) box(pier,m.cut,[0,h,0],[1.14,.136,1.27],.022)
     gargoyle(group(pier,0,1.72,0,-s*.31,.83),m)
     const inward = -s*quarter
-    for (const z of [-13,-19,-25]) shrine(group(church,s*(z===-19 ? 12.28 : 11.81),0,z,inward),m)
-    for (const z of [-14.62,-20.62,-26.62]) candelabrum(group(church,s*10.94,0,z,inward),m,glow)
-    for (const z of [-13,-19,-25]) rubble(group(church,s*(z===-19 ? 11.55 : 11.03),0,z,inward,[.79,.83,.56]),m,309+z+s)
+    for (const z of [-13,-19,-25]) shrine(group(churchNave,s*(z===-19 ? 12.28 : 11.81),0,z,inward),m)
+    for (const z of [-14.62,-20.62,-26.62]) candelabrum(group(churchNave,s*10.94,0,z,inward),m,glow)
+    for (const z of [-13,-19,-25]) rubble(group(churchNave,s*(z===-19 ? 11.55 : 11.03),0,z,inward,[.79,.83,.56]),m,309+z+s)
   }
   // The cloister has only 45 cm between the walk limit and railing.
   // Set the shrines on stone outriggers and the candle feet inside the rail.
   for (const z of [-8,-20,-35]) {
-    box(church,m.stone,[-24.87,-.34,z],[.97,.68,1.35])
-    shrine(group(church,-24.96,0,z,quarter),m)
-    candelabrum(group(church,-24.217,0,z-1.37,quarter,[.93,1,.63]),m,glow)
-    rubble(group(church,-24.225,0,z+1.42,quarter,[.87,.78,.293]),m,401+z)
+    box(churchExt,m.stone,[-24.87,-.34,z],[.97,.68,1.35])
+    shrine(group(churchExt,-24.96,0,z,quarter),m)
+    candelabrum(group(churchExt,-24.217,0,z-1.37,quarter,[.93,1,.63]),m,glow)
+    rubble(group(churchExt,-24.225,0,z+1.42,quarter,[.87,.78,.293]),m,401+z)
   }
-  batch(church)
+  batch(churchExt)
+  batch(churchNave)
 
   // Cantilevers keyed into the existing vault capitals keep the anchor
   // chains over water beside the intake, bridge and foundry catwalks.
@@ -319,9 +360,10 @@ export function parishRetroProps(root: Group, m: Materials, clock: Clock): (t: n
     const sag = span > 10 ? .99 : .642
     chain(beam,rust,span,sag)
     for (const u of hooks) {
-      rig.hang(group(beam,span*u,4*sag*u*(u-1)),lamp,.65)
+      rig.hang(group(beam,span*u,4*sag*u*(u-1)),lamp,.65,'cistern',false)
     }
   }
+  vault.traverse(n => { if ('castShadow' in n) (n as Mesh).castShadow = false })
   batch(vault)
   return rig.finish()
 }
@@ -329,7 +371,8 @@ export function parishRetroProps(root: Group, m: Materials, clock: Clock): (t: n
 // Mount in chapel world units, alongside makeChapel's scaled hall group.
 export function chapelRetroProps(root: Group, m: Materials, clock: Clock): (t: number) => void {
   const rig = ironwork(root,m,clock), fixed = group(root)
-  const cloth = tint(m.coat,0x551528), thurible = censer(rig.rust,rig.glow[0])
+  fixed.userData.staticZone = 'chapel'
+  const cloth = tint(m.coat,0x551528,{side:2}), thurible = censer(rig.rust,rig.glow[0])
   const aisle = 6.08*hall.width, bay = 5*hall.length
   for (const s of sides) {
     const inward = -s*quarter

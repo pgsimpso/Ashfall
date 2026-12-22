@@ -26,11 +26,12 @@ const{abs,cos:C,max,PI,sin:S}=Math,H=PI/2,U=[-1,1],q=1e3,T=V.tau,
 export function watch(scene:F,m:Materials,choir:boolean){
  // Helmet and reliquary lights fade separately from the shared district materials.
  const source=choir?m.eye:m.aqua,lamp=source.clone(),medal=choir?m.candle.clone():null,halos:ReturnType<typeof halo>[]=[]
+ lamp.userData.dynamicMat=true;if(medal)medal.userData.dynamicMat=true
  const metal=(base:Materials['iron'])=>tint(base,undefined,{flatShading:true}),
   I=metal(m.iron),E=metal(m.brass),Z=metal(m.bronze)
  let{black:J,hide:X,rubber:Q}=m,c=choir,
   o=rig(scene,[c?.185:.195,.531,-.012],[.365,.375],.1,[.462,.463],[0,.636,-.044]),{chest:ch,pelvis:pv}=o,
-  F=tint(m.coat,c?0x246469:0xac7336,{roughness:c?1.71:.94,flatShading:true})
+  F=tint(m.coat,c?0x246469:0xac7336,{roughness:c?1.71:.94,flatShading:true,side:2})
  B(ch,g=>{
   L(g,F,"/%4:3<s4S3O3/4;3Q5.4I3V6[5)428V5:48:85(3P;=3;2X=(2H2E",18,3,(p,a,v)=>{p.z+=.012*S(8*a-4*v)+.007*C(a*7+v*5);p.y+=.013*S(4*a+v*3)})
   if(c){
@@ -162,7 +163,7 @@ export function watch(scene:F,m:Materials,choir:boolean){
    L(g,Q,"/.2/3M/S/7253P/S/J243P/S",12,4,(p,t)=>{p.x*=1-.12*S(3*t)**2});Y(g,Q,[-101,69,8,12,68,-68]).scale.z=2.23
   })
  })
- let sh=G(o.right.end),ed=metal(m.steel);ed.emissiveIntensity=0;ed.emissive.set(0xff4c10)
+ let sh=G(o.right.end),ed=metal(m.steel);ed.emissiveIntensity=0;ed.emissive.set(0xff4c10);ed.userData.dynamicMat=true
  B(sh,g=>{
   Y(g,m.wood,"76wS;it");Y(g,I,"%G^3Xe1U");M("&6(Z3I@'D)EB").map(y=>Y(g,E,[y*q,32,29,10]));R(15,i=>{Y(g,X,[-387+i*34,29,32,9]).rotation.z=-.25})
   let b=G(g,0,1160)
@@ -190,6 +191,7 @@ export function watch(scene:F,m:Materials,choir:boolean){
   }
  })
  let tip=G(sh,0,1692),fl=halo(sh,[0,1.43,0],0xff4916,1.09,2.1)
+ o.root.userData.rigMeta={exclude:[sh]}
  return{model:{...o,weapon:{tip,mesh:sh}},target:G(ch,0,399,-148),hem,tabs,adjust(y:N,w:N,light:N){
   if(sh.parent===o.right.end)sh.position.y=y
   ed.emissiveIntensity=4.2*w;fl.material.opacity=w;fl.visible=w>.01

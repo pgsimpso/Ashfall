@@ -14,9 +14,9 @@ const M = (d: D, f?: Fn) => {
 }
 const rough=(p:Vector3,a:N,v:N)=>{const r=.009*sin(a*9-v*8)+.006*cos(a*5-v*13);p.x+=r*sin(a);p.z+=r*cos(a);p.y+=.016*sin(4*a+3*v)}
 const rel=[U,(a:N,v:N)=>1+sin(7*a+5*v)*.083+.051*sin(a*3+26*v),(a:N,t:N)=>1+.065*sin(99*t+sin(3*a)*1.1)+.069*cos(a*5-5*t)]
-const w=(p:Gr,m:Mt,d:D,sx=1,s=9,r=0,f=0,t?:Fn)=>F.sweep(p,m,M(d,t),s,r||U,rel[f],sx)
+const w=(p:Gr,m:Mt,d:D,sx=1,s=7,r=0,f=0,t?:Fn)=>F.sweep(p,m,M(d,t),s,r||U,rel[f],sx)
 const lf=(p:Gr,m:Mt,d:D,s:N,k=3,t?:Fn)=>F.loft(p,m,M(d,t),s,rough,k)
-const bl=(p:Gr,m:Mt,d:D,n=10)=>{const v=M(d);return F.ball(p,m,[v[0],v[1],v[2]],[v[3],v[4],v[5]],n)}
+const bl=(p:Gr,m:Mt,d:D,n=8)=>{const v=M(d);return F.ball(p,m,[v[0],v[1],v[2]],[v[3],v[4],v[5]],n)}
 const G=(p:O3,x=0,y=0,z=0,r?:N|X,s?:X)=>F.group(p,x/1e3,y/1e3,z/1e3,r,s)
 const B=(p:O3,f:(g:Gr)=>void,s?:X)=>F.batched(p,f,0,0,0,0,s)
 const R=(n:N,f:(i:N)=>void)=>{for(let i=0;i<n;i++)f(i)}
@@ -27,6 +27,7 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
   const A = tint(m.armor, 0x787685, facets), C = tint(m.ash, undefined, facets)
   const N = tint(m.horn, undefined, facets), I = tint(m.iron, undefined, facets)
   const E=m.eye.clone(), H=m.heart.clone(), O=m.hot.clone()
+  E.userData.dynamicMat=H.userData.dynamicMat=O.userData.dynamicMat=true
   const body = rig(scene,[.356,.76,-.012],[.545,.592],.155,[.655,.632],[0,.922,-.143]), { head, chest: ch, pelvis, left, right, legs } = body
   head.scale.set(.77, .91, .87)
   B(head, g => {
@@ -66,7 +67,7 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
   glow.push(halo(head,[0,.073,-.244],0xff5505,.29,.47))
   const chest = G(ch,0,0,0,0,[.82,1,.85]), hips = G(pelvis,0,0,0,0,[.8,.86,.82])
   B(chest, g => {
-    lf(g,C,'9@?7>L]=+?N>Z]@9?X?)]B7@P?1]DJAR?A]FZBJ?R]HLCG@(]J4C4?=]KVAA>U]LS?Z>Q:[PD>.>;9:',16,4)
+    lf(g,C,'9@?7>L]=+?N>Z]@9?X?)]B7@P?1]DJAR?A]FZBJ?R]HLCG@(]J4C4?=]KVAA>U]LS?Z>Q:[PD>.>;9:',12,4)
     S.map(s => {
       // The cuirass flares away from the furnace, leaving the centre split open.
       const breast = G(g,s*44,619,-284,[.1,-s*.43,0])
@@ -141,8 +142,8 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
     }, [.8,.94,.89])
   })
   const mace = B(right.end, g => {
-    const cy = F.cylinder; cy(g,I,[0,.484,0],.043,.058,2.24,12); R(13,i=>{cy(g,D,[0,-.427+.063*i,0],.052,.054,.062,10).rotation.z=.08})
-    for (const y of [-.603,-.407,.41,.94,1.002]) cy(g,T,[0,y,0],.074,.071,.052,10)
+    const cy = F.cylinder; cy(g,I,[0,.484,0],.043,.058,2.24,8); R(9,i=>{cy(g,D,[0,-.427+.09*i,0],.052,.054,.082,8).rotation.z=.08})
+    for (const y of [-.603,-.407,.41,.94,1.002]) cy(g,T,[0,y,0],.074,.071,.052,8)
     cy(g,A,[0,-.695,0],.001,.11,.258,6); const mh = G(g,0,1287,0,0,[.83,.92,.83]); F.loft(mh,I,M('6=<G7V=I>N=[A+=(D5_'),8,U,2)
     // Seven buttressed flanges. Keep the striking corners on the original contact arc.
     R(7,i=>{
@@ -167,6 +168,7 @@ export function fiend(scene: O3, m: Materials, clock: F.Clock) {
     for (const sprite of glow) sprite.material.opacity=value
     for (const fire of blaze.children) fire.scale.setScalar(value)
   }
+  body.root.userData.rigMeta = { exclude: [mace, power, blaze] }
   return { ...body, weapon: { tip, mesh: mace, power, aura, light }, furnace, blaze, heat }
 }
 

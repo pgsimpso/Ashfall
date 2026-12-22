@@ -46,11 +46,12 @@ export function hound(scene:T.Object3D,m:Materials,slot=0){
   b=rig(scene,[.214,.101,-.82],[.538,.772],.166,[.517,.797],[0,.096,-1.343]),{chest:ch,head:hd}=b,
   X=tint(D,0xe3c69c,{roughness:.51}),Y=tint(m.tape,0xffebbf,{...facets,roughnessMap:null,roughness:.61}),
   P=tint(E,0xffffff,{...facets,vertexColors:true}),glass=new T.MeshBasicMaterial({map:m.map('angel'),side:T.DoubleSide,vertexColors:true})
+ glass.userData.dynamicMat=true
  V.batched(ch,g=>{
   hi(g,E,"#-=(=/9:%Q>#>%91(<>8>K9*+E?,?99A-U?7?J9V0,?)@#:.3?>S?7:<6<=T>(:48T=@=K:&:Z>0=R:B=7>5>*:J>X<A<J;%")
   let rg=rs(215),sd=M("=-?Q*I@9BXA-@H]=C?E1:AAE5D@D6]=->F8C?YAMG?H0]]?5&=?$@3C8G[4.]@&*<@*CZA#@DE%]@+.LB@H&?OD60,]?:3WA'E5E%D6GI]>>8&@EBYHS@Y5;]=?v@>B0KOH.BX"),
    sc='88aaffffc884fc6d42cc8464ffb36bffcb9fa4c0ffffc868f4794b'
-  const collar=new T.TorusGeometry(.036,.011,4,8),chain=new T.TorusGeometry(.029,.0082,4,8)
+  const collar=new T.TorusGeometry(.036,.011,3,6),chain=new T.TorusGeometry(.029,.0082,3,6)
   R(23,i=>{let a=i*2*PI/23,r=V.mesh(g,collar,Z,[.168*S(a),.06+.275*C(a),-1.115+.079*C(a)]);r.rotation.set(.28,i%2?.1:1.38,-a,'XZY');r.scale.x=1.35})
   U.map(s=>{
    W(g,D,"<N>H#K<9=J>N(%<K>2?S,K<U>Y>[/Q<D>O>D35c",s)
@@ -64,7 +65,7 @@ export function hound(scene:T.Object3D,m:Materials,slot=0){
     ],4)
    })
    R(19,i=>{let u=i/18,r=V.mesh(g,chain,Z,[s*(.18+.085*S(u*PI)),-.043-.283*S(PI*u),-.956+.822*u]);r.rotation.set(atan(1.08*C(PI*u)),H,i%2?1.31:.09,'XZY');r.scale.x=1.38})
-   R(30,()=>{let z=-1308+rg()*1460,x=s*(78+rg()*53),e=-231-260*rg(),d=rg()*196-56;W(g,E,[x,64,z,22,x+s*47,-86,z+33,17,x,-120,z+68,12,x+15,e*.81,z+d,6,x-36,e,z+d-19,1],1,4,5)})
+   R(16,()=>{let z=-1308+rg()*1460,x=s*(78+rg()*53),e=-231-260*rg(),d=rg()*196-56;W(g,E,[x,64,z,25,x+s*47,-86,z+33,19,x,-120,z+68,14,x+15,e*.81,z+d,7,x-36,e,z+d-19,1],1,4,4)})
   })
   R(15,i=>{
    const z=-1.22+i*.097,y=.211+.103*S(.763+i*.202),s=i%2?1:-1
@@ -104,8 +105,8 @@ export function hound(scene:T.Object3D,m:Materials,slot=0){
  V.batch(u);V.batch(j)
  let tip=G(hd,0,.018,-.697),flare=halo(tip,[0,0,-.054],0xff7d28,1.14,3.4),tg=G(b.pelvis,0,.068,.097),ln=2.207,sp=ln/13,rad=(v:N)=>.1*(1-v)**1.7+.016
  let bd=V.batched(tg,g=>{
-  let c:N[]=[];R(43,i=>{let v=i/42,r=rad(v)*(i%2?.94:1.12);c.push(v*ln,r,r,0)});hi(g,D,c,1)
-  R(20,i=>{let v=i/20,z=v*ln,r=rad(v),x=(i%2?1:-1)*r*.53;L(g,D,[0,.43*r,z],[0,1.77*r,z+.17*(1-v*.57)],r*.67,.001,6);L(g,D,[x,0,z],[x*1.25,-2.2*r,z+.043],r*.23,.001,5)})
+  let c:N[]=[];R(25,i=>{let v=i/24,r=rad(v)*(i%2?.94:1.12);c.push(v*ln,r,r,0)});hi(g,D,c,1)
+  R(15,i=>{let v=i/15,z=v*ln,r=rad(v),x=(i%2?1:-1)*r*.53;L(g,D,[0,.43*r,z],[0,1.77*r,z+.17*(1-v*.57)],r*.67,.001,5);L(g,D,[x,0,z],[x*1.25,-2.2*r,z+.043],r*.23,.001,4)})
   L(g,D,[0,0,ln-.093],[0,.043,ln+.131],.032,.001,6)
  })
  let geo=(bd.children[0]as T.Mesh).geometry;tg.remove(bd)
@@ -117,11 +118,11 @@ export function hound(scene:T.Object3D,m:Materials,slot=0){
  let tt=G(bn[13],0,0,.104),tail={bones:bn,flare:halo(tt,[0,0,0],0xffab42,1.27,3.4),tip:tt}
  U.map((s,i)=>[i?b.right:b.left,b.legs[i]].map((l,f)=>{
   let th=G(l.upper),sn=G(l.lower),pw=G(l.end),a=-l.lower.position.y,y2=-l.end.position.y,h=f?.129:.103,k=f?.232:.04
-  V.loft(th,E,M(":Nqs]<J<G=#<9<B6+<@<Y8CM)QS:RNJT><PJHNT=J<:=5>+uk",(v,n)=>n%3&&n>11&&n<21?h*v:n<7&&!(n%3)?v-a:v),15,(p,ag,v)=>{p.x+=.011*S(ag*4+v*8)},3)
-  W(th,X,f?"{<V=8i=Rs<?<3=R9W:Tx<B3Z;,pt2?c<9":"{<V=8i=8s<?<3=89W:Tx<B3E;,pt2*c<9",s)
+  V.loft(th,E,M(":Nqs]<J<G=#<9<B6+<@<Y8CM)QS:RNJT><PJHNT=J<:=5>+uk",(v,n)=>n%3&&n>11&&n<21?h*v:n<7&&!(n%3)?v-a:v),10,(p,ag,v)=>{p.x+=.011*S(ag*4+v*8)},3)
+  W(th,X,f?"{<V=8i=Rs<?<3=R9W:Tx<B3Z;,pt2?c<9":"{<V=8i=8s<?<3=89W:Tx<B3E;,pt2*c<9",s,7)
   B(sn,X,"]]]<Q<R<Tg")
-  W(sn,E,"]<4]<7]:2<M<B]8$B&<5]EMM)<C]H.F2<.]M)]<8",1,11,19,(v,n)=>n%4===1&&n>9?-y2*v:n%4===2&&v?k*v:v)
-  W(sn,X,"<.]]y<.B0F3kzEMM)<,~HVE/mrM)q}",s,7,14,(v,n)=>n%4===1&&v?-y2*v:n%4===2&&n<15&&v?k*v:v)
+  W(sn,E,"]<4]<7]:2<M<B]8$B&<5]EMM)<C]H.F2<.]M)]<8",1,7,11,(v,n)=>n%4===1&&n>9?-y2*v:n%4===2&&v?k*v:v)
+  W(sn,X,"<.]]y<.B0F3kzEMM)<,~HVE/mrM)q}",s,6,9,(v,n)=>n%4===1&&v?-y2*v:n%4===2&&n<15&&v?k*v:v)
   L(sn,E,[0,-y2*.08,.028],[0,-y2*.58,k+.065],.019,.014,6);if(f)L(sn,X,[0,-y2*.59,k],[0,-y2*.524,k+.114],.046,.002,7)
   B(pw,E,"];5;%=$<V=Jh")
   ;[-1.46,-.52,.52,1.46].map(n=>{
@@ -134,5 +135,6 @@ export function hound(scene:T.Object3D,m:Materials,slot=0){
   })
   ;[th,sn,pw].map(g=>{(g.children as T.Mesh[]).map(p=>{let d=p.geometry,c=(p.material===X?X:E).color,cs:N[]=[];R(d.attributes.position.count,()=>cs.push(c.r,c.g,c.b));d.setAttribute('color',new F(cs,3));p.material=P});V.batch(g)})
  }))
+ b.root.userData.rigMeta={exclude:[ts]}
  return{model:{...b,weapon:{tip}},target:G(ch,0,.078,-.763),jaw:j,glass,flare,tip,tail}
 }
