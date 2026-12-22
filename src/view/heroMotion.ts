@@ -7,6 +7,7 @@ import type { Duel } from '../game/duel.ts'
 import { attackStep, crowding, lungeFor, recovery, shorten, swing } from './axeMotion.ts'
 import { backstabLean, backstabStep, backstabSwing } from './backstabMotion.ts'
 import { fiendBackstab } from './fiendBackstab.ts'
+import { alignLeftWristAndLantern, applyHeroCarry, realignRightAxeGrip } from './heroCarry.ts'
 import { houndBackstab } from './houndBackstab.ts'
 import { dodge, rollFoot, rollHeight as rh, type Dodge } from './heroRoll.ts'
 import { blend as B, curve as V, damp, enemyStairDrop, flightAt, Gait, grade as fg, houndSlope, mix3 as M, pose as P, pulse as U, upperBody, zAxis, type Pose } from './motion.ts'
@@ -14,7 +15,7 @@ type N = number; type X = [N,N,N]; type Bt = { x:N; y:N; z:N; p:N; w:N; s?:[N,N]
 const { abs, cos, exp, floor, hypot, max, min, PI, sign, sin, sqrt } = Math, u=undefined,
   bl:X[]=[[.29,.78,0],[.204,.462,0],[-.227,.67,0],[-.04,-.315,0]],
   or=new Euler(), v=new Vector3(), ax=new Vector3(), nm=new Vector3(), tq=new Quaternion(),
-  gu=P(.853,-.242,-.307,-.068,.116,.283,.052,-.352,.171,-.527,.424,.157,-.163,.166,.927,-.831),
+  gu=P(.853,-.242,-.307,-.068,.116,.283,.052,-.29,.21,-.475,.355,.095,-.215,.166,.927,-.831),
   rd=P(.942,-.083,-.673,.036,.043,-.737,-.071,-.47,.144,-.49,.506,.148,.124,.018,1.49,-.795),
   hu=P(.804,.45,-.44,.18,.23,0,.33,-.681,.115,.433,.576,-.021,.183,-.15,.84,-1.985),
   dn=P(.499,-.456,-.228,-.084,-.213,.132,.095,-.516,.067,-.492,.505,-.091,-.421,.735,1.153,-1.798),
@@ -33,7 +34,7 @@ export const stairContact=({ x,z,action }:Duel['hero'],pa?:Parish)=>{
   return { flight,amount:R(-.55,.2,min(z-flight.z1,flight.z2-z)),ground,grade:(at:N)=>fg(flight,at)-ground }
 }
 const mk=(g:Gait,
-  pr=0, eg=0, ra=0, ln=0, rl=0, sx=0, sz=0, bs:Bt[]=[], an=new Vector3(), hp=new Vector3(), tl=new Quaternion(),
+  pr=0, eg=0, ra=0, ln=0, rl=0, sx=0, sz=0, ry=NaN, bs:Bt[]=[], an=new Vector3(), hp=new Vector3(), tl=new Quaternion(),
   pl?:N, po?:Bt[], pv0?:Pose, wu?:Pose,
 )=>(m:Investigator,d:Duel,t:N,dt:N,et:N,pa?:Parish)=>{
   const h=d.hero, ac=h.action, { pelvis:pv,root:r0,lamp:lp,axe:ae }=m, { position:pp,quaternion:pq }=pv, { position:rp,rotation:rr,scale:rs }=r0
@@ -41,15 +42,12 @@ const mk=(g:Gait,
   if (ac||d.result) g.step=0
   const { amount:A,forward:fw,right:rt,run,sprint:sp,sample:gm,phase:gp }=g, st=stairContact(h,pa), o=st?.amount??0, br=sin(t*2.3)
   eg=L(eg,d.locked&&!d.result?1-R(3.5,7.5,distance(h,d.fiend)):0,damp(dt,8))
-  const bal=B(P(.926+.005*br,-.115+.016*br,.106,-.029,.056,-.115,.018,-.417,-.048+.012*br,-.232,.34,-.101+.012*br,-.168,.13,1.075,-2.02+br*.032),gu,eg*(.917-.59*A))
+  const bal=B(P(.926+.005*br,-.115+.016*br,.106,-.029,.056,-.115,.018,-.36,.045+.012*br,-.29,.32,-.075+.012*br,-.18,.13,1.075,-2.02+br*.032),gu,eg*(.917-.59*A))
   bal.left[2]+=.037*sin(t*2.8)*eg; bal.right[1]+=.029*cos(t*2.3)*eg
-  const I=B(bal,rd,(d.kind==='roam'||d.regular?0:U(.03,.32,.64,1.07,d.elapsed))*(1-A))
+  const rdW=(d.kind==='roam'||d.regular?0:U(.03,.32,.64,1.07,d.elapsed))*(1-A)
+  const I=B(bal,rd,rdW)
   g.walk(I)
-  const { torso:it,head:ih,left:il,right:iq,grip:ig }=I, { left:ml,right:mr,elbowL:eL,elbowR:eR }=gm, dv=C((mr[2]+.16)*4.94,-1,1), pm=run*A
-  I.height-=sp*.011; it[0]-=.146*sp*fw; it[1]+=.133*rt*A+.42*(gm.torso[1]+.052)*sp; it[2]-=.065*rt*A; ih[0]+=.17*sp*fw; ih[1]-=.145*rt*A+.34*(gm.torso[1]+.052)*sp
-  il[0]=L(il[0],-.437+.41*(ml[0]+.157),pm)-(.084+.086*abs(rt))*A; il[1]=L(il[1],ml[1]*.81-.072+.087*sp,pm)+.04*o; il[2]=L(il[2],ml[2]*1.62+.124,pm)
-  iq[0]=L(iq[0],.404+.63*(mr[0]-.235),pm); iq[1]=L(iq[1],mr[1]*1.25-.054+.12*sp,pm)+.095*o; iq[2]=L(iq[2],mr[2]*1.47+.031,pm)
-  I.elbowL=[eL[0]-.104,eL[1],eL[2]]; I.elbowR=[eR[0]+.093,eR[1],eR[2]]; I.elbows=.88*A; ig[1]+=.352*sp*dv; ig[2]+=.25*o+(.113-.334*dv)*sp
+  const cg=applyHeroCarry(I,gm,A,fw,rt,run,sp,o,eg,br,rdW)
   const ev=(k:string)=>d.events.some(e=>e.kind===k), bg=ev('action'), dm=ev('damage')
   if (bg||dm) { pl=u; ln=0; wu=pv0; po=pv0?bs:u; hp.copy(pp); if (pv0) an.copy(rp); else an.set(h.x,0,h.z) }
   rp.set(h.x,0,h.z); rr.y=-h.yaw
@@ -127,7 +125,7 @@ const mk=(g:Gait,
   if (wu&&ac==='hurt') pq.slerp(tl,1-R(0,.053,bt))
   const tr=ac&&po?1-R(0,ac==='roll'?.033:.071,bt):-1
   if (tr>=0) pp.lerp(hp,tr)
-  const tk=ro?R(0,.074,ro.phase):0, cr=1-R(.05,.34+.085*tk,abs(p.right[0]))
+  const tk=ro?R(0,.074,ro.phase):0, cr=(ac||df)?1-R(.05,.34+.085*tk,abs(p.right[0])):0
   p.right[2]-=max(0,p.right[2]+.58+.07*tk)*cr; p.right[1]+=.15*cr*tk
   const lag=pv0&&dt>=0&&dt<.15?exp(-dt*12):0, hd=pv0?.left??p.left
   sx=C(lag*(sx+.92*(hd[0]-p.left[0])),-.282,.074); sz=C(lag*(sz+.97*(p.left[2]-hd[2])),-.329,.313); pv0=p
@@ -141,7 +139,10 @@ const mk=(g:Gait,
       const at=rp.z+(v.x+pp.x)*zx+(v.z+pp.z)*zz, mg=R(-.4,0,min(at-f.z1,f.z2-at))
       lf=max(lf,st.grade(at)+mg*.5*abs(f.rise)+max(o,mg)*.045-p.height-v.y)
     }
-    if (lf>0) p.right=[rx,ry+lf*(1-R(.35,1,df?0:fo)),rz]
+    if (lf>0) {
+      p.right=[rx,ry+lf*(1-R(.35,1,df?0:fo)),rz]
+      if (!ac&&!df&&!kn&&!(h.combo&&h.comboTime>0)&&rdW<=0) realignRightAxeGrip(p,cg.ulnar,cg.cant)
+    }
     if (lg||(!ac&&h.comboTime>0)) { const [x,y,z]=p.left; p.left=[x,y+.065*o*(1-R(.1,.262,y)),z] }
   }
   upperBody(m,p,false)
@@ -205,8 +206,8 @@ const mk=(g:Gait,
   }
   bs=nb
   m.tails.rotation.x=-.071-A*(.23+sin(gp*2.1)*.092)-fo*.18+kn*.54; m.tails.rotation.z=A*sin(gp)*.09
-  const lo=(1-fo)*(1-kn), pw=.23+.76*C(h.focus)+ca*2.4
-  lp.hanger.rotation.set(-(df?1.48:.66)*fo-.633*ca-.189*A*cos(gp)+sz*lo,0,sin(t*1.9)*.059+.137*sin(gp)*A+sx*lo-.165*run*lo-.104*lo*(1-R(.03,.32,p.left[1])))
+  const pw=.23+.76*C(h.focus)+ca*2.4
+  ry=alignLeftWristAndLantern(m,p,fo,df,ca,kn,A,run,gp,t,dt,sx,sz,ry)
   if (ro&&fo>0) pp.y=rh(m,nm,U(.088,.216,.56,.719,ro.phase))+sl
   else if (ir) { if (bt<.071) pp.y=rh(m,nm,0,st); pp.y=max(pp.y,ly-3.1*dt) }
   m.mantle(h.yaw,dt,A,rt,fo,st)
