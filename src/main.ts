@@ -1,20 +1,25 @@
 import'./styles.css'
 import{createStage}from'./view/stage.ts'
 import{controls,type Request}from'./game/controls.ts'
-import{Duel,still}from'./game/duel.ts'
+import{Duel,loadoutModsFor,still}from'./game/duel.ts'
 import{Parish}from'./game/parish.ts'
 import{tick}from'./game/moves.ts'
 import{hud}from'./ui/hud.ts'
 import{clearProgress,cycleRetroScale,loadCase,loadLoadout,progress,saveCase,saveLoadout,toggle}from'./ui/preferences.ts'
 import{sound}from'./audio/sound.ts'
-const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dither:'dither',ragdolls:'ragdolls'}as const
+const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dither:'dither',ragdolls:'ragdolls',solsticeVigil:'solsticeVigil'}as const
 ;(async()=>{
- const cv=D.querySelector('canvas')!,au=sound(),initEq=loadLoadout(),p=new URLSearchParams(L.search).has('duel')?undefined:new Parish(loadCase(),saveCase),st=await createStage(cv,p,initEq)
+ const cv=D.querySelector('canvas')!,au=sound(),initEq=loadLoadout(),p=new URLSearchParams(L.search).has('duel')?undefined:new Parish(loadCase(),saveCase)
  let d=p?.duel??new Duel(progress.selected),on=!1,menu=!1,dn=!!p?.file.bell,dr=!0,t=0,end=0,acc=0,pr=0
+ let ui!:ReturnType<typeof hud>
+ const st=await createStage(cv,p,initEq,()=>ui?.message('Performance mode enabled',t,2.2))
  // Deliberate Dark Souls refusal to pause: menu open does NOT halt the world, enemies, physics, or audio!
  const alive=()=>!dn&&!d.result,act=()=>!menu&&alive(),liveMenu=()=>menu||(dn&&ui.screen==='help'),won=()=>d.result=='win'||(dn&&!d.result&&!!p?.file.bell),sw=()=>on&&act()&&d.inWorld&&d.locked&&d.foes.some(f=>f!=d.fiend&&d.targetable(f)),
+  applyLoadout=(eq:Readonly<Record<string,string>>,target=d)=>{const mods=loadoutModsFor(eq);p?p.setLoadout(mods):target.setLoadout(mods)},
   menuAudio={onCursorMove:()=>au.menu('cursor'),onConfirm:()=>au.menu('confirm'),onCancel:()=>au.menu('cancel'),onTabSwitch:()=>au.menu('tab')},
-  io=controls(cv,fn,()=>d.locked,sw),ui=hud(fn,io.analog,p,menuAudio,eq=>{saveLoadout(eq);st.equip(eq);dr=!0},initEq)
+  io=controls(cv,fn,()=>d.locked,sw)
+ ui=hud(fn,io.analog,p,menuAudio,eq=>{saveLoadout(eq);st.equip(eq);applyLoadout(eq);dr=!0},initEq)
+ applyLoadout(initEq)
  let muteDelay:number|undefined
  const syncAudio=(off:boolean,grace=false)=>{
   clearTimeout(muteDelay)
@@ -22,12 +27,12 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
   au.sync(off)
  },
   rm=()=>{menu=!1;io.clear();ui.close()},
-  play=(next:Duel)=>{d=next;end=acc=0;dn=false;on=true;rm();ui.releaseStick()},
+  play=(next:Duel)=>{d=next;applyLoadout(ui.equipped,d);end=acc=0;dn=false;on=true;rm();ui.releaseStick()},
   wipe=()=>{
    clearProgress()
    if(p){p.resetProgress();d=p.duel}
    else d=new Duel(1)
-   end=acc=0;dn=false;on=false;dr=true;rm();ui.reset();ui.releaseStick();syncAudio(true)
+   end=acc=0;dn=false;on=false;dr=true;rm();ui.reset();applyLoadout(ui.equipped,d);ui.releaseStick();syncAudio(true)
   },
   rs=(lv:number)=>{
    ui.refillQuick()
@@ -45,7 +50,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
   else if(a=='lock')lv&&(d.locked?st.unlock(d):d.inWorld?p?.acquire():d.locked=!0)
   else if(a=='fullscreen')(D.fullscreenElement?D.exitFullscreen():D.documentElement.requestFullscreen()).catch(()=>ui.message('Fullscreen unavailable',t))
   else if(a=='retroScale'){cycleRetroScale(1);st.resize();ui.settings();dr=!0}
-  else if(a=='mute'||a=='quality'||a=='motion'||a=='dither'||a=='ragdolls'){toggle(P[a]);if(a!='mute')st.resize();ui.settings();dr=!0}
+  else if(a=='mute'||a=='quality'||a=='motion'||a=='dither'||a=='ragdolls'||a=='solsticeVigil'){toggle(P[a]);if(a!='mute')st.resize();ui.settings();dr=!0}
   else if(a==='lore'){if(liveMenu())ui.toggleLore()}
   else if(a==='compact'){if(liveMenu())ui.toggleCompact()}
   else if(a==='explain'){if(liveMenu())ui.toggleExplain()}
@@ -79,8 +84,8 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
   else if(a=='retry')(menu||dn||end>.72)&&rs(d.level)
   else if(a=='move')lv&&(on=!0)
   else if(a=='start')dn?rs(!p&&ui.screen==='help'?ui.choice:+won()+d.level):p&&on&&!menu?p.interact():!p&&menu&&ui.choice!=d.level?rs(ui.choice):(menu&&rm(),on=!0)
-  else if(a==='drinkFlask'){if(alive()){on=!0;(p??d).command('heal');if(p)d=p.duel}}
-  else if(a==='heal'){if(alive()){if(ui.equipped.quick==='oil_vial'){on=!0;ui.useQuick(d,t)}else{on=!0;(p??d).command('heal');if(p)d=p.duel}}}
+  else if(a==='drinkFlask'||a==='heal'){if(alive()){on=!0;(p??d).command('heal');if(p)d=p.duel}}
+  else if(a==='useQuick'){if(alive()){if(ui.equipped.quick==='oil_vial'){on=!0;ui.useQuick(d,t)}else{on=!0;(p??d).command('heal');if(p)d=p.duel}}}
   else if(lv){on=!0;(p??d).command(a);if(p)d=p.duel}
   // Keep exploration/combat audio live even while rummaging in the pack menu!
   syncAudio(!on&&!menu,wasMenu&&!menu&&!on)
@@ -104,7 +109,7 @@ const D=document,L=location,P={mute:'muted',quality:'low',motion:'reduced',dithe
      acc+=dt;for(;acc>=tick;acc-=tick){(p??d).step(mv);if(p)d=p.duel}
      if(d.result&&menu)rm()
     }
-    const s=st.draw(d,t,dt,end)
+    const s=st.draw(d,t,dt,end,on)
     if(on)au.update(d,s.hero,s.fiend,p)
     ui.update(d,t,on,s.target,s.pack,sw(),mv)
     if(p?.signals.includes('rest'))ui.refillQuick()

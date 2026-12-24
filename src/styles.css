@@ -204,6 +204,9 @@ body.ds-menu-open:not(.ds-menu-compact) #h{
 #h .t.l{--q:#2d1114}
 #h .t.q{--q:#0f2332}
 #h .t.X{--q:#221814}
+.qk{--q:#0d2832;--atlas:var(--ar);--s:300%;--j:100% 50%}
+#panel #sub{margin:-.35em 0 .9em;font:italic .94em/1.35 var(--fb);color:#b8c2ce;letter-spacing:.04em}
+.d #sub{margin:.1em 0 .45em;color:#b89c94}
 #h .t b{
   font-family:var(--f);
   font-size:1.28em;

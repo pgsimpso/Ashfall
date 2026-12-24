@@ -10,7 +10,7 @@ import{createDarkSoulsMenu,type MenuAudioHooks,type NavDir}from'./menu.ts'
 import{duration as dr,preferences as pf,progress,record}from'./preferences.ts'
 type S=string;type Pt={x:number;y:number;z:number};type Pg='pause'|'help'|'result'|'credits'|'plus'|'wipe'
 const creditTime=5600
-const EP='LIFE EXTINGUISHED',IN=new Set(['roll','heal','burst','light','heavy']),W={flasks:'Empty',stamina:'Exhausted',focus:'Axe hits recharge',healthy:'Full health'},
+const EP='LIFE EXTINGUISHED',IN=new Set(['roll','heal','burst','light','heavy','useQuick']),W={flasks:'Empty',stamina:'Exhausted',focus:'Axe hits recharge',healthy:'Full health'},
 D=document,{abs,min,max,round,hypot}=Math,E=(s:S)=>D.getElementById(s)!,G=(s:S)=>D.querySelector<HTMLElement>(s)!,
 ar=(e:any,k:S,v:any)=>e.setAttribute('aria-'+k,''+v),cl=(e:any,k:S,v:boolean)=>e.classList.toggle(k,v),
 on=(t:any,e:S,f:(e:any)=>any)=>t.addEventListener(e,f),tx=(e:any,s:any)=>{const v=''+s;if(e.textContent!==v)e.textContent=v},
@@ -45,7 +45,7 @@ E('h').innerHTML=
 `<i id=t${ah} hidden></i><div id=f hidden></div><nav class=u${A('Game options')}>`+
 B('help',U('kb',' class=x')+Sv(P('M8 4h14q3 0 4 4l2 9q-1 6-8-1H10q-7 7-8 1l2-9q1-4 4-4Z')+P('M7 10h6m-3-3v6m9-2h1m2-3h1'),' class=y','30 22'),'Bindings','Controls ledger (H)','g')+
 B('lock',U('lk'),'Target lock','Unlock camera (T)',' aria-pressed=true')+B('mute',U(''),'Mute sound','Mute (M)')+B('fullscreen',U(''),'Enter fullscreen','1')+B('pause',U('pa'),'Pack & Menu','Pack & Menu (Esc · World Live)')+'</nav>'+
-Sc('class=I',IT('heal','l','Healing flask','(F)','fl','heal')+IT('burst','q','Lantern burst','(Q)','cg','burst'),'Equipment')+
+Sc('class=I',IT('heal','l','Healing flask','(F)','fl','heal')+IT('burst','q','Lantern burst','(Q)','cg','burst')+IT('useQuick','qk','Bitter Ash-Salt Phial','(C)','ov','quick'),'Equipment')+
 Sc('class=w',`<div class=L>${B('light',Sv(P('M2 20Q9 5 23 4 13 7 2 20Zm4 0Q11 11 21 8',' stroke-width=1.3'+f0))+U('ms',' class=K')+K('light'),'Light attack','(J)')}${B('heavy',U('cp')+U('ms',' class="K n"')+K('heavy'),'Heavy attack','(K)')}</div>${IT('light','X','Swing axe','Ember-forged Halligan axe')}`,'Halligan axe')+
 Sc('class=b',`<div id=n role=status aria-live=polite></div>${B('use',K('start',' data-u')+'<span></span>','','',' id=u hidden')}<div class=B>${U('or')}<h1></h1>${U('or')}</div>${B('next',`<kbd class=K>Tab</kbd><kbd class=O>R ↔</kbd>${F('↔')}Switch target`,'Switch target','',' id=sw hidden')}<div class=r>${M('bh','Ash Fiend health',680,'h',1)}<span id=d${ah}></span></div><div class=i><span class=o${A('Move')}>${wd}</span>${B('start',K('start')+'<b>Fight</b>','','','z')}${rl}</div><div class=H>${rl}${B('lock',K('lock')+U('lk'),'Target lock','1')}</div>`,'Encounter')+
 Sc('class=T',`<div id=s${A('Move')}><span></span></div>${B('roll',U('rl'),'Dodge','','J')}${B('heavy',U('cp'),'Heavy attack','','Y')}`,'Touch controls')
@@ -55,7 +55,7 @@ const pr:[S,S,number?][]=[
 ['Sprint',S0(C('Toggle')+K('sprint')+F('Extend stick'))],
 ['Lock',S0(Sv(mr+P('M2 10h14M9 4v3',' stroke-width=2.4'),' class=K'+A('Middle click'),'18 24')+K('lock')+Uf('lk'))],
 ['Light',S0(U('ms',' class=K'+A('Left click'))+K('light')+I('X'))],['Heavy',S0(U('ms',' class="K n"'+A('Right click'))+K('heavy')+Uf('cp'))],
-['Dodge',K('roll')+Uf('rl')],['Heal',K('heal')+I('l')],['Burst',S0(K('burst')+K('alt',' class=O')+I('q'))],['Pack / Menu',K('pause')+Uf('pa')],
+['Dodge',K('roll')+Uf('rl')],['Heal',K('heal')+I('l')],['Quick Item',K('quick')+I('qk')],['Burst',S0(K('burst')+K('alt',' class=O')+I('q'))],['Pack / Menu',K('pause')+Uf('pa')],
 ['Toggle Lore',S0('<kbd>F</kbd> / <kbd>L</kbd>','K')+C(K('heal'))+F('Tap')],
 ['Switch Tab',S0('<kbd>Q</kbd><kbd>E</kbd> · <kbd>[</kbd><kbd>]</kbd>','K')+C(K('lb')+K('rb')+' · '+K('lt')+K('rt'))+F('Tap')],
 ['Compact View',S0('<kbd>Tab</kbd> / <kbd>V</kbd>','K')+C(K('lock'))+F('Tap')],
@@ -64,7 +64,7 @@ const pr:[S,S,number?][]=[
 const controlsHtml=`<div id=pn></div><div class=R>${pr.map(([l,v,j])=>`<div${j?' class=j':''}>${l} ${v}</div>`).join('')}</div>`
 E('panel').innerHTML=`<div id=ds-root hidden></div><div class=A>
 <div class=crest aria-hidden=true>${U('or')}<div class=c></div>${U('or')}</div>
-<div id=cycle hidden></div><h2 id=hd></h2><div class=V></div>`+
+<div id=cycle hidden></div><h2 id=hd></h2><p id=sub hidden></p><div class=V></div>`+
 Sc('id=credits hidden',`<div style="--roll:${creditTime}ms">
 <p><span>Rendering</span>Three.js</p>
 <p><span>Physics</span>crashcat Ragdoll Solver</p>
@@ -78,6 +78,7 @@ Sc('id=r hidden','<div class=C></div>')+`<div class=D>${B('start','','','',' id=
 const BD=D.body,[ui,hd,rs,re,fl,cg,bh,nt,dm,tg,sk,us,fc,sw,dsRoot]='h hd rs r fl cg bh n d t s u f sw ds-root'.split(' ').map(E),
 pl:any=E('panel'),pm:any=E('p'),panelBox=G('#panel .A'),H=(e:any,v:any)=>(e.hidden=v),
 [hl,bt0,bn,st,sn,fs,lk]='.l,.q,h1,.z,[data-a=mute],[data-a=fullscreen],[data-a=lock]'.split(',').map(G),
+qkBtn=D.querySelector<HTMLElement>('.qk'),ovEl=D.getElementById('ov'),subEl=D.getElementById('sub'),
 [hp,sp,fp,bs]='hp sp fp bh'.split(' ').map(i=>mt(E(i))),
 lb=us.lastChild,rc:any=re.firstChild,
 credits=E('credits'),restart=E('restart'),wipeMsg=E('wipe'),cycle=E('cycle'),axe=G('.w'),axeBtn=D.querySelector<HTMLElement>('.X'),device=hints()
@@ -103,10 +104,11 @@ const applySlotArt=(btn:HTMLElement|null,itemId:string,glowHex:string,label:stri
  ar(btn,'label',label)
 }
 const applyEquippedArt=(eq:Readonly<Record<EquipSlot,string>>)=>{
- const rh=findItem(eq.rhand),lh=findItem(eq.lhand),qk=findItem(eq.quick)
+ const rh=findItem(eq.rhand),lh=findItem(eq.lhand),flk=findItem('flask'),qk=eq.quick==='oil_vial'?findItem('oil_vial'):undefined
  if(rh)applySlotArt(axeBtn,rh.id,rh.id==='pike_pole'?'#1a2026':rh.id==='sledge'?'#281812':'#221814','Swing '+rh.name,rh.name)
  if(lh)applySlotArt(bt0,lh.id,lh.id==='thurible'?'#301b0d':'#0f2332',lh.name,lh.name+' (Q)')
- if(qk)applySlotArt(hl,qk.id,qk.id==='oil_vial'?'#0d2832':'#2d1114',qk.name,qk.name+' (F)')
+ if(flk)applySlotArt(hl,flk.id,'#2d1114',flk.name,flk.name+' (F)')
+ if(qkBtn){H(qkBtn,!qk);if(qk)applySlotArt(qkBtn,qk.id,'#0d2832',qk.name,qk.name+' (C)')}
 }
 const syncEquipped=(eq:Readonly<Record<EquipSlot,string>>)=>{
  applyEquippedArt(eq)
@@ -165,6 +167,10 @@ if(v==='plus'&&pa){
  tx(hd,wn?'Fiend slain':EP)
  bt(pm,wn?'Vigil '+nl:pa?'Respawn':'Retry','start')
  bt(rs,wn?'Rematch':'Controls',wn?'retry':'help')
+}
+if(subEl){
+ const subText=v==='credits'||(v==='result'&&wn)?(pa&&pa.clueCount<3?`Asterisk Victory * — Evidence ${pa.clueCount}/3`:'Asterisk Victory * — Settled in ash and tallow.'):v==='result'&&!wn?'Dying Is Harder Than I Expected.':''
+ H(subEl,!subText);if(subText)tx(subEl,subText)
 }
 cl(pl,'d',v=='result'&&!wn)
 const ending=!!complete&&(v==='credits'||v==='result')
@@ -231,7 +237,8 @@ while(y>=110&&ov())y-=22;while(ov())y+=22;px.push({x,y});cl(n,'lt',pr<x);cl(n,'r
 n.style.transform=`translate(${round(x-w/2)}px,${round(y)}px)`
 }
 }
-if(dsMenu.state.equipped.quick==='oil_vial'){const ov=dsMenu.state.consumableCounts.oil_vial??0;tx(fl,ov);cl(hl,'e',!ov)}else{tx(fl,h.flasks);cl(hl,'e',!h.flasks)}
+tx(fl,h.flasks);cl(hl,'e',!h.flasks)
+if(qkBtn&&ovEl){const showQk=dsMenu.state.equipped.quick==='oil_vial';H(qkBtn,!showQk);if(showQk){const ov=dsMenu.state.consumableCounts.oil_vial??0;tx(ovEl,ov);cl(qkBtn,'e',!ov)}}
 tx(cg,h.focus|0);cl(bt0,'e',h.focus<1)
 for(const e of d.events){const k=e.kind;k=='blocked'?message(W[e.reason],t,.88):k=='evade'?message('Perfect dodge',t,.71):k=='stagger'?message('Staggered',t,.88):k=='strike'&&(tx(dm,ac=(t<du?ac:0)+e.damage),du=t+1.05)}
 if(t>ex)tx(nt,'')

@@ -33,7 +33,7 @@ export class WetFloor{
    const b=mesh(gr,g,mt,[x*W,0,0]);b.rotation.x=-Math.PI/2;b.castShadow=!1
   }
  }
- resize(w:N,h:N,r:B){this.#v.set(w,h,+r,this.#v.w);this.#t.setSize(Math.ceil(w*.42),Math.ceil(h*.42))}
+ resize(w:N,h:N,r:B,s=.42){this.#v.set(w,h,+r,this.#v.w);this.#t.setSize(r?Math.max(1,Math.ceil(w*s)):1,r?Math.max(1,Math.ceil(h*s)):1)}
  render(r:T.WebGLRenderer,s:T.Scene,c:T.PerspectiveCamera,t:N){
   const o=this,v=o.#v;v.w=t;if(!v.z)return
   C.copy(c);C.layers.set(0);C.position.y*=-1;c.getWorldDirection(D).y*=-1;C.lookAt(D.add(C.position));C.updateMatrixWorld()

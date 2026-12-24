@@ -14,6 +14,58 @@ export type Cue={foe?:Foe}&(
  |{kind:'action';action:M.Action}|{kind:'warning'|'impact';attack:At;at:P}
  |{kind:'strike';action:M.Action;damage:N;at:P}|{kind:'blocked';reason:'stamina'|'flasks'|'focus'|'healthy'}|{kind:Ping;at:P}
 )
+export interface LoadoutMods{
+ meleeDmgMult:number
+ staminaCostMult:number
+ poiseBreakMult:number
+ backstabMult:number
+ reachMult:number
+ burstDmgMult:number
+ burstSplashReachMult:number
+ dmgTakenMult:number
+ rollCostMult:number
+ rollIFrameDelta:number
+}
+export const DEFAULT_LOADOUT_MODS:LoadoutMods={
+ meleeDmgMult:1,
+ staminaCostMult:1,
+ poiseBreakMult:1,
+ backstabMult:1,
+ reachMult:1,
+ burstDmgMult:1,
+ burstSplashReachMult:1,
+ dmgTakenMult:1,
+ rollCostMult:1,
+ rollIFrameDelta:0,
+}
+const RHAND_MODS:Record<string,Partial<LoadoutMods>>={
+ axe:{meleeDmgMult:1,staminaCostMult:1,poiseBreakMult:1,backstabMult:1,reachMult:1},
+ pike_pole:{meleeDmgMult:.85,staminaCostMult:.78,poiseBreakMult:.78,backstabMult:1.25,reachMult:1.25},
+ sledge:{meleeDmgMult:1.32,staminaCostMult:1.35,poiseBreakMult:1.55,backstabMult:1.1,reachMult:.92},
+}
+const LHAND_MODS:Record<string,Partial<LoadoutMods>>={
+ lantern:{burstDmgMult:1,burstSplashReachMult:1},
+ thurible:{burstDmgMult:1.15,burstSplashReachMult:1.45},
+}
+const ARMOR_MODS:Record<string,Partial<LoadoutMods>>={
+ sallet:{dmgTakenMult:1,rollCostMult:1,rollIFrameDelta:0},
+ coat_choir:{dmgTakenMult:1.12,rollCostMult:.78,rollIFrameDelta:.04},
+ plate_bell:{dmgTakenMult:.78,rollCostMult:1.28,rollIFrameDelta:-.04},
+}
+export function loadoutModsFor(eq?:{rhand?:string;lhand?:string;armor?:string}):LoadoutMods{
+ return{
+  ...DEFAULT_LOADOUT_MODS,
+  ...(eq?.rhand?RHAND_MODS[eq.rhand]:undefined),
+  ...(eq?.lhand?LHAND_MODS[eq.lhand]:undefined),
+  ...(eq?.armor?ARMOR_MODS[eq.armor]:undefined),
+ }
+}
+const actionCost=(d:Duel,ac:M.Action)=>{
+ const base=A[ac].cost
+ if(!base)return 0
+ const mult=ac===RL?d.loadout.rollCostMult:d.loadout.staminaCostMult
+ return mult===1?base:round(base*mult)
+}
 const RL='roll',HD='hound',RM='roam',BS='burst',FN='fiend',HL='heal',RT='return',solo=[{x:.22,z:-2.25,yaw:PI+.14}],
  K={watch:[235,2.65,.91,1,'east'],choir:[220,2.65,.91,1,'west'],hound:[108,3.35,1.87,1,'road'],fiend:[680,1.78,1.17,0,'fiend'],bell:[860,1.78,1.39,0,'bell']}as const,
  AK='slam sweep leap nova jab harpoon hook pounce maul tail lash reap knell'.split(' ')as Exclude<At,'return'|'rage'>[],
@@ -99,8 +151,10 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
   },
   hurt=(n:N,p:P,f:Foe)=>{
    if(h.immune||d.backstabTarget)return
-   if(h.action===RL&&h.time>=M.rollStart&&h.time<=M.rollEnd){ch(40);h.stamina=min(100,h.stamina+10);st.dodges++;return void E('evade',h,f)}
-   const v=min(h.health,round(n*(1+.1*(d.level-1))))
+   if(h.action===RL&&h.time>=M.rollStart&&h.time<=M.rollEnd+d.loadout.rollIFrameDelta){
+    ch(40);h.stamina=min(100,h.stamina+10);st.dodges++;h.counterEdge=true;d.hitStop=.035;return void E('evade',h,f)
+   }
+   const v=min(h.health,round(n*(1+.1*(d.level-1))*d.loadout.dmgTakenMult))
    h.health-=v;st.damageTaken+=v;h.immune=.76;h.action='hurt';h.comboTime=h.time=0
    kb(h,p,7.5);d.hitStop=.05;s.q=null;E('damage',h,f)
    if(!h.health)E(d.result='lose',h,f)
@@ -137,8 +191,8 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
   s.q=null
   const move=c==='light'&&h.comboTime>0?(['light',RT,'cleave']as const)[h.combo]:c
   const target=move==='light'?d.backstabOpening(m):undefined
-  const ac=target?'backstab':move,a=A[ac],
-   bk=h.stamina<a.cost?'stamina':c===HL?(h.health>=100?'healthy':!h.flasks?'flasks':0):c===BS&&h.focus<1?'focus':0
+  const ac=target?'backstab':move,a=A[ac],cost=actionCost(d,ac),
+   bk=h.stamina<cost?'stamina':c===HL?(h.health>=100?'healthy':!h.flasks?'flasks':0):c===BS&&h.focus<1?'focus':0
   if(bk)return void ev.push({kind:'blocked',reason:bk})
   if(c===BS)h.focus--
   if(target){
@@ -148,7 +202,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
   else if(c===RL)h.rollYaw=(lk?B(h,hf):d.viewYaw)+(mag>.1?ang:PI)
   else if(!lk&&c!==HL&&mag>.1)h.yaw=d.viewYaw+ang
   h.action=ac;h.time=0
-  if(a.cost)h.stamina-=a.cost,h.regenDelay=a.duration+.12
+  if(cost)h.stamina-=cost,h.regenDelay=a.duration+.12
   h.combo=ac==='light'?1:ac===RT?2:0;h.comboTime=a.duration+M.comboWindow
   ev.push({kind:'action',action:ac})
  })()
@@ -175,21 +229,22 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
    if(w)d.boundary(h,h0)
    if(ac===HL)h.health=min(100,h.health+M.flaskHealth),h.flasks--,E(HL,h)
    else{
-    const bs=ac===BS,hv=ac==='heavy',strikeAt=(f:Foe)=>O(f,B(f,h),.35)
-    let ts=target?[target]:w||s.m!==RM?fs.filter(f=>f.health&&D(h,f)<=a.reach&&vis(h,f,g)&&((bs&&lk&&f===hf)||off(h,f)<=(bs?.76:1.25))):[]
+    const bs=ac===BS,hv=ac==='heavy',ld=d.loadout,reach=bs?a.reach:a.reach*ld.reachMult,strikeAt=(f:Foe)=>O(f,B(f,h),.35)
+    let ts=target?[target]:w||s.m!==RM?fs.filter(f=>f.health&&D(h,f)<=reach&&vis(h,f,g)&&((bs&&lk&&f===hf)||off(h,f)<=(bs?.76:1.25))):[]
     let primary:Foe|undefined
     if(bs){
      // Only the beam travels the full distance. Keep the close cone for secondary hits.
      if(!lk)ts.sort((x,y)=>off(h,x)-off(h,y)||D(h,x)-D(h,y))
      primary=lk&&ts.includes(hf)?hf:ts[0]
-     ts=ts.filter(f=>f===primary||D(h,f)<=M.burstSplashReach)
+     ts=ts.filter(f=>f===primary||D(h,f)<=M.burstSplashReach*ld.burstSplashReachMult)
      st.bursts++
      E(BS,primary?strikeAt(primary):O(h,lk?B(h,hf):h.yaw,a.reach),primary)
     }
     for(const f of ts){
      const k=f.kind,gd=isG(k),rg=K[k][3],fa=f.attack,bk=bs&&gd&&watchBlocks(f,h),am=!target&&!bs&&!f.alerted&&gd&&inRearArc(f,h)
      if(w&&!f.alerted)al(f)
-     const v=round(a.damage*(bs?d.burstPower*(f===primary?1:.5):d.axePower*(am||f.stun||(fa&&f.time>X[fa].contact)?1.2:1))*(bk?.4:1))
+     const dmgMult=bs?d.burstPower*ld.burstDmgMult*(f===primary?1:.5):d.axePower*(target?ld.backstabMult:ld.meleeDmgMult)*(am||f.stun||(fa&&f.time>X[fa].contact)?1.2:1)*(h.counterEdge?1.3:1)
+     const v=round(a.damage*dmgMult*(bk?.4:1))
      f.health=max(0,f.health-v);f.flinch=target?0:.24
      if(!bs)ch(hv?25:15)
      st.hits++;d.hitStop=target?.1:hv||bs?.053:.03
@@ -201,7 +256,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
      }else if(!rg&&f.phase<2&&f.health*2<=f.maxHealth)rage(f)
      else if(!bk&&fa!=='rage'&&!f.stun){
       if(gd&&fa){const z=X[fa].contact-f.time;if(z>0&&z<=cm(fa))continue}
-      f.poise+=a.poise*(gd?(bs?.65:1.15):rg?2.25:1)
+      f.poise+=a.poise*(bs?1:ld.poiseBreakMult)*(gd?(bs?.65:1.15):rg?2.25:1)
       if(f.poise>=100||(am&&hv)){
        f.stun=M.staggerDuration;f.attack=null;f.followUp=false;f.poise=0;f.cooldown=.16
        // A hit at the far edge should not knock its own target out of lock.
@@ -209,6 +264,7 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
       }
      }
     }
+    if(!bs)h.counterEdge=false
     if(!ts.length)E('miss',h)
     else if(w)aim(d,s)
     else if(!d.fiend.health&&(near(d,s),!d.fiend.health))E(d.result='win',d.fiend,d.fiend)
@@ -304,9 +360,9 @@ function stepDuel(d:Duel,s:St,inp:Move,hold:Z){
 }
 export class Duel{
  backstabTarget:Foe|null=null
- readonly hero={...bd({x:-.68,z:3.9,yaw:.12}),health:100,stamina:100,focus:M.maxFocus,flasks:M.maxFlasks,action:null as M.Action|null,time:0,immune:0,rollYaw:0,regenDelay:0,combo:0,comboTime:0}
+ readonly hero={...bd({x:-.68,z:3.9,yaw:.12}),health:100,stamina:100,focus:M.maxFocus,flasks:M.maxFlasks,action:null as M.Action|null,time:0,immune:0,rollYaw:0,regenDelay:0,combo:0,comboTime:0,counterEdge:false}
  readonly foes:readonly Foe[];readonly waves:(P&{foe:Foe;radius:N;hit:Z})[]=[];readonly events:Cue[]=[]
- readonly stats={dodges:0,damageTaken:0,hits:0,bursts:0};readonly level:N;readonly attackSpeed:N;readonly boundary:Bd;private s:St
+ readonly stats={dodges:0,damageTaken:0,hits:0,bursts:0};readonly level:N;readonly attackSpeed:N;readonly boundary:Bd;readonly loadout:LoadoutMods={...DEFAULT_LOADOUT_MODS};private s:St
  axePower=1;burstPower=1;locked=true;viewYaw=0;viewPitch=.19;elapsed=0;worldResets=0;hitStop=0;result:'win'|'lose'|null=null
  static world(g:G,level=1){return new Duel(level,RM,(p,b)=>L.constrain(p,b,g),solo,g)}
  constructor(lv=1,k:Opponent=FN,b:Bd=p=>{p.x=C(p.x,-M.arena.x,M.arena.x);p.z=C(p.z,-M.arena.z,M.arena.z)},sp:readonly Sp[]=solo,g?:G){
@@ -326,7 +382,7 @@ export class Duel{
  get inWorld(){return!!this.s.g}
  backstabOpening(move:Move=still){
   const h=this.hero,g=this.s.g
-  if(!g||this.result||h.action||(h.combo&&h.comboTime>0)||h.stamina<A.backstab.cost)return
+  if(!g||this.result||h.action||(h.combo&&h.comboTime>0)||h.stamina<actionCost(this,'backstab'))return
   const mag=hypot(move.right,move.forward)
   if(move.sprint&&mag>.6)return
   const yaw=mag>.1?this.viewYaw+atan2(move.right,move.forward):h.yaw
@@ -335,7 +391,7 @@ export class Duel{
   for(const f of this.foes){
    if(!f.health||f.alerted||f.attack||f.stun||f.kind==='bell'||(this.locked&&f!==this.fiend))continue
    // The axe can close the same gap to each creature's back, regardless of its size.
-   if(D(h,f)-f.backstabDistance>A.backstab.reach-M.backstabDistance||!inRearArc(f,h))continue
+   if(D(h,f)-f.backstabDistance>A.backstab.reach*this.loadout.reachMult-M.backstabDistance||!inRearArc(f,h))continue
    const facing=B(h,f),angle=this.locked?0:abs(ad(yaw,facing))
    if(angle>best||!vis(h,f,g)||!visible(f,O(f,facing,-f.backstabDistance),g))continue
    target=f;best=angle
@@ -361,9 +417,10 @@ export class Duel{
   const l=fs.filter(f=>d.targetable(f)).sort((a,b)=>B(d.hero,a)-B(d.hero,b))
   if(l.length>1)d.s.i=fs.indexOf(l[(l.indexOf(d.fiend)+Math.sign(n)+l.length)%l.length])
  }
+ setLoadout(mods:Partial<LoadoutMods>){assign(this.loadout,mods)}
  enterFrom(r:Duel){
   const d=this,q=!r.result&&r.s.q
-  assign(d.hero,r.hero);near(d,d.s);d.viewYaw=r.viewYaw;d.viewPitch=r.viewPitch
+  assign(d.hero,r.hero);assign(d.loadout,r.loadout);near(d,d.s);d.viewYaw=r.viewYaw;d.viewPitch=r.viewPitch
   d.s.q=q?{c:q.c,u:d.elapsed+q.u-r.elapsed}:null
  }
  look(y:N,p:N){const d=this;if(!d.locked&&!d.result)d.viewYaw+=y,d.viewPitch=C(d.viewPitch+p,-.56,.92)}

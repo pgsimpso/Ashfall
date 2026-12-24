@@ -82,20 +82,20 @@ ph.needsUpdate=m.visible
 }
 }
 export function atmosphere(g:G,clk:Clock,p?:Parish){
-const rnd=randomSource(7198),cnt=p?8084:1702,dr=v3(),wd=v3(.98,0,.27),sd=Float32Array.from({length:cnt*4},rnd)
-const st=fx(g,instancedQuad(cnt,{s:iba(sd,4)}),0,{t:clk,d:{value:dr},w:{value:wd}},
-`U F t;U V d,w;A Q s;Y W v;Y F g;@v=uv;V z=V(32.,32.,32.),e=cameraPosition-O[3].xyz,f=V(0.,10.+4.*s.w,0.),k=(fract(s.xyz-(d+f*t+e)/z)-.5)*z;F l2=dot(k,k);if(l2<=1.||l2>=256.){G=Q(2.,2.,2.,1.);g=0.;return;}V q=e+k;${p
+const rnd=randomSource(7198),cnt=p?8084:1702,dr=v3(),wd=v3(.98,0,.27),sv={value:0},sd=Float32Array.from({length:cnt*4},rnd)
+const st=fx(g,instancedQuad(cnt,{s:iba(sd,4)}),0,{t:clk,d:{value:dr},w:{value:wd},sv},
+`U F t,sv;U V d,w;A Q s;Y W v;Y F g;@v=uv;V z=V(32.,32.,32.),e=cameraPosition-O[3].xyz,f=sv>.5?V(sin(t*1.1+s.x*29.)*.42,1.35+1.05*s.w,cos(t*.85+s.z*23.)*.35):V(0.,10.+4.*s.w,0.),k=(fract(s.xyz-(d*(sv>.5?.24:1.)+f*t+e)/z)-.5)*z;F l2=dot(k,k);if(l2<=1.||l2>=256.){G=Q(2.,2.,2.,1.);g=0.;return;}V q=e+k;${p
 ?'if(!(q.z>.51||q.x<-15.4||(q.z<-37.&&q.x<14.))){G=Q(2.,2.,2.,1.);g=0.;return;}F y=q.z<.51?0.:-3.7;if(B(q.x-25.)<2.85&&q.z<13.)y=-9.+.375*(q.z+3.);if(B(q.x)<5.4)y=-3.*clamp((q.z-4.)/10.,0.,1.);if(q.y<=y){G=Q(2.,2.,2.,1.);g=0.;return;}'
-:`if(q.z>${-11.96*hall.length}||q.y<=0.){G=Q(2.,2.,2.,1.);g=0.;return;}`}Q m0=M*Q(q,1.);if(m0.z>.5){G=Q(2.,2.,2.,1.);g=0.;return;}Q c0=P*m0;if(B(c0.x)>c0.w*1.05+.25||B(c0.y)>c0.w*1.05+1.05){G=Q(2.,2.,2.,1.);g=0.;return;}F l=sqrt(l2),a=S(1.,2.6,l)*I(5.,16.,l)*${p?'S(y,y+.18,q.y)':'S(0.,.18,q.y)'};V b=mat3(M)*(w+f);Q m=Q(m0.xyz+b*((.012+.017*fract(s.x*47.))*uv.y),1.);W u=normalize(b.xy-m.xy*b.z/min(m.z,-.01));m.xy+=W(u.y,-u.x)*(uv.x-.5)*.0038*-m.z;G=P*m;g=a*(.066+.226*s.w*s.w);`,
-'Y F g;Y W v;@C=Q(.36,.48,.58,g*(1.-B(v.x*2.-1.))*(1.-v.y)*S(0.,.12,v.y));',0,1),ripples=new Ripples(g,p)
+:`if(q.z>${-11.96*hall.length}||q.y<=0.){G=Q(2.,2.,2.,1.);g=0.;return;}`}Q m0=M*Q(q,1.);if(m0.z>.5){G=Q(2.,2.,2.,1.);g=0.;return;}Q c0=P*m0;if(B(c0.x)>c0.w*1.05+.25||B(c0.y)>c0.w*1.05+1.05){G=Q(2.,2.,2.,1.);g=0.;return;}F l=sqrt(l2),a=S(1.,2.6,l)*I(5.,16.,l)*${p?'S(y,y+.18,q.y)':'S(0.,.18,q.y)'};if(sv>.5){Q m=Q(m0.xyz,1.);m.xy+=(uv-.5)*(.013+.012*s.w)*(1.+.35*sin(t*2.+s.x*19.));G=P*m;g=a*(.22+.36*s.w*s.w);}else{V b=mat3(M)*(w+f);Q m=Q(m0.xyz+b*((.012+.017*fract(s.x*47.))*uv.y),1.);W u=normalize(b.xy-m.xy*b.z/min(m.z,-.01));m.xy+=W(u.y,-u.x)*(uv.x-.5)*.0038*-m.z;G=P*m;g=a*(.066+.226*s.w*s.w);}`,
+'U F sv;Y F g;Y W v;@if(sv>.5){F r=L(v*2.-1.);C=Q(.74,.71,.68,g*I(.15,1.,r));}else{C=Q(.36,.48,.58,g*(1.-B(v.x*2.-1.))*(1.-v.y)*S(0.,.12,v.y));}',0,1),ripples=new Ripples(g,p)
 st.layers.set(1)
 if(!p){
 const f=group(g);f.scale.set(hall.width,1,hall.length)
 for(const s of[-1,1]){for(const[x,z]of[[3.48,-9.8],[4.14,8.57]])sh(f,2,1.8).position.set(s*x,.017,z);for(const z of[-10,-5,0,5,10])sh(f,4.4,4.4).position.set(s*6,.018,z)}
 }
-return{ripples,quality(on:boolean){st.visible=on},update(dt:N){
+return{ripples,quality(on:boolean){st.visible=on},solstice(on:boolean){sv.value=on?1:0},update(dt:N){
 const t=clk.value;wd.x=.98+.54*.83*sin(t*.83);dr.set(.98*t-.54*cos(t*.83),0,wd.z*t)
-if(p&&st.visible){
+if(p&&st.visible&&sv.value<.5){
 const h=p.height,{x,z}=p.hero;st.position.y=-h
 if(!(h<-3&&z<-3))for(let i=0;i<sd.length;i+=52){
 const r=sd[i+3],sp=10+4*r,y=wrap((sd[i+1]-.5)*32-sp*t,32),dk=y<-2?-3:0,dt0=(dk-y)/sp

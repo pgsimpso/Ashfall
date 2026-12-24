@@ -63,7 +63,7 @@ export class Film{
   this.#f.uniforms.R.value.set(dither?1:0,levels,pixelated?1:0,0)
  }
  resize(w:N,h:N,l:B){
-  const o=this,u=o.#f.uniforms,r=min(l?.28:.5,sqrt((l?64000:320000)/(w*h))),x=MX(1,C(w*r)),y=MX(1,C(h*r))
+  const o=this,u=o.#f.uniforms,r=min(l?.28:.45,sqrt((l?64000:260000)/(w*h))),x=MX(1,C(w*r)),y=MX(1,C(h*r))
   o.input.setSize(w,h);o.#h.setSize(x,y);u.F.value=!l;u.S.value.set(1/w,1/h,x,y);o.#a.uniforms.N.value=l?11:16
   for(const t of o.#l)t.setSize(w=MX(1,C(w/2)),h=MX(1,C(h/2)))
  }

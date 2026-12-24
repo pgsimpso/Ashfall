@@ -764,25 +764,25 @@ const PIKE_LORE = [
 const SLEDGE_LORE = [
   'Forty-pound cast-iron breaching maul forged for bursting reinforced vault masonry during five-alarm rescues.',
   'Its face carries hairline cracks filled with red parish cinder, humming with brutal weight that shatters iron bucklers and staggers cistern beasts outright.',
-  'Only an arm hardened by years of heavy iron can swing it without spending the breath needed to roll away.',
+  'A bruised artificer of the overhaul squad once swore he had merely "dropped a wrench upon one’s own brow" rather than admit a cistern watchman caught him flat-footed.',
 ]
 
 const THURIBLE_LORE = [
   'Tarnished brass sanctuary censer retrieved from the narthex vestry, its pierced bowl still smoldering with bitter resin and blue-rimmed embers.',
   'Where the iron lantern focuses a cold pale lance, the censer casts a wider thermal flare steeped in devotion and scorching incense.',
-  'Its brass chain rattles even in stillness, answering the distant resonance of the nave bell.',
+  'Scratched beneath the pierced lid in a deacon’s cramped hand sits a terse marginalia: "Prayer > spells." Its brass chain still rattles in answer to the nave bell.',
 ]
 
 const OILSKIN_LORE = [
   'Waxed maritime oilskin surcoat worn by Houston flood-control watchmen tending the bayou pump intakes through hurricane season.',
   'Thin against iron spikes and falling beams, yet nearly impervious to freezing sluice runoff and light enough to turn a heavy roll nimble.',
-  'Its cuffs still smell of river brine, tar, and lantern kerosene.',
+  'An oil-smudged dispatch tag sewn inside the hem warns of a bleak posting far from the bayou—"the Flat Cornfield Realm, where four great iron presses choke in ink-soot and no lantern burns clean."',
 ]
 
 const PLATE_LORE = [
   'Heavy riveted iron breastplate and scorched votive mantle stripped from an abandoned belfry locker behind the choir stair.',
   'Built to endure the concussive shockwave of the great sanctuary bell, its mass anchors the wearer’s stance at the steep cost of swift footwork.',
-  'Those who buckle its straps accept that survival will be measured in poised iron rather than grace.',
+  'Scratched inside the breastplate with an awl: "Dying Is Harder Than I Expected." Those who buckle its straps accept that survival is measured in poised iron rather than grace.',
 ]
 
 const VIAL_LORE = [
@@ -794,7 +794,7 @@ const VIAL_LORE = [
 const KEY_LORE = [
   'Pitted iron passkey stamped with the sexton’s cipher of St. Jude Parish, its teeth chewed by dampness and hurried hands.',
   'Before the storm broke over the avenue, the sexton tried every mortise in the narthex trying to escape the rising bell-heat, only to find the bolts driven from within.',
-  'Though the great nave doors now answer only the inner bar, the key remains a grim witness to the parish’s final night.',
+  'Bound to the ring by tarnished twine hangs an unredeemed tallow-chit from a roadhouse called Midnight Lace, its margin marked "Very unclean" in faded sexton ink.',
 ]
 
 /** Swappable St. Jude Parish reserve gear, consumables & keys for immediate hard-swapping & comparison deltas */

@@ -950,6 +950,7 @@ export function createDarkSoulsMenu(
         <button type="button" class="ds-sys-btn" data-a="dither"><span>4×4 Bayer Dither &amp; Banding</span><b>${preferences.dither ? 'On (15-bit)' : 'Off'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="ragdolls"><span>Corpse Physics</span><b>${preferences.ragdolls ? 'Havok-Style Ragdoll' : 'Classic Pose'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="quality"><span>Shadow &amp; Fog Detail</span><b>${preferences.low ? 'Low' : 'High'}</b></button>
+        <button type="button" class="ds-sys-btn" data-a="solsticeVigil"><span>Solstice Vigil</span><b>${preferences.solsticeVigil ? 'Ash-Snow &amp; Candlelight' : 'Storm Rain'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="motion"><span>Camera Motion</span><b>${preferences.reduced ? 'Reduced' : 'Full'}</b></button>
         <button type="button" class="ds-sys-btn" data-a="mute"><span>Parish Audio</span><b>${preferences.muted ? 'Muted' : 'Active'}</b></button>
         ${document.fullscreenEnabled ? `<button type="button" class="ds-sys-btn" data-a="fullscreen"><span>Display Viewport</span><b>${document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen'}</b></button>` : ''}

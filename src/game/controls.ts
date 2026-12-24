@@ -1,7 +1,7 @@
 import {still} from './duel.ts'
 import type {Command} from './moves.ts'
 import {Devices} from './devices.ts'
-export type Request=Command|'drinkFlask'|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'retroScale'|'dither'|'ragdolls'|'lore'|'tabPrev'|'tabNext'|'catPrev'|'catNext'|'compact'|'explain'|'menuUp'|'menuDown'|'menuLeft'|'menuRight'|'menuConfirm'|'menuCancel'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'wipe'|'confirmWipe'|'next'|'previous'
+export type Request=Command|'drinkFlask'|'useQuick'|'start'|'move'|'pause'|'mute'|'help'|'retry'|'fullscreen'|'quality'|'motion'|'retroScale'|'dither'|'ragdolls'|'solsticeVigil'|'lore'|'tabPrev'|'tabNext'|'catPrev'|'catNext'|'compact'|'explain'|'menuUp'|'menuDown'|'menuLeft'|'menuRight'|'menuConfirm'|'menuCancel'|'lock'|'use'|'mode'|'plus'|'beginPlus'|'explore'|'wipe'|'confirmWipe'|'next'|'previous'
 const A:any='start,roll,heal,burst,burst,light,,heavy,,pause,,lock,use,mute,help,retry,pause'.split(','),
  C='Enter Space F Q - J - K - Escape - T E M H R P D A W S ARight ALeft AUp ADown SLeft SRight'.split(' '),
  {abs,hypot,max}=Math,pd=(e:any)=>e.preventDefault(),
@@ -41,6 +41,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
   if(e.altKey||e.metaKey||e.ctrlKey)return
   use(); const c=e.code,i=ci(c)
   if(c==='Tab'&&!ui.open&&sw())return pd(e),e.repeat||cy(+!e.shiftKey)
+  if(c==='KeyC'&&!ui.open){pd(e);if(!e.repeat)d('useQuick');return}
   if(strictLive()){
    if(c==='Tab'||c==='KeyV'){pd(e);if(!e.repeat)d('compact');return}
    if(c==='KeyH'){pd(e);if(!e.repeat)d('explain');return}
@@ -104,7 +105,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
   look(dt:number){const r={yaw:px+(sx+h(4)-h(5))*dt*2.54,pitch:py+(sy+h(7)-h(6))*dt*1.53}; return px=py=0,r},
   poll(act:boolean,run=true){
    sx=sy=0; if(!navigator.getGamepads||retryAt&&performance.now()<retryAt)return dv.current
-   const f=D.hasFocus(); let pads
+   const f=D.hasFocus()||(W.self!==undefined&&W.top!==undefined&&W.self!==W.top&&!D.hidden); let pads
    // Retry a transient failure on the next frame. Back off if access stays blocked.
    try{pads=navigator.getGamepads();retryAt=0}catch{retryAt=performance.now()+(retryAt?250:0)}
    const s=dv.sample(pads??[],f)
@@ -131,6 +132,7 @@ export function controls(cv:HTMLCanvasElement,d:(r:Request)=>void,lk=()=>true,sw
    }else if(st){
     !act&&hypot(gr,gf)>.35&&d('move')
     for(let i=0;i<12;i++)A[i]&&b(i)&&d(A[i])
+    b(13)&&d('useQuick')
    }
    return dv.current
   },

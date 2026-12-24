@@ -1,4 +1,4 @@
-import {Duel,type Move} from './duel.ts'
+import {DEFAULT_LOADOUT_MODS,Duel,type LoadoutMods,type Move} from './duel.ts'
 import * as L from './layout.ts'
 import * as M from './math.ts'
 import * as V from './moves.ts'
@@ -17,6 +17,7 @@ const Z=Object.assign,H=Math.hypot,T=V.tick,{evidence:I,lanterns:W}=L,{lerp:J,an
 function create(f=newCase(),b=(_:CaseFile)=>{}){
   const g={} as L.GateState,s:Signal[]=[]
   let d!:Duel,w!:Duel,r=0,j=0,l=0,y=0,u=0,v=0,a=false,q=0,k!:N|null,m='',t=0
+  const ld:LoadoutMods={...DEFAULT_LOADOUT_MODS}
   const h=()=>d.hero,A=()=>L.areaAt(h(),g)!,_=()=>A()==='lift',Y=()=>L.elevation(A(),h().z,g),R=()=>r>0&&_(),B=()=>R()||q>0,
     E=()=>d.kind==='bell',O=()=>d.inWorld&&!f.rest?1-M.ramp(0,1.09,d.elapsed):0,C=()=>+'01121223'[f.clues&7],
     Q=()=>{d.axePower=f.clues&2?1.2:1;d.burstPower=f.clues&4?1.35:1},
@@ -30,7 +31,7 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
   respawn=()=>{
     const [x,z,yaw]=W[f.rest].spawn;r=q=t=u=v=0;k=null;m='';s.length=0
     Z(g,{doors:f.doors,sluice:f.sluice,lift:f.rest-2?-9:0,veil:f.bell})
-    d=w=Duel.world(g,f.level+campaignOffset);Q();Z(h(),{x,z,yaw});d.viewYaw=yaw;d.viewPitch=(a=!f.rest)?-.32:.1;F()
+    d=w=Duel.world(g,f.level+campaignOffset);d.setLoadout(ld);Q();Z(h(),{x,z,yaw});d.viewYaw=yaw;d.viewPitch=(a=!f.rest)?-.32:.1;F()
   },
   newGamePlus=()=>{
     if(!f.bell)return false
@@ -42,6 +43,7 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
   },
   resetProgress=()=>{
     Z(f,newCase())
+    Z(ld,DEFAULT_LOADOUT_MODS)
     respawn()
   },
   prompt=()=>{
@@ -93,6 +95,7 @@ function create(f=newCase(),b=(_:CaseFile)=>{}){
     get opening(){return O()},get height(){return Y()},get riding(){return R()},get inspect(){return k!=null},
     get rested(){return W[f.rest].name},get clueCount(){return C()},get doorProgress(){return f.doors?1-u/1.08:0},get sluiceProgress(){return f.sluice?1-v/.69:0},
     acquire(){B()||d.result||d.acquire()||S('No target',1)},command(c:V.Command){B()||d.command(c)},look(x:N,p:N){if(p||x)a=false;d.look(x,p)},
+    setLoadout(mods:Partial<LoadoutMods>){Z(ld,mods);d.setLoadout(ld);if(w!==d)w.setLoadout(ld)},
     leaveBattle(){if(E()&&d.result==='win')U(),w.enterFrom(d),d=w,Z(h(),{action:null,time:0,combo:0,comboTime:0,pushX:0,pushZ:0})},
   }
 }
